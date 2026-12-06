@@ -1,5 +1,6 @@
 package com.pockethub.launcher
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -42,6 +43,10 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) model.wake.cancel()
         super.onStop()
     }
+    // AndroidX core's compatibility superclass is library-restricted, including its
+    // public override of Activity.dispatchKeyEvent. These two super calls preserve
+    // Android's normal dispatch; no restricted helper or system input API is used.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         when (event.keyCode) {
             KeyEvent.KEYCODE_BUTTON_A -> {
@@ -77,8 +82,9 @@ class MainActivity : ComponentActivity() {
         return true
     }
     private fun sendDirection(key: Int) {
-        super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
-        super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+        // Generated stick navigation belongs only to this Activity's own view tree.
+        window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
     }
     private fun stopAxis() { axisKey = 0; axisHandler.removeCallbacks(repeatAxis) }
 }

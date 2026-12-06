@@ -1,5 +1,9 @@
 name: Android checks and APK
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ['docs/**', 'README.md']
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
