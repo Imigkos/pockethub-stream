@@ -16,6 +16,10 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 ## Build and install on the POCO
 
+**No Android Studio needed with cloud builds:** open this project's [GitHub Actions](https://github.com/Imigkos/pockethub/actions), select **Android checks and APK**, and use **Run workflow**. Download the APK artifact from a successful run. `PocketHub-preview` is for testing with a temporary signing key; `PocketHub-installable` uses your permanent key after the optional one-time [signing setup](docs/CLOUD_BUILDS.md). New source commits also trigger builds automatically.
+
+For a local build instead:
+
 1. Install [Android Studio](https://developer.android.com/studio). In SDK Manager install **Android SDK Platform 35**, **Build-Tools 34.0.0**, and **Platform-Tools**. Its bundled Java is usable; a separate JDK 17+ also works.
 2. Enable Developer options and USB debugging on the POCO, connect it, and accept its authorization prompt. Keep your existing Home app selected.
 3. From PowerShell in this project:
@@ -52,6 +56,6 @@ The optional service in [bridge](bridge/README.md) must first be reviewed and de
 
 Enter the separate publish token when prompted. On the phone: **Settings → Check for updates → Download update → Install update**. On the first in-app update Android asks you to allow Pocket Hub to install packages; return and tap Install again. Each installation requires Android confirmation. No file transfer is needed.
 
-Keep the original signing key private and backed up. Standard local debug builds use `%USERPROFILE%\.android\debug.keystore`; losing/changing it prevents updates over the installed app. CI debug builds use another key and cannot update a local installation. Never uninstall just to update, or your settings/pins will be lost.
+Keep the original signing key private and backed up. Standard local debug builds use `%USERPROFILE%\.android\debug.keystore`; losing/changing it prevents updates over the installed app. Cloud preview builds use temporary keys; cloud installable builds use your configured permanent key. Changing between different keys requires a one-time uninstall and loses that installation's settings. Normal updates using the same key preserve settings.
 
 RomM, save sync, artwork scraping, streaming implementation and automatic default-Home switching are outside v0.1.
