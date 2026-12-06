@@ -1,0 +1,84 @@
+package com.pockethub.launcher
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.pockethub.launcher.ui.HubApp
+import kotlin.math.abs
+
+class MainActivity : ComponentActivity() {
+    private val model: HubViewModel by viewModels()
+    private val axisHandler = Handler(Looper.getMainLooper())
+    private var axisKey = 0
+    private val repeatAxis = object : Runnable {
+        override fun run() {
+            if (axisKey != 0 && hasWindowFocus()) {
+                sendDirection(axisKey)
+                axisHandler.postDelayed(this, 130)
+            }
+        }
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        setContent { HubApp(model) }
+    }
+    override fun onResume() { super.onResume(); model.refreshApps() }
+    override fun onPause() { stopAxis(); super.onPause() }
+    override fun onStop() {
+        if (!isChangingConfigurations) model.wake.cancel()
+        super.onStop()
+    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                if (event.repeatCount > 0) return true
+                return super.dispatchKeyEvent(KeyEvent(event.downTime, event.eventTime, event.action,
+                    KeyEvent.KEYCODE_DPAD_CENTER, 0, event.metaState, event.deviceId, event.scanCode, event.flags, event.source))
+            }
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+        fun axis(primary: Int, hat: Int): Float {
+            val h = event.getAxisValue(hat)
+            return if (abs(h) > 0.55f) h else event.getAxisValue(primary)
+        }
+        val x = axis(MotionEvent.AXIS_X, MotionEvent.AXIS_HAT_X)
+        val y = axis(MotionEvent.AXIS_Y, MotionEvent.AXIS_HAT_Y)
+        val next = when {
+            abs(x) < 0.55f && abs(y) < 0.55f -> 0
+            abs(x) > abs(y) -> if (x > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            else -> if (y > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+        }
+        if (next != axisKey) {
+            stopAxis()
+            axisKey = next
+            if (next != 0) { sendDirection(next); axisHandler.postDelayed(repeatAxis, 350) }
+        }
+        return true
+    }
+    private fun sendDirection(key: Int) {
+        super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+        super.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+    }
+    private fun stopAxis() { axisKey = 0; axisHandler.removeCallbacks(repeatAxis) }
+}

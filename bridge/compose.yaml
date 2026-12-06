@@ -1,0 +1,20 @@
+services:
+  pockethub:
+    build: .
+    restart: unless-stopped
+    # Explicit private host address REQUIRED. Never publish on 0.0.0.0 or a public IP.
+    ports:
+      - "${POCKET_BIND_IP:?Set your hserver LAN or Tailscale IP}:8092:8092"
+    env_file: .env
+    environment:
+      LISTEN_HOST: 0.0.0.0
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 192m

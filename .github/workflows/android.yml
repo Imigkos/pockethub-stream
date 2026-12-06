@@ -1,0 +1,27 @@
+name: Android checks and debug APK
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: chmod +x gradlew
+      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test bridge/test/*.test.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketHub-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+      # CI debug keys are ephemeral: this APK is for a separate fresh test install.
+      # Everyday OTA updates must be built with the same private signing key as the installed app.
