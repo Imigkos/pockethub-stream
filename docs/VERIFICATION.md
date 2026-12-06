@@ -1,32 +1,37 @@
 # Verification record · 2026-12-06
 
-## Executed successfully
+## Successful cloud build
 
-- `node --test bridge/test/*.test.mjs`: **10 passed, 0 failed** using Node v24.21.0. Tests exercised the production HTTP request handler in process, with real temporary file writes and fake UpSnap responses. They made no real wake requests.
-- `node --check bridge/server.mjs` and the test file: JavaScript syntax passed.
-- PowerShell AST parsing of Build.ps1 and Publish-Update.ps1: passed.
-- Android manifest, style, drawable and FileProvider XML: parsed successfully.
-- Gradle 8.9 wrapper JAR retrieved from the official Gradle repository and verified against Git blob SHA `2c3521197d7c4586c843d1d3e9090525f1898cde`. The distribution SHA-256 is pinned in the wrapper properties.
-- Upstream Artemis exported activity, `.art` format and package ID, Tailscale automation actions, and UpSnap auth/read/wake/async contracts inspected. Immutable source references are in INTEGRATIONS.md.
+[GitHub Actions run 47692625630](https://github.com/Imigkos/pockethub/actions/runs/47692625630) completed successfully from commit `accccbb5ce4603ef0398b805991321321cbe4ff9`.
 
-## Blocked or not executed
+[Download PocketHub-preview](https://github.com/Imigkos/pockethub/actions/runs/47692625630/artifacts/16005702822). The artifact is a ZIP containing `app-debug.apk`. It is a temporary-key preview, as requested, not a permanently signed everyday-update build.
 
 | Check | Actual result |
 | --- | --- |
-| Gradle/Kotlin tests and Android build | `gradlew.bat --version` stopped because JAVA_HOME is unset and no java command is installed. No Android SDK detected in standard locations. |
-| APK delivery | No APK built. Source/build scripts are delivered; this must not be described as a successful Android build. |
-| 18 Kotlin core tests | Written but not run, because Gradle cannot start without Java. |
-| Android lint / app unit tests | Not run for the same reason. |
-| Emulator / physical UI and controller behaviour | Not run. No Android device/emulator connection was available. |
-| Real `.art` import and stream handoff | No real export was supplied. Only format/source inspection and synthetic test fixtures exist. |
-| Running UpSnap at 100.96.25.125:8091 | Read-only connection attempt failed. Installed version, auth and Apollo record ID could not be verified. |
-| Service tests through real HTTP sockets | The execution sandbox rejected localhost connections with EACCES. In-process production-handler tests passed instead. Real HTTP mode remains available using POCKET_TEST_HTTP=true. |
-| Container build / deployment | Docker unavailable here; Compose not executed. No hserver/Apollo changes made. |
-| In-app APK installation / signature rejection | Implemented but not device-tested. Requires two actual builds and Android's installer. |
-| Tailscale on the POCO | Upstream contract verified; installed-version handling not device-tested. |
+| Core Kotlin/JUnit tests | All 18 passed, including wake, timeout, cancellation, stale response, retry and single-launch checks |
+| Android compilation / debug APK | `:app:assembleDebug` succeeded on the hosted SDK/Java environment |
+| Android lint | Passed; remaining warnings concern newer dependency/target versions, landscape compatibility, modifier parameter style and backup configuration |
+| App JVM unit-test task | NO-SOURCE: no separate Android-layer JVM tests exist; domain tests are in core |
+| Private service handler tests | 10 passed, using real temporary file writes and fake UpSnap responses |
+| Private service real HTTP tests | The same 10 tests also passed through actual HTTP sockets on the runner |
+| XML / PowerShell syntax | Previously checked locally and passed |
+| Wrapper integrity | Official Gradle wrapper JAR Git blob SHA verified; Gradle distribution SHA-256 pinned |
+| Upstream integration contracts | Artemis, Tailscale and UpSnap source inspected; immutable references in INTEGRATIONS.md |
 
-## Next concrete validation
+The GitHub workflow now installs explicit supported SDK packages instead of the removed legacy `tools` package. A theme attribute newer than minSdk was removed. Controller-generated navigation is dispatched only into the launcher's view tree. The inherited AndroidX compatibility wrapper around Activity.dispatchKeyEvent has a narrowly documented RestrictedApi lint exception for normal superclass event delegation; lint is not globally disabled or baselined.
 
-Install Android Studio with SDK Platform 35, Build-Tools 34.0.0 and Platform-Tools. Run `scripts/Build.ps1 -Install` with the authorized POCO connected. Fix any compiler/lint issues revealed by that first build before treating v0.1 as device-verified. Then follow TESTING.md in demo mode, import the real game export, and configure/test the actual UpSnap installation.
+## Not device/live-service verified
 
-The optional service is a reviewed deployment candidate, not an already deployed service. A user decision is still required before deploying it on hserver.
+- No emulator or physical Android device was available for UI/controller/installer testing. Compilation does not prove the POCO or MANGMI runtime behaviour.
+- No real `.art` export has been imported/tested in this session. The user reports Artemis is paired on the POCO; the actual one-game stream handoff still needs testing.
+- A read-only connection to UpSnap at `100.96.25.125:8091` failed from this session. Its installed version, ordinary-user auth and actual Apollo device record remain unverified.
+- No real wake, Tailscale connection change or Apollo operation was performed.
+- No Docker container was built/deployed here; hserver and Apollo were not changed.
+- In-app APK download/signature checks/system installation are implemented but still require device tests with real APKs and the optional private update service.
+- A permanent password-protected signing key exists privately under `.tools/signing`, but no GitHub signing secrets were set. The user explicitly chose a preview. Later preview runs use different temporary keys and cannot update this installation without an uninstall; configure permanent signing before everyday updates.
+
+## Install and test the preview
+
+Download/extract the artifact on the POCO, open `app-debug.apk`, allow installation from the browser/file manager if Android prompts, and open Pocket Hub as a normal app. Keep the existing default Home app while testing. Leave Demo mode on first: try the three wake scenarios, Cancel and Retry, then offline All Apps/favorites. Follow TESTING.md for full steps. Android Studio is not needed for installation or these cloud builds.
+
+The optional hserver service remains a deployment candidate. User approval is still required before deploying it.
