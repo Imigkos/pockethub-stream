@@ -20,6 +20,20 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    val pocketKeystore = providers.environmentVariable("POCKET_KEYSTORE_FILE").orNull
+    if (!pocketKeystore.isNullOrBlank()) {
+        val password = providers.environmentVariable("POCKET_KEYSTORE_PASSWORD").get()
+        signingConfigs {
+            create("pocketHub") {
+                storeFile = file(pocketKeystore)
+                storeType = "PKCS12"
+                storePassword = password
+                keyAlias = providers.environmentVariable("POCKET_KEY_ALIAS").orElse("pockethub").get()
+                keyPassword = password
+            }
+        }
+        buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("pocketHub")
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }

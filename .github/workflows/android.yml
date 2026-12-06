@@ -1,27 +1,86 @@
-name: Android checks and debug APK
+name: Android checks and APK
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          # Avoid the removed legacy 'tools' package in the action's default.
+          packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
+          log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Restore private signing key
+        if: env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.POCKET_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.POCKET_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keyfile="$RUNNER_TEMP/pockethub-signing.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          chmod 600 "$keyfile"
+          alias=$(keytool -J-Duser.language=en -list -keystore "$keyfile" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD | awk -F', ' '/PrivateKeyEntry/ {print $1; exit}')
+          test -n "$alias"
+          printf 'POCKET_KEYSTORE_FILE=%s\n' "$keyfile" >> "$GITHUB_ENV"
+          printf 'POCKET_KEYSTORE_PASSWORD=%s\n' "$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'POCKET_KEY_ALIAS=%s\n' "$alias" >> "$GITHUB_ENV"
+      - name: Test, lint and build APK
+        shell: bash
+        run: |
+          chmod +x gradlew
+          code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+            -PpocketVersionCode="$code" -PpocketVersionName="0.1.$GITHUB_RUN_NUMBER"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test bridge/test/*.test.mjs
+      - name: Private service tests
+        run: node --test bridge/test/*.test.mjs
+      - name: Real HTTP service tests
+        env:
+          POCKET_TEST_HTTP: 'true'
+        run: node --test bridge/test/*.test.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: PocketHub-debug
+          name: ${{ env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request' && 'PocketHub-installable' || 'PocketHub-preview' }}
           path: app/build/outputs/apk/debug/app-debug.apk
-      # CI debug keys are ephemeral: this APK is for a separate fresh test install.
-      # Everyday OTA updates must be built with the same private signing key as the installed app.
+          retention-days: 7
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketHub-test-reports
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            core/build/reports/tests/test/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+      - name: Describe signing
+        if: success()
+        shell: bash
+        run: |
+          if [ "$HAS_SIGNING_KEY" = 'true' ] && [ "$GITHUB_EVENT_NAME" != 'pull_request' ]; then
+            echo 'APK uses your permanent Pocket Hub signing key and can update earlier builds signed with that key.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'PREVIEW ONLY: no permanent signing secrets configured. This APK uses a temporary key; do not use it as your everyday installation for future updates.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/pockethub-signing.p12"
