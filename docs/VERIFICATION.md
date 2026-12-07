@@ -1,4 +1,18 @@
-# Verification record · 2026-12-06
+# Verification record · 2026-12-07
+
+## Permanent signing verified
+
+[Cloud run 47909149906](https://github.com/Imigkos/pockethub/actions/runs/47909149906) passed from commit `009c595c34ddcdfcf6c3e973e7e143494a44092d` with the user's signing secrets loaded. Version **0.1.5**, version code **501**, is the first permanently signed build.
+
+[Download the installable APK artifact](https://github.com/Imigkos/pockethub/actions/runs/47909149906/artifacts/16099218714). It contains `app-debug.apk`. Android Build-Tools apksigner verified the APK's v2 signature and confirmed its certificate SHA-256 matches the original permanent key: `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`.
+
+The extracted APK SHA-256 is `02dfefd75799dc0f51ff83c7ca4fcf2dd4170740b60f328baa15566b96465727`. The downloaded artifact ZIP checksum was also checked against GitHub's published digest before extraction.
+
+The build, Android lint, 18 Kotlin domain/protocol tests and both modes of the 10 service tests passed. No device UI tests or live hserver/Apollo tests were performed. No server deployment or configuration changes were made.
+
+Uninstall the temporary-key preview once before installing this build; this resets preview data. Later higher-version APKs signed with this same permanent key can be installed as normal updates without uninstalling. Source changes trigger cloud builds automatically; GitHub-backed in-app downloading is not implemented yet, and the existing in-app updater still expects the optional private hserver update service.
+
+## Historical preview verification · 2026-12-06
 
 ## Successful cloud build
 

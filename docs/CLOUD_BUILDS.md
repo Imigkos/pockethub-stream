@@ -2,6 +2,8 @@
 
 Repository: https://github.com/Imigkos/pockethub (private).
 
+Permanent signing was verified in cloud run 47909149906 on 2026-12-07. The first signed installation is version 0.1.5 (code 501), with artifact PocketHub-installable. The temporary preview must be uninstalled once before this first signed installation. Later builds using the same secrets update it normally.
+
 Source changes pushed to main automatically run the Android checks and APK workflow. It can also be started in Actions with Run workflow. Java, Android SDK packages, Gradle tests/lint/build and both private-service test modes run on a hosted machine, not your PC or hserver.
 
 Download the APK artifact from a successful run. `PocketHub-preview` uses a temporary CI debug key and is for disposable testing only. `PocketHub-installable` uses the permanent private key configured below. Test-report artifacts contain no APK or signing key.

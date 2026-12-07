@@ -12,7 +12,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 - Three isolated demo wake scenarios: already awake, waking then ready, and timeout.
 - In-app APK checking/downloading/install handoff; optional private update/wake service and Windows publishing script.
 
-**Current verification:** the [cloud build passed](https://github.com/Imigkos/pockethub/actions/runs/47692625630), including all 18 Kotlin tests, Android lint/compilation/APK generation, and 10 private-service tests in both in-process and real HTTP modes. [Download the preview APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47692625630/artifacts/16005702822). POCO/MANGMI runtime, real `.art` handoff, live UpSnap and in-app installation still need device tests. No hserver/Apollo changes were made. See [verification](docs/VERIFICATION.md).
+**Current verification:** the [permanently signed 0.1.5 cloud build passed](https://github.com/Imigkos/pockethub/actions/runs/47909149906), including all 18 Kotlin tests, Android lint/compilation/APK generation, APK certificate verification, and 10 private-service tests in both in-process and real HTTP modes. [Download the installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47909149906/artifacts/16099218714). Uninstall the temporary preview once before this first permanent installation; later same-key updates preserve data. POCO/MANGMI runtime, real `.art` handoff, live UpSnap and in-app installation still need device tests. No hserver/Apollo changes were made. See [verification](docs/VERIFICATION.md).
 
 ## Build and install on the POCO
 
