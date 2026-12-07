@@ -1,0 +1,42 @@
+# Console home and automatic updates
+
+## Controller
+
+| Control | Action |
+| --- | --- |
+| D-pad / left stick | Move focus and scroll to focused settings |
+| A | Select; open a text editor before typing |
+| B | Hide the keyboard, close a dialog or return home |
+| X on an Android app | Pin/unpin |
+| L1 / R1 | Home / Apps; previous / next category in Settings |
+| Y on Home / Apps | Quick menu |
+| Start on Home / Apps | Settings |
+| Left / right on volume or brightness | Adjust the selected control |
+
+Device includes volume, optional global brightness, Wi-Fi, Bluetooth, display/refresh rate, sound, battery saver and storage. Brightness needs a one-time Android special-access grant. Controls reserved by Android open the corresponding system screen. No root or accessibility service is used.
+
+Appearance includes Midnight, Glacier and Ember, a JPEG/PNG/WebP background picker (8 MiB maximum), and reduced motion. URLs, accounts, Playnite launcher and tokens are under Advanced. Upgrades keep the existing imported .art launcher and update read token; do not uninstall.
+
+## Automatic Home / Remote
+
+Configure the home PC LAN address and remote PC Tailscale address under Advanced. A bare IP uses port 47989 and /serverinfo; complete URLs keep custom ports. Automatic checks the home streaming service, then an authenticated home UpSnap device record. The latter confirms home connectivity while the PC is asleep. Configure and sign in to the home UpSnap URL for that case.
+
+If the home route cannot be confirmed within two seconds, select Remote. A single configured profile stays selected instead of choosing a blank address. Manual overrides remain available. Detection reads status only; it never toggles Tailscale, wakes or launches. Each wake attempt selects one route and holds it until completion/cancellation. Artemis selects the actual stream address for its paired host; configure both addresses there.
+
+## One-time automatic publishing upgrade
+
+Run on the Windows PC with Tailscale connected:
+
+```powershell
+& "C:\Users\ilias\Desktop\COde\pockethub\scripts\Configure-HserverUpdater.ps1" -EnableAutoPublish -KeepCurrentRelease
+```
+
+This keeps the published APK, private server tokens and phone settings. Enter the SSH password, then a fine-grained GitHub token restricted to Imigkos/pockethub with Actions: read-only at the hidden server prompt. The GitHub token stays in hserver's permission-restricted .env, never in the app, source or transfer archive.
+
+hserver checks successful main push builds every two minutes. It verifies GitHub's artifact digest, the release source/version/permanent-certificate metadata and APK hash before publishing through the existing atomic endpoint. CI checks the actual APK signing certificate; Android validates the downloaded APK package/version/signature again. Failed, preview, foreign, corrupt and older builds cannot replace the current APK. GitHub outages or expired credentials leave the existing release available.
+
+The phone can check for updates on foreground (at most once per 30 minutes per app process), shows an update badge and release notes, and reports automatic publisher status under Updates. Android still requires installation confirmation. The service remains bound privately over Tailscale. Existing UpSnap configuration is unchanged.
+
+## Checks
+
+Domain/JVM checks cover route selection, time limits, cancellation, settings migration and themes. Service tests cover authentication, atomic publication, source/digest validation, token handling, ordering and archive bounds. Setup tests ensure exact payload contents and no APK/credentials in a service-only upgrade. Console UI checks inject native controller keys on an emulator and retain native screenshots for review. Completed run results belong in VERIFICATION.md; physical handheld/OEM behaviour still needs device testing.

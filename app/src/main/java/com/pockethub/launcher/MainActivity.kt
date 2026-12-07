@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.pockethub.launcher.ui.HubApp
@@ -37,8 +38,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent { HubApp(model) }
     }
-    override fun onResume() { super.onResume(); model.refreshApps() }
-    override fun onPause() { stopAxis(); super.onPause() }
+    override fun onResume() { super.onResume(); model.onForeground() }
+    override fun onPause() { model.onBackground(); stopAxis(); super.onPause() }
     override fun onStop() {
         if (!isChangingConfigurations) model.wake.cancel()
         super.onStop()
@@ -48,14 +49,25 @@ class MainActivity : ComponentActivity() {
     // Android's normal dispatch; no restricted helper or system input API is used.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START,
+                KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) window.decorView.requestFocusFromTouch()
         when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y,
+            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+                if (event.action == KeyEvent.ACTION_UP) model.controllerShortcut(event.keyCode)
+                return true
+            }
             KeyEvent.KEYCODE_BUTTON_A -> {
                 if (event.repeatCount > 0) return true
                 return super.dispatchKeyEvent(KeyEvent(event.downTime, event.eventTime, event.action,
                     KeyEvent.KEYCODE_DPAD_CENTER, 0, event.metaState, event.deviceId, event.scanCode, event.flags, event.source))
             }
             KeyEvent.KEYCODE_BUTTON_B -> {
-                if (event.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed()
+                if (event.action == KeyEvent.ACTION_UP) {
+                    if (ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true)
+                        WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
+                    else onBackPressedDispatcher.onBackPressed()
+                }
                 return true
             }
         }
@@ -83,6 +95,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun sendDirection(key: Int) {
         // Generated stick navigation belongs only to this Activity's own view tree.
+        window.decorView.requestFocusFromTouch()
         window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
         window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
     }

@@ -96,6 +96,11 @@ class WakeCoordinator(private val scope: CoroutineScope) {
         cancel()
         mutable.value = WakeState(attempt = generation)
     }
+
+    fun returnedToHub() {
+        // A handoff is an event, never a lasting claim about PC/stream status.
+        if (state.value.phase in setOf(WakePhase.HANDED_OFF, WakePhase.READY)) reset()
+    }
 }
 
 enum class DemoScenario { ALREADY_READY, WAKING, TIMEOUT }

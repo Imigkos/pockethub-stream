@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
+import { AutoPublisher, autoConfigFromEnv } from './auto-publisher.mjs';
 
 const PACKAGE = 'com.pockethub.launcher';
 const MAX_APK = 150 * 1024 * 1024;
@@ -106,7 +107,7 @@ async function loadRelease(config) {
 }
 function releaseFile(config, release) { return join(config.dataDir, 'releases', `${release.versionCode}-${release.sha256}.apk`); }
 
-export function createPocketServer(config, { requestUpstream = upstream } = {}) {
+export function createPocketServer(config, { requestUpstream = upstream, publishingStatus = () => ({ enabled: false }) } = {}) {
   let publishing = false;
   let waking = false;
   let lastWake = -Infinity;
@@ -115,6 +116,10 @@ export function createPocketServer(config, { requestUpstream = upstream } = {}) 
     try {
       const route = request.url;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
+      if (request.method === 'GET' && route === '/v1/publishing') {
+        if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
+        return send(response, 200, publishingStatus());
+      }
       if (request.method === 'GET' && route === '/v1/update') {
         if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
         const release = await loadRelease(config);
@@ -139,6 +144,12 @@ export function createPocketServer(config, { requestUpstream = upstream } = {}) 
         const rawCode = request.headers['x-version-code'];
         const versionCode = Number(rawCode);
         const versionName = request.headers['x-version-name'];
+        const encodedNotes = request.headers['x-release-notes-base64'] || '';
+        if (typeof encodedNotes !== 'string' || encodedNotes.length > 5340 || (encodedNotes && !/^[A-Za-z0-9+/]*={0,2}$/.test(encodedNotes))) throw failure(400, 'Invalid release notes');
+        const notesBytes = Buffer.from(encodedNotes, 'base64');
+        if (notesBytes.length > 4000 || notesBytes.toString('base64') !== encodedNotes) throw failure(400, 'Invalid release notes');
+        const sourceCommit = request.headers['x-source-commit'] || '';
+        if (typeof sourceCommit !== 'string' || (sourceCommit && !/^[a-f0-9]{40}$/.test(sourceCommit))) throw failure(400, 'Invalid source commit');
         if (typeof rawCode !== 'string' || !/^[1-9][0-9]{0,9}$/.test(rawCode) || !Number.isSafeInteger(versionCode) || versionCode > 2100000000) throw failure(400, 'Invalid version code');
         if (typeof versionName !== 'string' || !/^[a-zA-Z0-9._+ -]{1,64}$/.test(versionName)) throw failure(400, 'Invalid version name');
         const length = Number(request.headers['content-length']);
@@ -161,7 +172,7 @@ export function createPocketServer(config, { requestUpstream = upstream } = {}) 
           } });
           await pipeline(request, meter, createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
           if (received !== length || !magic.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) throw failure(400, 'Upload is not an APK/ZIP container');
-          const release = { packageId: PACKAGE, versionCode, versionName, size: received, sha256: digest.digest('hex'), apkPath: '/v1/apk/latest.apk' };
+          const release = { packageId: PACKAGE, versionCode, versionName, size: received, sha256: digest.digest('hex'), apkPath: '/v1/apk/latest.apk', changelog: notesBytes.toString('utf8'), sourceCommit };
           await rename(temp, releaseFile(config, release));
           temp = join(config.dataDir, `release-${randomUUID()}.part`);
           const { writeFile } = await import('node:fs/promises');
@@ -200,5 +211,18 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const host = process.env.LISTEN_HOST || '127.0.0.1';
   if (!isPrivateIp(host) && !(host === '0.0.0.0' && isPrivateIp(process.env.POCKET_BIND_IP || ''))) throw new Error('Bind privately, or use the supplied Compose file with POCKET_BIND_IP');
   if (!(port >= 1 && port <= 65535)) throw new Error('Invalid PORT');
-  createPocketServer(config).listen(port, host, () => console.log(`Pocket Hub private service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}`));
+  const source = autoConfigFromEnv();
+  const publisher = new AutoPublisher(source, { dataDir: config.dataDir, publish: async (release, apk) => {
+    const localHost = host === '0.0.0.0' ? '127.0.0.1' : host;
+    const origin = `http://${net.isIP(localHost) === 6 ? `[${localHost}]` : localHost}:${port}`;
+    const response = await fetch(origin + '/v1/apk', { method: 'PUT', signal: AbortSignal.timeout(120_000),
+      headers: { Authorization: `Bearer ${config.publishToken}`, 'Content-Type': 'application/vnd.android.package-archive',
+        'X-Version-Code': String(release.versionCode), 'X-Version-Name': release.versionName,
+        'X-Release-Notes-Base64': Buffer.from(release.changelog).toString('base64'), 'X-Source-Commit': release.commit }, body: apk });
+    if (!response.ok) throw Error(`Local publication returned ${response.status}`);
+  } });
+  createPocketServer(config, { publishingStatus: () => publisher.status() }).listen(port, host, () => {
+    console.log(`Pocket Hub private service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; automatic publishing ${source.enabled ? 'enabled' : 'disabled'}`);
+    publisher.start();
+  });
 }

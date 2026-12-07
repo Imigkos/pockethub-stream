@@ -70,6 +70,19 @@ test('update reader cannot publish, wake, or read with no token', async t => {
   assert.equal((await fetch(`${url}/v1/wake`, { method: 'POST', headers: auth(tokens.readToken) })).status, 401);
   assert.equal(calls.length, 0);
 });
+
+test('publication status is read-authenticated and release notes survive publication', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await fetch(`${url}/v1/publishing`)).status, 401);
+  assert.equal((await fetch(`${url}/v1/publishing`, { headers: auth(tokens.readToken) })).status, 200);
+  const changelog = 'Console home\nController settings';
+  const headers = { ...auth(tokens.publishToken), 'X-Version-Code': '1501', 'X-Version-Name': '0.2.15',
+    'X-Release-Notes-Base64': Buffer.from(changelog).toString('base64'), 'X-Source-Commit': 'a'.repeat(40) };
+  assert.equal((await fetch(`${url}/v1/apk`, { method: 'PUT', headers, body: apk })).status, 201);
+  const release = await (await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).json();
+  assert.equal(release.changelog, changelog); assert.equal(release.sourceCommit, 'a'.repeat(40));
+  assert.equal((await fetch(`${url}/v1/apk`, { method: 'PUT', headers: { ...headers, 'X-Release-Notes-Base64': '!bad!' }, body: apk })).status, 400);
+});
 test('publishes atomically, advertises a SHA-256, and downloads the same bytes', async t => {
   const { url } = await fixture(t);
   assert.equal((await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).status, 404);

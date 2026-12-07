@@ -1,0 +1,141 @@
+package com.pockethub.launcher
+
+import android.graphics.Bitmap
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.pockethub.launcher.data.ConsoleTheme
+import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.SettingsRepository
+import com.pockethub.launcher.platform.AppCatalog
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class ConsoleNavigationTest {
+    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    @Before fun reset() {
+        runBlocking {
+            val repository = SettingsRepository(rule.activity)
+            repository.save(HubSettings(reducedMotion = true))
+            val pinned = repository.favorites.first()
+            AppCatalog(rule.activity).load().take(4).filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
+        }
+        rule.waitForIdle()
+        screenshot("initial-home")
+    }
+    private fun key(code: Int) {
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { rule.activity.hasWindowFocus() || rule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        if (code == KeyEvent.KEYCODE_BUTTON_B) {
+            val ime = ViewCompat.getRootWindowInsets(rule.activity.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime())
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply { putString("stream", "\nPOCKETHUB_BACK ime=$ime\n") })
+        }
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(code)
+        rule.waitForIdle()
+    }
+    private fun visible(text: String) { rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+    // Use the Android input dispatcher for touch as well as controller keys. Mixing
+    // native keys with Compose's local event clock can leave taps in the past.
+    private fun tap(text: String) {
+        rule.waitForIdle()
+        val point = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center
+        val location = IntArray(2)
+        rule.activity.window.decorView.getLocationOnScreen(location)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val downTime = SystemClock.uptimeMillis()
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, point.x + location[0], point.y + location[1], 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+        send(MotionEvent.ACTION_DOWN)
+        SystemClock.sleep(50)
+        send(MotionEvent.ACTION_UP)
+        rule.waitForIdle()
+    }
+    private fun evidence(name: String, block: () -> Unit) {
+        try { block() } catch (error: Throwable) {
+            screenshot("failure-$name")
+            val tree = runCatching { val roots = rule.onAllNodes(isRoot()); roots.fetchSemanticsNodes().indices.joinToString("\n") { roots[it].printToString() } }.getOrDefault("Semantics unavailable")
+            val bundle = Bundle().apply { putString("stream", "\nPOCKETHUB_FAILURE_TREE\n" + tree + "\n") }
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, bundle)
+            throw error
+        }
+    }
+    private fun screenshot(name: String) {
+        rule.waitForIdle()
+        SystemClock.sleep(100) // Allow the native compositor to present the settled frame.
+        val directory = File(rule.activity.filesDir, "screenshots").apply { mkdirs() }
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+    @Test fun controllerCanEnterAdjustAndLeaveSettings() = evidence("controller") {
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Media volume")
+        rule.onNodeWithText("Media volume").assertExists()
+        rule.onNodeWithText("Update read token").assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.onNodeWithText("Media volume").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNodeWithText("Media volume").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Brightness").assertIsFocused()
+        screenshot("settings-device")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_Y)
+        rule.onNodeWithText("Quick menu").assertExists()
+        screenshot("quick-menu")
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.onNodeWithText("Volume").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Quick menu").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+    }
+    @Test fun themesPersistAndTechnicalFieldsStayBehindAdvanced() = evidence("themes") {
+        screenshot("home-midnight")
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Media volume")
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        visible("Midnight")
+        rule.onNodeWithText("Midnight").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_BUTTON_A)
+        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).settings.first { it.theme == ConsoleTheme.GLACIER } } }
+        screenshot("settings-glacier")
+        key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-glacier")
+        rule.onNodeWithText("Playnite").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        tap("Appearance")
+        tap("Ember")
+        rule.waitForIdle()
+        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).settings.first { it.theme == ConsoleTheme.EMBER } } }
+        key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-ember")
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        tap("Advanced")
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        screenshot("settings-advanced")
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.onNodeWithText("Home PC IP / serverinfo URL").assertIsFocused()
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
+        screenshot("address-editor")
+    }
+}

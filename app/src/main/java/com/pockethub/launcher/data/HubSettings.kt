@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pockethub.core.DemoScenario
 import com.pockethub.core.PrivateEndpoints
+import com.pockethub.core.ConnectionMode
 import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.security.KeyStore
@@ -20,6 +21,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
+enum class PlayLocation { HOME, REMOTE }
+enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER }
 data class HubSettings(
     val demo: Boolean = true,
     val scenario: DemoScenario = DemoScenario.WAKING,
@@ -32,10 +35,23 @@ data class HubSettings(
     val timeoutSeconds: Int = 90,
     val pollSeconds: Int = 2,
     val requestSeconds: Int = 5,
-    val updateUrl: String = ""
+    val updateUrl: String = "",
+    val location: PlayLocation = PlayLocation.REMOTE,
+    val homeReadinessUrl: String = "",
+    val homeUpsnapUrl: String = "",
+    val connectionMode: ConnectionMode = ConnectionMode.AUTO,
+    val theme: ConsoleTheme = ConsoleTheme.MIDNIGHT,
+    val keepAwake: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val checkUpdatesOnStart: Boolean = true
 ) {
+    val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
+    val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
+    fun activeProfile(target: PlayLocation = location): HubSettings = copy(location = target,
+        readinessUrl = if (target == PlayLocation.HOME) homeReadinessUrl else readinessUrl,
+        upsnapUrl = if (target == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl)
     fun validate() {
-        listOf(readinessUrl, upsnapUrl, bridgeUrl, updateUrl).filter { it.isNotBlank() }.forEach { PrivateEndpoints.parse(it) }
+        listOf(readinessUrl, upsnapUrl, homeReadinessUrl, homeUpsnapUrl, bridgeUrl, updateUrl).filter { it.isNotBlank() }.forEach { PrivateEndpoints.parse(it) }
         require(timeoutSeconds in 5..300) { "Timeout must be 5–300 seconds" }
         require(pollSeconds in 1..10) { "Poll interval must be 1–10 seconds" }
         require(requestSeconds in 1..15) { "Request timeout must be 1–15 seconds" }
@@ -46,6 +62,9 @@ data class HubSettings(
         put("upsnapUrl", upsnapUrl); put("deviceId", deviceId); put("upsnapVersion", upsnapVersion)
         put("bridgeUrl", bridgeUrl); put("backend", backend.name); put("timeoutSeconds", timeoutSeconds)
         put("pollSeconds", pollSeconds); put("requestSeconds", requestSeconds); put("updateUrl", updateUrl)
+        put("location", location.name); put("homeReadinessUrl", homeReadinessUrl); put("homeUpsnapUrl", homeUpsnapUrl)
+        put("connectionMode", connectionMode.name); put("theme", theme.name); put("keepAwake", keepAwake)
+        put("reducedMotion", reducedMotion); put("checkUpdatesOnStart", checkUpdatesOnStart)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -55,7 +74,11 @@ data class HubSettings(
                 j.optString("readinessUrl"), j.optString("upsnapUrl", "http://100.96.25.125:8091"),
                 j.optString("deviceId"), j.optString("upsnapVersion"), j.optString("bridgeUrl"),
                 WakeBackend.valueOf(j.optString("backend", "UPSNAP")), j.optInt("timeoutSeconds", 90),
-                j.optInt("pollSeconds", 2), j.optInt("requestSeconds", 5), j.optString("updateUrl"))
+                j.optInt("pollSeconds", 2), j.optInt("requestSeconds", 5), j.optString("updateUrl"),
+                PlayLocation.valueOf(j.optString("location", "REMOTE")), j.optString("homeReadinessUrl"), j.optString("homeUpsnapUrl"),
+                runCatching { ConnectionMode.valueOf(j.optString("connectionMode", "AUTO")) }.getOrDefault(ConnectionMode.AUTO),
+                runCatching { ConsoleTheme.valueOf(j.optString("theme", "MIDNIGHT")) }.getOrDefault(ConsoleTheme.MIDNIGHT),
+                j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true))
         }.getOrDefault(HubSettings())
     }
 }
@@ -66,6 +89,9 @@ class SettingsRepository(context: Context) {
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
     suspend fun save(settings: HubSettings) { settings.validate(); store.edit { it[configKey] = settings.json() } }
+    suspend fun update(transform: (HubSettings) -> HubSettings) {
+        store.edit { prefs -> val next = transform(HubSettings.fromJson(prefs[configKey])); next.validate(); prefs[configKey] = next.json() }
+    }
     suspend fun toggleFavorite(component: String) {
         store.edit { prefs -> val set = (prefs[pinsKey] ?: emptySet()).toMutableSet(); if (!set.add(component)) set.remove(component); prefs[pinsKey] = set }
     }
@@ -95,4 +121,11 @@ class SecretVault(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12))) }
         String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
     }.getOrDefault("")
+
+    private fun upSnapKey(baseUrl: String): String = "upsnap-" + java.security.MessageDigest.getInstance("SHA-256")
+        .digest(baseUrl.trimEnd('/').toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+    fun upSnapToken(baseUrl: String): String = get(upSnapKey(baseUrl)).ifBlank {
+        if (get("upsnap-origin") == baseUrl.trimEnd('/')) get("upsnap") else ""
+    }
+    fun putUpSnapToken(baseUrl: String, token: String) = put(upSnapKey(baseUrl), token)
 }

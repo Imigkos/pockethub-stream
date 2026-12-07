@@ -80,3 +80,16 @@ No live wake, host sleep, service stop, configuration change or server deploymen
 8. Replace the latest release between check and download: download must fail with a changed-release message (HTTP 412), then a fresh check should offer the new version.
 
 The service checks container shape and publishes hashes; Android's APK parser/signature checks and the system installer are responsible for validating the actual Android package.
+
+## Playnite home, live status and play locations
+
+1. Update over the permanently signed 0.1.5 installation. Existing pins, imported Playnite launcher, Remote PC URL and UpSnap sign-in must survive.
+2. In Settings, set Home PC to its LAN IP (e.g. 192.168.1.100) and Remote PC to its Tailscale IP. Bare addresses get port 47989 and /serverinfo; explicit service URLs/custom ports are preserved. Save and switch Home/Remote in the bottom dock. The selection survives a relaunch.
+3. Set a Home UpSnap LAN URL if desired; leaving it blank reuses Remote UpSnap and needs Tailscale. Sign in once per different UpSnap address. Switching locations must not send a wake request, launch Artemis or toggle Tailscale.
+4. Check an awake PC: PC ON and PLAY NOW when its streaming service responds. Stop only Apollo: UpSnap can still report PC ON, but streaming must be shown as unavailable. Put the PC to sleep: UpSnap reports PC OFF / ASLEEP. If neither source can be read, expect PC UNKNOWN rather than a false off state.
+5. The status checks immediately on return, then every five seconds after each completed check while PocketHub is foregrounded. No background polling and no status-triggered wake or launch. Network/request timeouts can extend the interval.
+6. Launch Playnite. Check that the wake strip retains Checking / Waking / Waiting / Launching and Cancel/Retry as appropriate. Return from Artemis: the completed handoff clears, status checks again and no second launch occurs. Completed wake-only results clear after 3.5 seconds; errors remain available for Retry.
+7. Charge/unplug the handheld and confirm battery percentage/charging indicator updates. Test low battery, unavailable battery data and returning after time in another app.
+8. Check both a landscape phone and handheld: one prominent Playnite card on the left, scrollable pinned apps on the right, clock/battery/Apps/Settings at the top and location/actions in a horizontally scrollable dock. Verify touch and controller navigation, pin/unpin, scroll, and focus restoration.
+
+Home/Remote controls PocketHub's readiness and UpSnap addresses. The unchanged .art launcher identifies the paired PC by UUID/name; Artemis chooses its own saved stream route. Configure both LAN and Tailscale addresses in Artemis. PocketHub does not claim to force a streaming IP or edit Artemis's private database.

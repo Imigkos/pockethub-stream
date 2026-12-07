@@ -49,12 +49,13 @@ jobs:
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
           if ! ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
-            -PpocketVersionCode="$code" -PpocketVersionName="0.1.$GITHUB_RUN_NUMBER"; then
+            -PpocketVersionCode="$code" -PpocketVersionName="0.2.$GITHUB_RUN_NUMBER"; then
             report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             if [ -f "$report" ]; then cat "$report"; fi
             exit 1
           fi
       - name: Verify APK signing certificate
+        id: verify_apk
         shell: bash
         run: |
           set -euo pipefail
@@ -64,6 +65,7 @@ jobs:
           printf '%s\n' "$verification"
           actual=$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
           test -n "$actual"
+          printf 'sha256=%s\n' "$actual" >> "$GITHUB_OUTPUT"
           if [ "$HAS_SIGNING_KEY" = 'true' ] && [ "$GITHUB_EVENT_NAME" != 'pull_request' ]; then
             expected=106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463
             if [ "$actual" != "$expected" ]; then
@@ -81,10 +83,16 @@ jobs:
         env:
           POCKET_TEST_HTTP: 'true'
         run: node --test bridge/test/*.test.mjs
+      - name: Describe verified release
+        env:
+          APK_SIGNING_CERT: ${{ steps.verify_apk.outputs.sha256 }}
+        run: node scripts/Create-ReleaseManifest.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request' && 'PocketHub-installable' || 'PocketHub-preview' }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/release.json
           retention-days: 7
       - name: Test reports
         if: always()

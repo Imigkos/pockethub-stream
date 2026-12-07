@@ -1,0 +1,261 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
+package com.pockethub.launcher.ui
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.window.Dialog
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.pockethub.core.WakePhase
+import com.pockethub.core.WakeState
+import com.pockethub.launcher.platform.BatteryStatus
+import com.pockethub.launcher.platform.InstalledApp
+import android.view.KeyEvent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier, focusConfirm: Boolean = true, initialFocus: FocusRequester? = null, dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null) {
+    Dialog(onDismissRequest = onDismissRequest) {
+        val view = LocalView.current
+        val confirmFocus = remember { FocusRequester() }
+        val inputMode = LocalInputModeManager.current
+        LaunchedEffect(Unit) {
+            inputMode.requestInputMode(InputMode.Keyboard)
+            withFrameNanos { }
+            if (initialFocus != null) initialFocus.requestFocus() else if (focusConfirm) confirmFocus.requestFocus()
+        }
+        val maxHeight = (LocalConfiguration.current.screenHeightDp - 48).coerceAtLeast(160).dp
+        Surface(modifier.fillMaxWidth().heightIn(max = maxHeight).onPreviewKeyEvent { key ->
+            val event = key.nativeKeyEvent
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BUTTON_A -> {
+                    if (event.repeatCount == 0) view.dispatchKeyEvent(KeyEvent(event.downTime, event.eventTime, event.action,
+                        KeyEvent.KEYCODE_DPAD_CENTER, 0, event.metaState, event.deviceId, event.scanCode, event.flags, event.source))
+                    true
+                }
+                KeyEvent.KEYCODE_BUTTON_B -> {
+                    if (event.action == KeyEvent.ACTION_UP) {
+                        if (ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true)
+                            ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime())
+                        else onDismissRequest()
+                    }; true
+                }
+                else -> false
+            }
+        }, shape = RoundedCornerShape(24.dp), color = Panel, contentColor = Cream, tonalElevation = 8.dp) {
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                title?.let { ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() } }
+                if (text != null) Box(Modifier.weight(1f, fill = false)) { text() }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    dismissButton?.invoke(); Spacer(Modifier.width(8.dp)); Box(Modifier.focusRequester(confirmFocus)) { confirmButton() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
+        modifier = modifier.heightIn(min = 46.dp).then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(14.dp)) else Modifier),
+        shape = RoundedCornerShape(14.dp), border = if (selected) BorderStroke(1.dp, Lime.copy(alpha = 0.6f)) else null,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Lime else Panel, contentColor = if (selected) Ink else Cream)) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().heightIn(min = 58.dp).semantics { value?.let { stateDescription = it } }
+            .then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(16.dp)) else Modifier)
+            .onPreviewKeyEvent { key ->
+                val code = key.nativeKeyEvent.keyCode
+                if (enabled && onAdjust != null && code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) onAdjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                    true
+                } else false
+            }, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (focused || selected) Lime.copy(alpha = 0.13f) else Panel.copy(alpha = 0.8f), contentColor = Cream)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(value ?: "›", modifier = Modifier.widthIn(max = 140.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (focused || selected) Lime else Muted, fontSize = if (value == null) 24.sp else 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+internal fun TextSetting(label: String, value: String, change: (String) -> Unit, modifier: Modifier = Modifier,
+    hint: String? = null, secret: Boolean = false) {
+    var editing by remember { mutableStateOf(false) }
+    SettingsAction(label, if (secret) hint ?: "Press A to edit" else value.ifBlank { hint ?: "Press A to edit" }, { editing = true }, modifier,
+        value = if (secret) (if (value.isBlank()) "Not set" else "Saved") else "Edit")
+    if (editing) {
+        var text by remember { mutableStateOf(value) }
+        val focus = remember { FocusRequester() }
+        ConsoleAlertDialog(onDismissRequest = { editing = false }, focusConfirm = false, initialFocus = focus, title = { Text(label) },
+            text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+                supportingText = if (hint == null) null else ({ Text(hint) })) },
+            confirmButton = { TextButton(onClick = { change(text); editing = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+internal fun BatteryIndicator() {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var battery by remember { mutableStateOf(BatteryStatus()) }
+    DisposableEffect(context, lifecycle) {
+        var registered = false
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) { battery = BatteryStatus.from(intent) }
+        }
+        fun register() {
+            if (registered) return
+            val sticky = ContextCompat.registerReceiver(context, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+            battery = BatteryStatus.from(sticky)
+            registered = true
+        }
+        fun unregister() { if (registered) { context.unregisterReceiver(receiver); registered = false } }
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) { Lifecycle.Event.ON_START -> register(); Lifecycle.Event.ON_STOP -> unregister(); else -> Unit }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) register()
+        onDispose { lifecycle.removeObserver(observer); unregister() }
+    }
+    val color = if (battery.charging) Lime else if ((battery.percent ?: 100) <= 20) Coral else Cream
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Canvas(Modifier.size(24.dp, 12.dp)) {
+            drawRoundRect(color, size = Size(size.width - 3.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+            drawRect(color, Offset(size.width - 2.dp.toPx(), size.height * 0.3f), Size(2.dp.toPx(), size.height * 0.4f))
+            battery.percent?.let { drawRect(color, Offset(2.dp.toPx(), 2.dp.toPx()), Size((size.width - 7.dp.toPx()) * it / 100f, size.height - 4.dp.toPx())) }
+        }
+        Text(battery.percent?.let { "$it%${if (battery.charging) " +" else ""}" } ?: "--%", fontSize = 12.sp, color = color)
+    }
+}
+
+@Composable
+internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier = Modifier, content: @Composable (Modifier, Boolean) -> Unit) {
+    val requester = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val inputMode = LocalInputModeManager.current
+    var resumeGeneration by remember { mutableIntStateOf(0) }
+    LaunchedEffect(restore, resumeGeneration) { if (restore) {
+        inputMode.requestInputMode(InputMode.Keyboard)
+        withFrameNanos { }
+        runCatching { requester.requestFocus() }
+    } }
+    DisposableEffect(lifecycle, restore) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && restore) resumeGeneration++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val reducedMotion = LocalReducedMotion.current
+    val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, label = "focus")
+    content(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
+        .graphicsLayer { scaleX = scale; scaleY = scale }, focused)
+}
+
+@Composable
+internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false) {
+    TileFocus(selected, onFocus, Modifier.width(126.dp).height(height)) { base, focused ->
+        Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
+            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Color(0xFF2C3745), RoundedCornerShape(20.dp))
+            .onPreviewKeyEvent { key ->
+                if (key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
+                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) pin()
+                    true
+                } else false
+            }.combinedClickable(onClick = open, onLongClick = pin).padding(if (compact) 10.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (!compact) Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Lime, fontSize = 12.sp) }
+            val iconSize = if (compact) 40.dp else 58.dp
+            if (app.icon != null) Image(app.icon, contentDescription = null, modifier = Modifier.size(iconSize).clip(RoundedCornerShape(14.dp)))
+            else Box(Modifier.size(iconSize).background(Color(0xFF344551), CircleShape), contentAlignment = Alignment.Center) { Text(app.label.take(1), fontSize = 25.sp) }
+            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
+            Text(app.label, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
+        }
+    }
+}
+
+@Composable
+internal fun WakeStrip(state: WakeState, demo: Boolean, onCancel: () -> Unit, onRetry: () -> Unit) {
+    val label = when (state.phase) {
+        WakePhase.IDLE -> if (demo) "Demo mode" else "Ready to play"
+        WakePhase.CHECKING -> "Checking"
+        WakePhase.WAKING, WakePhase.WAITING -> "Waking"
+        WakePhase.READY -> "Ready"
+        WakePhase.LAUNCHING -> "Launching"
+        WakePhase.HANDED_OFF -> if (demo) "Demo complete" else "Opened Artemis"
+        WakePhase.TIMED_OUT -> "Timed out"
+        WakePhase.CANCELLED -> "Cancelled"
+        WakePhase.ERROR -> "Couldn't start"
+    }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel.copy(alpha = 0.7f)).padding(horizontal = 16.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).background(if (state.phase in listOf(WakePhase.ERROR, WakePhase.TIMED_OUT)) Coral else Lime, CircleShape))
+        Column(Modifier.weight(1f)) {
+            Text(label, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+            Text(state.detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (state.busy) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Lime, strokeWidth = 2.dp)
+            HubButton("Cancel", onCancel)
+        } else if (state.phase in listOf(WakePhase.TIMED_OUT, WakePhase.CANCELLED, WakePhase.ERROR)) HubButton("Retry", onRetry)
+    }
+}

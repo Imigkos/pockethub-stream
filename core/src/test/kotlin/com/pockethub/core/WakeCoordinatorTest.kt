@@ -13,6 +13,21 @@ import kotlinx.coroutines.withContext
 import kotlin.test.*
 
 class WakeCoordinatorTest {
+    @Test fun returningFromArtemisClearsHandoffWithoutRelaunching() = runTest {
+        val flow = WakeCoordinator(this)
+        var launches = 0
+        flow.start(Environment(), WakeTiming()) { launches++; "Opened Artemis" }
+        advanceUntilIdle()
+        flow.returnedToHub()
+        assertEquals(WakePhase.IDLE, flow.state.value.phase)
+        flow.returnedToHub(); advanceUntilIdle(); assertEquals(1, launches)
+    }
+    @Test fun foregroundRefreshDoesNotReplaceWakeProgressOrErrors() = runTest {
+        val flow = WakeCoordinator(this)
+        flow.start(Environment(4), WakeTiming(3_000, 1_000), null)
+        runCurrent(); flow.returnedToHub(); assertEquals(WakePhase.WAITING, flow.state.value.phase)
+        advanceUntilIdle(); flow.returnedToHub(); assertEquals(WakePhase.TIMED_OUT, flow.state.value.phase)
+    }
     private class Environment(private val readyAfter: Int = 1, private val probeDelay: Long = 0, private val wakeDelay: Long = 0) : WakeEnvironment {
         var probes = 0; var wakes = 0
         override suspend fun probe(): Probe { delay(probeDelay); return Probe(++probes >= readyAfter, "test response") }

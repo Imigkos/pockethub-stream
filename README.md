@@ -1,18 +1,22 @@
-# Pocket Hub · v0.1
+# PocketHub
 
 Native Kotlin/Compose gaming launcher for an Android handheld, also usable on the POCO in landscape. Normal app first; eligible as a Home app only when you choose it in Android Settings.
 
 ## Included
 
-- Favorites and All Apps, real installed app icons/launching, persistent pins (long press or controller X).
-- D-pad, left stick, A/Enter, B/Back and touch. Input handling runs only inside Pocket Hub.
+- Playnite-focused home with a large PC launch card, compact pinned Android apps, and a full All Apps drawer (long press or controller X to pin).
+- Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
+- Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
+- Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
+- Midnight, Glacier and Ember themes, optional background artwork and reduced motion.
+- Device controls for media volume, optional brightness, keep awake and shortcuts to Android network/display/audio/power/storage settings. URLs and credentials live under Advanced.
 - One imported `.art` game, an Artemis fallback, and a cancellable Wake & Play state machine.
 - Tailscale connect/disconnect requests plus Open Tailscale. No claim that a request proves VPN connectivity.
 - Configurable UpSnap wake or a fixed-target private bridge. Apollo readiness uses a valid GameStream `/serverinfo` response, not ping.
 - Three isolated demo wake scenarios: already awake, waking then ready, and timeout.
 - In-app APK checking/downloading/install handoff; optional private update/wake service and Windows publishing script.
 
-**Current verification:** the [permanently signed 0.1.5 cloud build passed](https://github.com/Imigkos/pockethub/actions/runs/47909149906), including all 18 Kotlin tests, Android lint/compilation/APK generation, APK certificate verification, and 10 private-service tests in both in-process and real HTTP modes. [Download the installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47909149906/artifacts/16099218714). Uninstall the temporary preview once before this first permanent installation; later same-key updates preserve data. POCO/MANGMI runtime, real `.art` handoff, live UpSnap and in-app installation still need device tests. No hserver/Apollo changes were made. See [verification](docs/VERIFICATION.md).
+**Verification:** See [the recorded build and test results](docs/VERIFICATION.md). The existing permanently signed 0.1.7 updater installation works on the user’s phone. Updates signed by the same permanent key preserve settings; do not uninstall. The new console controls still require a physical-controller check on the handheld.
 
 ## Build and install on the POCO
 
@@ -48,14 +52,12 @@ Read [integrations](docs/INTEGRATIONS.md) for the exact upstream contracts and t
 
 ## Update through the app
 
-The optional service in [bridge](bridge/README.md) must first be reviewed and deployed on hserver. **It has not been deployed.** Configure its private URL and **read** token in Pocket Hub and save. Build and publish the next version from the same signing setup:
+The private updater is deployed on hserver at port 8092. PocketHub retains its update URL and read token during normal app updates.
 
-```powershell
-.\scripts\Build.ps1 -VersionCode 2 -VersionName 0.1.1 -Publish -UpdateUrl http://100.96.25.125:8092
-```
+For automatic publishing from successful signed GitHub main builds, follow [the one-time server upgrade](docs/CONSOLE_UPDATE.md). It keeps the currently published APK and prompts privately for a repository-only read token. This upgrade has not yet been confirmed successful on hserver. Once enabled, the server checks every two minutes; the phone shows available updates and release notes.
 
-Enter the separate publish token when prompted. On the phone: **Settings → Check for updates → Download update → Install update**. On the first in-app update Android asks you to allow Pocket Hub to install packages; return and tap Install again. Each installation requires Android confirmation. No file transfer is needed.
+On the phone: **Settings → Updates → Check for updates → Download update → Install update**. On the first in-app update Android asks you to allow PocketHub to install packages; return and tap Install again. Each installation requires Android confirmation. Connection addresses and read-token setup are under **Advanced → Update service**.
 
 Keep the original signing key private and backed up. Standard local debug builds use `%USERPROFILE%\.android\debug.keystore`; losing/changing it prevents updates over the installed app. Cloud preview builds use temporary keys; cloud installable builds use your configured permanent key. Changing between different keys requires a one-time uninstall and loses that installation's settings. Normal updates using the same key preserve settings.
 
-RomM, save sync, artwork scraping, streaming implementation and automatic default-Home switching are outside v0.1.
+RomM, save sync, artwork scraping, streaming implementation and automatic default-Home switching are outside this release.

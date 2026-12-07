@@ -1,158 +1,200 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.pockethub.launcher.ui
 
+import android.os.Build
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.core.ArtEntry
-import com.pockethub.core.DemoScenario
+import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.BuildConfig
 import com.pockethub.launcher.HubViewModel
+import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
-import com.pockethub.launcher.data.WakeBackend
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
+
+private val categories = listOf("Device", "Appearance", "Connection", "Updates", "Advanced", "About")
 
 @Composable
-internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtEntry?, onBack: () -> Unit, onImport: () -> Unit) {
-    var draft by remember(config) { mutableStateOf(config) }
-    var timeout by remember(config) { mutableStateOf(config.timeoutSeconds.toString()) }
-    var poll by remember(config) { mutableStateOf(config.pollSeconds.toString()) }
-    var request by remember(config) { mutableStateOf(config.requestSeconds.toString()) }
-    var bridgeToken by remember { mutableStateOf(model.vault.get("bridge")) }
-    var updateToken by remember { mutableStateOf(model.vault.get("updates")) }
-    var identity by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    val devices by model.devices.collectAsStateWithLifecycle()
-    val signingIn by model.signingIn.collectAsStateWithLifecycle()
+internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtEntry?, onBack: () -> Unit,
+    onImport: () -> Unit, onWallpaper: () -> Unit, initialCategory: String = "Device") {
+    var category by rememberSaveable { mutableStateOf(initialCategory) }
+    var advanced by rememberSaveable { mutableStateOf<String?>(null) }
+    var tailscale by remember { mutableStateOf(false) }
+    var adjusting by remember { mutableStateOf<String?>(null) }
+    val device by model.device.collectAsStateWithLifecycle()
     val update by model.update.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HubButton("Back", onBack)
-            Text("Settings", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
-            HubButton("Save settings", {
-                model.action {
-                    val ready = draft.copy(timeoutSeconds = timeout.toIntOrNull() ?: error("Enter a whole number for timeout"),
-                        pollSeconds = poll.toIntOrNull() ?: error("Enter a whole number for poll interval"),
-                        requestSeconds = request.toIntOrNull() ?: error("Enter a whole number for request timeout"))
-                    model.save(ready, bridgeToken, updateToken, onBack)
-                }
-            }, selected = true)
+    val publishing by model.publishing.collectAsStateWithLifecycle()
+    val status by model.pcStatus.collectAsStateWithLifecycle()
+    val route by model.resolvedLocation.collectAsStateWithLifecycle()
+    val wake by model.wake.state.collectAsStateWithLifecycle()
+    val navigation = remember { categories.associateWith { FocusRequester() } }
+    val contentFocus = remember { FocusRequester() }
+    var enterContent by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val inputMode = LocalInputModeManager.current
+    LaunchedEffect(model) { model.controllerEvents.collect { code ->
+        if (advanced == null && !tailscale && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
+            category = categories[(categories.indexOf(category) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else categories.size - 1) % categories.size]
+            enterContent = true
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SettingsGroup("Try it without your PC") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Demo mode", fontWeight = FontWeight.Medium)
-                        Text("Wake & Play uses a fake PC and never opens a real stream.", color = Muted, fontSize = 12.sp)
-                    }
-                    Switch(draft.demo, onCheckedChange = { draft = draft.copy(demo = it) })
-                }
-                ChoiceRow(DemoScenario.entries.map { it.name to when (it) {
-                    DemoScenario.ALREADY_READY -> "Already awake"
-                    DemoScenario.WAKING -> "Waking → ready"
-                    DemoScenario.TIMEOUT -> "Timeout"
-                } }, draft.scenario.name) { draft = draft.copy(scenario = DemoScenario.valueOf(it)) }
-                Text("Save, then select your PC tile or Wake PC. Timeout demo finishes in 6 seconds.", color = Muted, fontSize = 12.sp)
-            }
-            SettingsGroup("Your one PC game") {
-                Text(game?.let { "${it.title} · ${it.hostName ?: "Apollo"}" } ?: "No .art file imported", fontWeight = FontWeight.Medium)
-                Text("Export a game launcher file from Apollo or Artemis, then select it here. Artemis must already be paired with this PC.", color = Muted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HubButton(if (game == null) "Import .art file" else "Replace .art file", onImport)
-                    if (game != null) HubButton("Remove", model::removeGame)
-                }
-            }
-            SettingsGroup("Apollo · your gaming PC") {
-                Field("Streaming service URL", draft.readinessUrl, { draft = draft.copy(readinessUrl = it.trim()) },
-                    "Example: http://YOUR-PC-TAILSCALE-IP:47989/serverinfo")
-                Text("This is Apollo's address, not hserver. Pocket Hub checks the streaming service response before launching.", color = Muted, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Field("Wait up to (seconds)", timeout, { timeout = it }, modifier = Modifier.weight(1f))
-                    Field("Poll every (seconds)", poll, { poll = it }, modifier = Modifier.weight(1f))
-                    Field("Request timeout (seconds)", request, { request = it }, modifier = Modifier.weight(1f))
-                }
-            }
-            SettingsGroup("Wake the PC through hserver") {
-                ChoiceRow(listOf("UPSNAP" to "UpSnap directly", "BRIDGE" to "Private bridge"), draft.backend.name) { draft = draft.copy(backend = WakeBackend.valueOf(it)) }
-                if (draft.backend == WakeBackend.UPSNAP) {
-                    Field("UpSnap URL on hserver", draft.upsnapUrl, { draft = draft.copy(upsnapUrl = it.trim()) })
-                    Field("Installed UpSnap version", draft.upsnapVersion, { draft = draft.copy(upsnapVersion = it) }, "Record the version shown by your installation; live compatibility still needs testing.")
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field("UpSnap user email", identity, { identity = it }, modifier = Modifier.weight(1f))
-                        Field("Password", password, { password = it }, secret = true, modifier = Modifier.weight(1f))
-                    }
-                    Text("Use an ordinary UpSnap user. The password is used only to sign in; the returned token is encrypted on this device.", color = Muted, fontSize = 12.sp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HubButton(if (signingIn) "Signing in…" else "Sign in & load PCs", {
-                            model.signIn(draft.upsnapUrl, identity, password)
-                            password = ""
-                        }, enabled = !signingIn)
-                        HubButton("Open UpSnap", { model.action { model.external.openUrl(draft.upsnapUrl) } })
-                    }
-                    devices.forEach { device ->
-                        HubButton("${device.name} · ${device.id}", { draft = draft.copy(deviceId = device.id) }, selected = draft.deviceId == device.id)
-                    }
-                    Field("Apollo device ID in UpSnap", draft.deviceId, { draft = draft.copy(deviceId = it.trim()) }, "Choose Apollo above, or paste its actual UpSnap record ID.")
-                } else {
-                    Field("Bridge URL on hserver", draft.bridgeUrl, { draft = draft.copy(bridgeUrl = it.trim()) }, "Example after deployment: http://100.96.25.125:8092")
-                    Field("Bridge wake token", bridgeToken, { bridgeToken = it }, secret = true)
-                    Text("The optional bridge is included in the source. It wakes only its configured UpSnap device. It has not been deployed.", color = Muted, fontSize = 12.sp)
-                }
-            }
-            SettingsGroup("APK updates · ${BuildConfig.VERSION_NAME}") {
-                Field("Private update service URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, "Use the optional hserver service, e.g. http://100.96.25.125:8092")
-                Field("Update read token", updateToken, { updateToken = it }, secret = true)
-                Text("Save these settings before checking. APKs are downloaded and checked here; Android asks you to confirm installation.", color = Muted, fontSize = 12.sp)
-                Text(update.message, color = if (update.apk != null) Lime else Cream)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HubButton("Check for updates", model::checkUpdates, enabled = !update.busy)
-                    if (update.release != null && update.apk == null) HubButton("Download update", model::downloadUpdate, enabled = !update.busy)
-                    if (update.apk != null) HubButton("Install update", model::installUpdate)
-                    if (update.busy) HubButton("Cancel", model::cancelUpdate)
-                }
-            }
-            SettingsGroup("Android") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HubButton("Android Settings", { model.action { model.external.androidSettings() } })
-                    HubButton("Choose default Home app", { model.action { model.external.homeSettings() } })
-                }
-                Text("Pocket Hub will never change your default launcher automatically.", color = Muted, fontSize = 12.sp)
-            }
-            Spacer(Modifier.height(20.dp))
+    } }
+    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { model.refreshDevice(); delay(1_000) } } }
+    LaunchedEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; navigation.getValue(category).requestFocus() }
+    LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
+        inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; contentFocus.requestFocus(); enterContent = false
+    } }
+    BackHandler(enabled = advanced == null && !tailscale && adjusting == null) { onBack() }
+    if (advanced != null) {
+        AdvancedSettingsScreen(model, config, game, advanced!!, { advanced = null; enterContent = true }, onImport)
+        return
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 14.dp).onPreviewKeyEvent { key ->
+        val code = key.nativeKeyEvent.keyCode
+        if (code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
+            if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) {
+                category = categories[(categories.indexOf(category) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else categories.size - 1) % categories.size]
+                enterContent = true
+            }; true
+        } else false
+    }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Settings", fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(18.dp)); Text("Make it your console.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f)); HubButton("B  Back", onBack)
         }
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Column(Modifier.width(170.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                categories.forEach { tab ->
+                    HubButton(tab, { category = tab; enterContent = true }, Modifier.fillMaxWidth().focusRequester(navigation.getValue(tab))
+                        .onPreviewKeyEvent { key ->
+                            if (key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
+                                if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) { category = tab; enterContent = true }; true
+                            } else false
+                        }, selected = category == tab)
+                }
+            }
+            key(category) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (category) {
+                        "Device" -> {
+                            SettingsAction("Media volume", "Left / right to adjust", { adjusting = "Volume" }, Modifier.focusRequester(contentFocus),
+                                value = "${device.volume * 100 / device.maxVolume}%", onAdjust = model::adjustVolume)
+                            SettingsAction("Brightness", if (device.canChangeBrightness) "Manual device brightness · left / right to adjust" else "Allow brightness control once in Android", {
+                                if (device.canChangeBrightness) adjusting = "Brightness" else model.action { model.deviceControls.brightnessPermission() }
+                            }, value = if (device.canChangeBrightness) "${device.brightness}%" else "Allow", onAdjust = if (device.canChangeBrightness) model::adjustBrightness else null)
+                            SettingsAction("Wi-Fi", "Networks and connection", { model.action { model.deviceControls.wifi() } })
+                            SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } })
+                            SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } })
+                            SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } })
+                            SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } })
+                            SettingsAction("Stay awake on the home screen", "Applies while PocketHub is visible", { model.preferences { it.copy(keepAwake = !it.keepAwake) } }, value = if (config.keepAwake) "On" else "Off")
+                            SettingsAction("Storage", "${device.storageFree / 1_073_741_824} GB free of ${device.storageTotal / 1_073_741_824} GB", { model.action { model.deviceControls.storage() } })
+                            SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } })
+                        }
+                        "Appearance" -> {
+                            Text("THEME", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ConsoleTheme.entries.forEachIndexed { index, theme ->
+                                    val p = palette(theme)
+                                    val interaction = remember(theme) { MutableInteractionSource() }
+                                    val focused by interaction.collectIsFocusedAsState()
+                                    Button(onClick = { model.preferences { it.copy(theme = theme) } }, interactionSource = interaction, modifier = Modifier.weight(1f).height(90.dp)
+                                        .then(if (focused) Modifier.border(3.dp, p.accent, RoundedCornerShape(18.dp)) else Modifier)
+                                        .then(if (index == 0) Modifier.focusRequester(contentFocus) else Modifier),
+                                        colors = ButtonDefaults.buttonColors(containerColor = p.surface, contentColor = p.foreground),
+                                        border = BorderStroke(if (theme == config.theme) 2.dp else 1.dp, if (theme == config.theme) p.accent else p.muted.copy(alpha = 0.3f)), shape = RoundedCornerShape(18.dp)) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Box(Modifier.size(20.dp).background(p.accent, CircleShape))
+                                            Text(theme.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                            SettingsAction("Background artwork", "Choose a photo or illustration from this device", onWallpaper)
+                            SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper)
+                            SettingsAction("Reduced motion", "Quiet transitions and a still background", { model.preferences { it.copy(reducedMotion = !it.reducedMotion) } }, value = if (config.reducedMotion) "On" else "Off")
+                        }
+                        "Connection" -> {
+                            SettingsAction("Play location", "Automatic checks your home PC or hserver before choosing a route", {
+                                model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + 1) % 3]) }
+                            }, Modifier.focusRequester(contentFocus), value = config.connectionMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                                onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
+                            Text(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Detecting…"} · ${status.detail}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                            SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy)
+                            SettingsAction("Tailscale", "Connect, disconnect or open Tailscale", { tailscale = true })
+                            SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" })
+                        }
+                        "Updates" -> {
+                            SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus))
+                            if (update.release != null && update.apk == null) SettingsAction("Download update", "Version ${update.release?.versionName}", model::downloadUpdate, enabled = !update.busy)
+                            if (update.apk != null) SettingsAction("Install update", "Android will ask you to confirm", model::installUpdate)
+                            if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate)
+                            SettingsAction("Check when PocketHub opens", "Show an update badge when a new release is available", { model.preferences { it.copy(checkUpdatesOnStart = !it.checkUpdatesOnStart) } }, value = if (config.checkUpdatesOnStart) "On" else "Off")
+                            publishing?.let { info ->
+                                Text("Automatic publishing: ${if (info.enabled) "On" else "Off"}${info.error?.let { "\n$it" } ?: if (info.enabled) " · hserver checks successful GitHub builds" else ""}", color = if (info.error == null) Muted else Coral, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                            }
+                            update.release?.changelog?.takeIf { it.isNotBlank() }?.let {
+                                Text("WHAT'S NEW", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp)); Text(it, color = Muted, fontSize = 13.sp)
+                            }
+                            SettingsAction("Update service setup", "Server address and read token", { advanced = "Updates" })
+                            Text("PocketHub ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(12.dp))
+                        }
+                        "Advanced" -> {
+                            SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus))
+                            SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" })
+                            SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" })
+                            SettingsAction("Update service", "Server address and read token", { advanced = "Updates" })
+                            SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" })
+                            SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } })
+                        }
+                        else -> {
+                            SettingsAction("PocketHub ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}", {}, Modifier.focusRequester(contentFocus))
+                            Text("A home for your handheld. Your Android apps and one door into your PC library.", color = Muted, fontSize = 14.sp, modifier = Modifier.padding(16.dp))
+                            Text("A  Select     B  Back     L1 / R1  Category\nD-pad  Navigate     ← / →  Adjust volume and brightness", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        Text("A  Select     B  Back     L1 / R1  Category     D-pad  Navigate", color = Muted, fontSize = 10.sp)
     }
-}
-
-@Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, color = Lime, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        content()
-    }
-}
-
-@Composable
-private fun Field(label: String, value: String, change: (String) -> Unit, hint: String? = null, secret: Boolean = false, modifier: Modifier = Modifier) {
-    OutlinedTextField(value = value, onValueChange = change, label = { Text(label, fontSize = 12.sp) },
-        modifier = modifier.fillMaxWidth(), singleLine = true,
-        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-        supportingText = if (hint == null) null else ({ Text(hint, fontSize = 11.sp, color = Muted) }))
-}
-
-@Composable
-private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, select: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (key, label) -> HubButton(label, { select(key) }, selected = selected == key) }
+    if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
+    adjusting?.let { title ->
+        ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                HubButton("−", { if (title == "Volume") model.adjustVolume(-1) else model.adjustBrightness(-1) })
+                Text(if (title == "Volume") "${device.volume * 100 / device.maxVolume}%" else "${device.brightness}%", fontSize = 26.sp)
+                HubButton("+", { if (title == "Volume") model.adjustVolume(1) else model.adjustBrightness(1) })
+            }
+        }, confirmButton = { TextButton(onClick = { adjusting = null }) { Text("Done") } })
     }
 }

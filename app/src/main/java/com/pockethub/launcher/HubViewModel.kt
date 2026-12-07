@@ -9,8 +9,17 @@ import com.pockethub.core.DemoEnvironment
 import com.pockethub.core.DemoScenario
 import com.pockethub.core.WakeCoordinator
 import com.pockethub.core.WakeTiming
+import com.pockethub.core.PcPower
+import com.pockethub.core.PcStatus
+import com.pockethub.core.PcStatusMonitor
+import com.pockethub.core.ConnectionMode
+import com.pockethub.core.WakeEnvironment
+import com.pockethub.core.Probe
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.LiveEnvironment
+import com.pockethub.launcher.data.LivePcStatus
+import com.pockethub.launcher.data.LiveRouteResolver
+import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.UpSnapApi
@@ -21,9 +30,18 @@ import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppCatalog
 import com.pockethub.launcher.platform.ExternalApps
 import com.pockethub.launcher.platform.InstalledApp
+import com.pockethub.launcher.platform.DeviceControls
+import com.pockethub.launcher.platform.DeviceState
+import com.pockethub.launcher.platform.PublishingInfo
+import com.pockethub.launcher.platform.WallpaperStore
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -39,6 +57,14 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val external = ExternalApps(application)
     private val catalog = AppCatalog(application)
     private val updater = ApkUpdates(application)
+    val deviceControls = DeviceControls(application)
+    private val wallpaperStore = WallpaperStore(application)
+    private val mutableWallpaper = MutableStateFlow<ImageBitmap?>(null)
+    val wallpaper = mutableWallpaper.asStateFlow()
+    private val mutableDevice = MutableStateFlow(DeviceState())
+    val device = mutableDevice.asStateFlow()
+    private val mutableRoute = MutableStateFlow<PlayLocation?>(null)
+    val resolvedLocation = mutableRoute.asStateFlow()
     val wake = WakeCoordinator(viewModelScope)
     private val mutableApps = MutableStateFlow<List<InstalledApp>>(emptyList())
     val apps = mutableApps.asStateFlow()
@@ -50,11 +76,84 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val devices = mutableDevices.asStateFlow()
     private val mutableUpdate = MutableStateFlow(UpdateState())
     val update = mutableUpdate.asStateFlow()
+    private val mutablePublishing = MutableStateFlow<PublishingInfo?>(null)
+    val publishing = mutablePublishing.asStateFlow()
     private val mutableSigningIn = MutableStateFlow(false)
     val signingIn = mutableSigningIn.asStateFlow()
     private var updateJob: Job? = null
     private var catalogJob: Job? = null
     private var lastPlay = true
+    private var lastAutoUpdateCheck = Long.MIN_VALUE
+    private val foreground = MutableStateFlow(false)
+    private val authRevision = MutableStateFlow(0)
+    private val statusMonitor = PcStatusMonitor(viewModelScope)
+    val pcStatus = statusMonitor.state
+    private val mutableController = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    val controllerEvents = mutableController.asSharedFlow()
+    fun controllerShortcut(key: Int) { mutableController.tryEmit(key) }
+
+    init {
+        viewModelScope.launch { mutableWallpaper.value = wallpaperStore.load() }
+        viewModelScope.launch {
+            combine(settings, game, foreground, authRevision) { config, entry, visible, _ ->
+                Triple(config, entry, visible)
+            }.collect { (config, entry, visible) ->
+                if (!visible) statusMonitor.stop()
+                else if (config.demo) { mutableRoute.value = null; statusMonitor.start { PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks") } }
+                else {
+                    mutableRoute.value = null
+                    val resolver = LiveRouteResolver(config, vault::upSnapToken, entry?.hostUuid)
+                    val sources = PlayLocation.entries.associateWith { target ->
+                        val active = config.activeProfile(target)
+                        LivePcStatus(active, vault.upSnapToken(active.upsnapUrl), entry?.hostUuid)
+                    }
+                    statusMonitor.start {
+                        val target = if (wake.state.value.busy) mutableRoute.value ?: resolver.resolve() else resolver.resolve()
+                        if (!wake.state.value.busy || mutableRoute.value == null) mutableRoute.value = target
+                        sources.getValue(mutableRoute.value ?: target).observe()
+                    }
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (config.checkUpdatesOnStart && config.updateUrl.isNotBlank() &&
+                        (lastAutoUpdateCheck == Long.MIN_VALUE || now - lastAutoUpdateCheck >= 30 * 60_000)) {
+                        lastAutoUpdateCheck = now
+                        checkUpdates()
+                    }
+                }
+            }
+        }
+    }
+
+    fun onForeground() {
+        wake.returnedToHub()
+        foreground.value = true
+        authRevision.value++
+        refreshApps()
+        refreshDevice()
+    }
+    fun onBackground() { foreground.value = false; statusMonitor.stop() }
+    fun selectLocation(location: PlayLocation) {
+        if (wake.state.value.busy || location == settings.value.location) return
+        viewModelScope.launch {
+            try { repository.update { it.copy(location = location, connectionMode = if (location == PlayLocation.HOME) ConnectionMode.HOME else ConnectionMode.REMOTE) }; wake.reset() }
+            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not change play location") }
+        }
+    }
+
+    fun preferences(change: (HubSettings) -> HubSettings) {
+        if (wake.state.value.busy) return
+        viewModelScope.launch {
+            try { repository.update(change) }
+            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not save preference") }
+        }
+    }
+    fun refreshDevice() = action { mutableDevice.value = deviceControls.read() }
+    fun adjustVolume(delta: Int) = action { deviceControls.volume(delta); refreshDevice() }
+    fun adjustBrightness(delta: Int) = action { deviceControls.brightness(delta); refreshDevice() }
+    fun importWallpaper(uri: Uri) { viewModelScope.launch {
+        try { mutableWallpaper.value = wallpaperStore.import(uri) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not import background") }
+    } }
+    fun clearWallpaper() = action { wallpaperStore.clear(); mutableWallpaper.value = null }
 
     fun notify(message: String) { mutableMessage.value = message }
     fun dismissMessage() { mutableMessage.value = null }
@@ -96,9 +195,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 require(identity.isNotBlank() && password.isNotBlank()) { "Enter an UpSnap user email and password" }
                 val token = UpSnapApi(baseUrl, "").login(identity, password)
                 val devices = UpSnapApi(baseUrl, token).devices()
-                vault.put("upsnap", token)
-                // Bind credentials to their server so editing a URL never forwards an old JWT elsewhere.
-                vault.put("upsnap-origin", baseUrl.trimEnd('/'))
+                // Keep separate tokens per origin; preserve the old installation's legacy token.
+                vault.putUpSnapToken(baseUrl, token)
+                authRevision.value++
                 mutableDevices.value = devices
                 notify("Signed in · ${devices.size} devices. Select Apollo, then save settings.")
             } catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "UpSnap sign-in failed") }
@@ -117,10 +216,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         action {
             config.validate()
             if (play) check(game.value != null) { "Import your real .art game export in Settings first" }
-            val token = if (config.backend == WakeBackend.UPSNAP) {
-                if (vault.get("upsnap-origin") == config.upsnapUrl.trimEnd('/')) vault.get("upsnap") else ""
-            } else vault.get("bridge")
-            val environment = LiveEnvironment(config, token, if (play) game.value?.hostUuid else null)
+            val resolver = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid)
+            val environment = object : WakeEnvironment {
+                private var chosen: LiveEnvironment? = null
+                override suspend fun probe(): Probe {
+                    if (chosen == null) {
+                        val target = resolver.resolve()
+                        mutableRoute.value = target
+                        val active = config.activeProfile(target)
+                        val token = if (active.backend == WakeBackend.UPSNAP) vault.upSnapToken(active.upsnapUrl) else vault.get("bridge")
+                        chosen = LiveEnvironment(active, token, game.value?.hostUuid)
+                    }
+                    return chosen!!.probe()
+                }
+                override suspend fun wake() { checkNotNull(chosen) { "No connection route was selected" }.wake() }
+            }
             wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L),
                 if (play) ({ external.launchGame() }) else null)
         }
@@ -139,6 +249,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 require(config.updateUrl.isNotBlank()) { "Configure the private update service URL and read token in Settings" }
                 val release = updater.check(config.updateUrl, vault.get("updates"))
+                mutablePublishing.value = updater.publishingInfo(config.updateUrl, vault.get("updates"))
                 mutableUpdate.value = UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

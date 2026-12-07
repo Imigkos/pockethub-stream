@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.pockethub.core.PrivateEndpoints
 import com.pockethub.launcher.data.PrivateHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,9 +19,18 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-data class ApkRelease(val versionCode: Long, val versionName: String, val size: Long, val sha256: String, val baseUrl: String)
+data class ApkRelease(val versionCode: Long, val versionName: String, val size: Long, val sha256: String, val baseUrl: String, val changelog: String = "")
+data class PublishingInfo(val enabled: Boolean, val error: String?, val lastChecked: String?)
 
 class ApkUpdates(private val context: Context) {
+    suspend fun publishingInfo(baseUrl: String, token: String): PublishingInfo? = withContext(Dispatchers.IO) {
+        try {
+            val raw = PrivateHttp.text(PrivateHttp.client(5), Request.Builder().url(baseUrl.trimEnd('/') + "/v1/publishing").header("Authorization", "Bearer $token").build(), 8192)
+            val json = JSONObject(raw)
+            PublishingInfo(json.optBoolean("enabled"), json.optString("error").takeIf { it.isNotBlank() && it != "null" }?.take(256), json.optString("lastChecked").takeIf { it.isNotBlank() && it != "null" })
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { null } // Older update services do not expose this optional endpoint.
+    }
     suspend fun check(baseUrl: String, token: String): ApkRelease? = withContext(Dispatchers.IO) {
         PrivateEndpoints.parse(baseUrl)
         require(token.isNotBlank()) { "Enter the private update read token" }
@@ -34,7 +44,7 @@ class ApkUpdates(private val context: Context) {
         val size = json.getLong("size")
         val hash = json.getString("sha256")
         require(size in 1..157_286_400 && Regex("[a-f0-9]{64}").matches(hash)) { "Invalid update size or hash" }
-        if (code <= installedVersion()) null else ApkRelease(code, json.getString("versionName"), size, hash, baseUrl)
+        if (code <= installedVersion()) null else ApkRelease(code, json.getString("versionName"), size, hash, baseUrl, json.optString("changelog").take(4_000))
     }
     @Suppress("DEPRECATION")
     fun installedVersion(): Long = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))

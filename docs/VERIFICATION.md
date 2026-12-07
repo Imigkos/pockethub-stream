@@ -1,4 +1,26 @@
-# Verification record · 2026-12-07
+# Verification record
+
+## Console release verification — 2026-12-08
+
+[Signed build 47945575269](https://github.com/Imigkos/pockethub/actions/runs/47945575269) passed for commit `1b2457ca52f77be388218e447e68f6899ecd499e`: version 0.2.31, code 3101. The build verified the original permanent certificate. All 32 core and 6 app JVM tests, Android lint/compilation/APK generation, and 20 private-service tests in both in-process and real HTTP modes passed. [Updater setup checks](https://github.com/Imigkos/pockethub/actions/runs/47937404830) passed, covering exact Windows transfer payload, checksum rejection, a service-only upgrade with no seed APK, PowerShell syntax and Bash syntax.
+
+[Native console UI run 47945575266](https://github.com/Imigkos/pockethub/actions/runs/47945575266) passed both scenarios on the same commit, using landscape Android 11 AOSP on Ubuntu 22.04. Android-dispatched controller keys and touch taps verify Settings entry, focus and volume adjustment; quick-menu dialogs and A/B navigation; Glacier/Ember persistence; Advanced with no exposed text fields; and explicitly opening an address editor. Native screenshots were retained and reviewed for Midnight, Glacier, Ember, Device, Advanced and Quick menu. Physical rendering gets a short settling interval only for screenshot capture; assertions keep their own bounded waits.
+
+The existing 0.1.7 private updater deployment and phone installation work, as reported by the user. The automatic-publishing server upgrade was reported failed; no diagnostic output has been supplied yet, so automatic publishing is not confirmed enabled. No live PC wake or VPN change was performed by the agent for this release. Real hardware still needs controller/OEM brightness/system-panel checks. Existing route, launcher and update settings are preserved by migration.
+
+
+## Playnite, profiles and live status · 0.1.7
+
+[Cloud run 47918155812](https://github.com/Imigkos/pockethub/actions/runs/47918155812) passed from commit `dd33a1d313081c8d510f625fc7406f765ca7c25d`. [APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47918155812/artifacts/16105235692): version 0.1.7, code 701. The build verified the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`.
+
+All 27 core tests, 5 app JVM tests, Android lint/compilation/APK build, and the 10 service tests in each transport mode passed. Regression coverage includes clearing the Artemis handoff without another launch, preserving in-progress wake/error states, foreground status updates/stopping/recovery, rejection of stale profile responses, old-settings migration, Home/Remote routing, address normalization, read-only UpSnap polling, unknown status on auth/network failure and an awake PC whose streaming service is stopped.
+
+The local Windows sandbox rejected loopback socket connections (EACCES) in real-HTTP service tests; the same tests passed on the cloud runner. No global lint suppressions or test exclusions were added. An unused BoxWithConstraints wrapper found by the initial lint run was replaced with Box before this successful build.
+
+The user reports the existing ordinary UpSnap account and wake integration work. The new UI, battery updates, both real network routes and stream return behaviour still require physical-device checks. No hserver/Apollo configuration was changed. Home/Remote selects PocketHub check/wake URLs; Artemis controls its paired host's actual stream route. The imported .art file is passed unchanged.
+
+The APK ZIP remains available in the private GitHub artifact linked above. Direct transfer into the local Windows workspace was unavailable during this session.
+
 
 ## Permanent signing verified
 
