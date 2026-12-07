@@ -54,6 +54,24 @@ jobs:
             if [ -f "$report" ]; then cat "$report"; fi
             exit 1
           fi
+      - name: Verify APK signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signer="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          verification=$("$signer" verify --verbose --print-certs "$apk")
+          printf '%s\n' "$verification"
+          actual=$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+          test -n "$actual"
+          if [ "$HAS_SIGNING_KEY" = 'true' ] && [ "$GITHUB_EVENT_NAME" != 'pull_request' ]; then
+            expected=106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463
+            if [ "$actual" != "$expected" ]; then
+              echo 'APK signing certificate differs from the original Pocket Hub permanent key.' >&2
+              exit 1
+            fi
+            printf 'Permanent signing certificate verified: `%s`\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
