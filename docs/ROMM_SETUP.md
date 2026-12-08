@@ -2,6 +2,8 @@
 
 PocketHub uses RomM 5.5.2 for server ROMs, titles, descriptions and covers. GBA runs locally through RetroArch/mGBA after a verified download. This does not change Apollo, Playnite or the APK updater. Save synchronization is not included yet.
 
+First update PocketHub using its existing updater or the signed installable APK from the successful main Actions build. Install over the existing app; do not uninstall. Keep the existing APK updater URL and token unchanged.
+
 ## 1. Install on hserver from your Windows PC
 
 Keep Tailscale connected. From the updated project folder, run:
@@ -35,7 +37,8 @@ Enter the server SSH password when prompted. Wait for `VERIFIED: RomM API is res
 - Downloads use app-owned `PH-...gba` filenames so existing games cannot be replaced. Display titles come from the cached catalogue. Do not rename managed downloads if you want PocketHub to track ownership. A same-name/size local original is adopted only after its checksum matches, and it remains protected from removal.
 - Cancel works during transfer; retry starts again. Temporary bytes never appear as playable games. Installation finishes after verification. A process kill during document installation can leave a hidden `.part` file in GBA; it is ignored by scanning and can be removed with a file manager.
 - Details > **Remove download** confirms deletion of that one app-owned local ROM only. Close the game in RetroArch first. Saves, server originals and artwork are kept. Changed local ROMs are protected from removal. PocketHub does not delete server files or synchronize saves.
-- RetroArch saves may use the ROM basename. Managed names remain stable across removal/re-download when the server ID and hash remain unchanged. Moving a ROM between filenames or changing its hash is not a save migration; back up saves separately before doing that.
+- RetroArch saves may use the ROM basename. Managed names remain stable across removal/re-download when the server address, ROM ID and hash remain unchanged. Moving a ROM between filenames or changing its hash is not a save migration; back up saves separately before doing that.
+- If a downloaded ROM was changed outside PocketHub, move the changed file out of GBA with your file manager, refresh the library, then download a matching copy again. PocketHub keeps changed files rather than overwriting or deleting them.
 - **Emulator settings** opens RetroArch. PocketHub does not change its private configuration. For audio with no picture, close content, try another supported video driver (`gl`/`vulkan`), save the configuration, quit and restart RetroArch, then test the game directly there first. Re-pairing PocketHub will not fix a RetroArch renderer issue.
 - Up to 5,000 catalogue entries, raw `.gba` files up to 64 MiB, internal phone storage, official RetroArch packages and mGBA only. No SD-card launch, archives, resumable transfer, automatic scans or cloud saves yet.
 

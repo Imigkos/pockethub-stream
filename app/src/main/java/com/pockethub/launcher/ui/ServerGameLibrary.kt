@@ -86,7 +86,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, selected: String?, select: (
     var remove by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val entries = server.entries.filter { when (filter) { "On device" -> it.local != null; "Server" -> it.remote != null; "Favorites" -> it.favorite; else -> true } }
-    LaunchedEffect(entries, selected) { if (entries.isNotEmpty() && entries.none { it.key == selected || it.local?.documentId == selected }) select(entries.first().local?.documentId ?: entries.first().key) }
+    LaunchedEffect(entries, selected) { if (entries.isNotEmpty() && (selected == null || entries.none { it.key == selected || it.local?.documentId == selected })) select(entries.first().local?.documentId ?: entries.first().key) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("All", "On device", "Server", "Favorites").forEach { label -> HubButton(label, { filter = label }, selected = filter == label) }

@@ -38,6 +38,8 @@ class ConsoleNavigationTest {
         rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE).edit().clear().commit()
         rule.activity.getSharedPreferences("emulation-server", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         com.pockethub.launcher.data.SecretVault(rule.activity).put("romm-library", "")
+        val secrets = rule.activity.getSharedPreferences("encrypted_secrets", android.content.Context.MODE_PRIVATE)
+        secrets.edit().apply { secrets.all.keys.filter { it.startsWith("romm-library:") }.forEach { remove(it) } }.commit()
         File(rule.activity.filesDir, "emulation-server").deleteRecursively()
         val requiredPins = runBlocking {
             val repository = SettingsRepository(rule.activity)

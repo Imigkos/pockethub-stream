@@ -1,8 +1,8 @@
-# Future emulation and server-library integration
+# Emulation and server-library integration
 
 Status: local GBA launch works on the POCO after correcting RetroArch video settings. The 0.4 series now adds the RomM server catalogue, cached metadata/art, verified downloads, favorites and protected local removal. Server installation and real-device download/play testing remain pending; save synchronization is future work. See [server setup](ROMM_SETUP.md). See [GBA POCO test guide](GBA_POCO_TEST.md).
 
-## Proposed split
+## Architecture and future save support
 
 | Component | Responsibility |
 | --- | --- |
@@ -10,7 +10,7 @@ Status: local GBA launch works on the POCO after correcting RetroArch video sett
 | Android emulators | Run games on the handheld and write their local saves. |
 | hserver | Store ROMs, metadata/artwork and versioned save assets, with persistent storage/backups and authenticated access. |
 
-Implemented backend: RomM 5.5.2 in its own Docker Compose project, accessible over the existing LAN/Tailscale network. Its API and metadata providers can supply the server library; PocketHub would remain the native handheld interface. Recheck the installed RomM version's OpenAPI/authentication contracts before implementation.
+Implemented backend: RomM 5.5.2 in its own Docker Compose project, accessible over the existing LAN/Tailscale network. Its API and metadata providers supply the server library; PocketHub remains the native handheld interface. The pinned API and authentication contracts are exercised in CI; recheck them before upgrading RomM.
 
 Keep the Playnite entry available and add a dedicated emulation/system-library view. Server emulation is not required for this local-emulator design.
 
