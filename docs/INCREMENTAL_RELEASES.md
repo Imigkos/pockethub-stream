@@ -71,4 +71,10 @@ A curated app library adds case/accent-insensitive name/package search, reversib
 
 ## Release 12: controller focus and library polish
 
-Restoring a non-first hidden app now retargets focus to the remaining list; restoring everything focuses Close. Shelf/navigation buttons expose explicit selected/unselected semantics, while ordinary action buttons do not gain selection semantics. Single-result counts use the singular label. A tenth native scenario verifies restoring the second hidden app, retained focus, restore-all/Close focus and preserved pins. The existing curated-library scenario asserts active/inactive shelf semantics. Results pending.
+Restoring a non-first hidden app now retargets focus to the remaining list; restoring everything focuses Close. Shelf/navigation buttons expose explicit selected/unselected semantics, while ordinary action buttons do not gain selection semantics. Single-result counts use the singular label. A tenth native scenario verifies restoring the second hidden app, retained focus, restore-all/Close focus and preserved pins. The existing curated-library scenario asserts active/inactive shelf semantics. [Signed 0.3.59 main build](https://github.com/Imigkos/pockethub/actions/runs/48034768697) and [all ten native scenarios](https://github.com/Imigkos/pockethub/actions/runs/48034768703) passed after successful branch validation. [APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48034768697/artifacts/16155673216). All 74 JVM cases and 22 service cases in each transport mode passed, together with lint, signing and APK identity/version checks. Focus/count screenshots reviewed.
+
+## Third-session handoff
+
+Three more main releases are verified: 0.2.53 (controller guide), 0.3.57 (curated console library) and 0.3.59 (controller focus/selection polish). Code was checked on separate branches before fast-forwarding main, and matching main build/native runs passed. Latest source is `40ab5e63669f970717a1becc6e77e98a241dbf46`, version code 5901, signed with the original key. Local source matches the repository.
+
+Live hserver automatic publishing remains unconfirmed. A noninteractive, read-only SSH connection attempt was denied locally before remote commands ran. No server, PC wake or VPN changes were made. Account usage reporting still fails; no remaining quota percentage or cutoff could be measured.
