@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +49,7 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AppShelf.entries.forEach { entry -> HubButton(entry.title, { chooseShelf(entry) }, selected = shelf == entry) }
-            HubButton("Search", { searching = true })
+            HubButton("Search", { searching = true }, Modifier.testTag("library-search-button"))
             Spacer(Modifier.weight(1f))
             Text("${visible.size} apps", color = Muted, fontSize = 11.sp)
             if (shelf == AppShelf.RECENT) HubButton("Clear recent", clearRecent)
@@ -66,7 +67,6 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
             contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
             items(visible, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { select(app.component) }, { open(app.component) }, { pin(app.component) }, actions = { actions(app.component) }) }
         }
-        Text("L2 / R2  Shelves · Select  App actions", color = Muted, fontSize = 10.sp)
     }
     if (searching) {
         var draft by remember { mutableStateOf(query) }

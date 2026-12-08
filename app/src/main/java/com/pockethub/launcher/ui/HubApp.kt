@@ -166,7 +166,7 @@ fun HubApp(model: HubViewModel) {
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(if (apps.any { it.component == selected }) "A  Open     B  Back     X  Pin     Select  Actions" else "A  Select     B  Back", color = Muted, fontSize = 10.sp)
-                            Spacer(Modifier.weight(1f)); Text("L1 / R1  Tabs     Y  Menu     Start  Settings", color = Muted, fontSize = 10.sp)
+                            Spacer(Modifier.weight(1f)); Text(if (page == "Apps") "L1 / R1  Tabs     L2 / R2  Shelves     Y  Menu     Start  Settings" else "L1 / R1  Tabs     Y  Menu     Start  Settings", color = Muted, fontSize = 10.sp)
                         }
                     }
                 }

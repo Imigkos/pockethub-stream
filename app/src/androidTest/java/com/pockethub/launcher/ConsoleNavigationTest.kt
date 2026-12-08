@@ -286,7 +286,8 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Your next launch starts here").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_L2); key(KeyEvent.KEYCODE_BUTTON_L2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.ALL }
-        tap("Search")
+        touch(rule.onNodeWithTag("library-search-button"), 50)
+        rule.waitUntil(5_000) { rule.onAllNodes(hasSetTextAction() and isFocused()).fetchSemanticsNodes().size == 1 }
         rule.onNode(hasSetTextAction()).performTextInput(target.component.substringBefore('/'))
         rule.onNode(hasSetTextAction()).performImeAction()
         rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
