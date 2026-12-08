@@ -116,7 +116,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     if (entry != null && !remove) ConsoleAlertDialog(onDismissRequest = { actions = null }, title = { Text(entry.title, maxLines = 2) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HubButton(if (entry.favorite) "Unfavorite" else "Favorite", { model.favorite(entry) }, enabled = !state.busy)
-            if (entry.local == null && entry.remote != null) HubButton("Download only", { model.download(entry, false) },
+            if (entry.local == null && entry.remote != null) HubButton("Download only", { actions = null; model.download(entry, false) },
                 enabled = !state.busy && entry.remote.canDownload && state.folder != null && !state.legacyFolder)
             if (entry.owned) HubButton("Remove download", { remove = true }, enabled = !state.busy)
             HubButton("Emulation settings", { actions = null; onSettings() })

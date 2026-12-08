@@ -286,6 +286,10 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Game screenshot").fetchSemanticsNodes().isNotEmpty() }
             screenshot("romm-details")
             key(KeyEvent.KEYCODE_BUTTON_SELECT)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            key(KeyEvent.KEYCODE_BUTTON_SELECT)
             dialogTap("Download only")
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.remote?.id == 7L && it.owned && it.local != null } }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
@@ -293,7 +297,7 @@ class ConsoleNavigationTest {
             downloads += downloaded
             check(downloaded.fileName.endsWith(".zip"))
             check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded, "SHA-1") } == digest)
-            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("romm-library")
             rule.onNodeWithTag("console:snes").performScrollTo(); tap("Super Nintendo")
@@ -307,7 +311,7 @@ class ConsoleNavigationTest {
             downloads += snes
             check(snes.documentId.startsWith("primary:ROMs/SNES/"))
             check(device.executeShellCommand("stat -c %s '${snes.path}'").trim() == "32")
-            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             available.set(false)
             rule.runOnIdle { model.refreshLibrary() }
             rule.waitUntil(10_000) { !model.state.value.busy && !model.server.value.online }
