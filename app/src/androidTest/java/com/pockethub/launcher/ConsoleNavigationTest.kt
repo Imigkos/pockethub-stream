@@ -19,6 +19,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.platform.AppCatalog
 import com.pockethub.launcher.platform.AppShelf
+import com.pockethub.launcher.platform.orderedPinnedApps
 import com.pockethub.launcher.platform.WallpaperStore
 import android.net.Uri
 import kotlinx.coroutines.flow.first
@@ -278,6 +279,7 @@ class ConsoleNavigationTest {
         val other = installed.first { it.component.substringBefore('/') != target.component.substringBefore('/') }
         val tag = "app:${target.component}"
         val savedOrder = model.favoriteOrder.value
+        val resolvedOrder = orderedPinnedApps(installed, model.favorites.value, savedOrder).map { it.component }
         key(KeyEvent.KEYCODE_BUTTON_R1)
         key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
@@ -303,6 +305,9 @@ class ConsoleNavigationTest {
         check(target.component in model.favorites.value)
         check(model.favoriteOrder.value == savedOrder)
         check(target.component in runBlocking { SettingsRepository(rule.activity).hiddenApps.first() })
+        // The first visible pin cannot move earlier through a hidden pin.
+        rule.runOnIdle { model.moveFavorite(other.component, -1) }
+        rule.waitUntil(5_000) { model.favoriteOrder.value == resolvedOrder }
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithTag(tag).assertDoesNotExist()
         key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)

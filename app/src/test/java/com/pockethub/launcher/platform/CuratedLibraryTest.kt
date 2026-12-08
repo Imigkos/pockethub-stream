@@ -19,6 +19,15 @@ class CuratedLibraryTest {
         assertEquals(emptyList(), searchApps(apps, "Main"))
         assertEquals(emptyList(), searchApps(apps, "cafe clock"))
     }
+    @Test fun arrangingVisiblePinsKeepsHiddenPinsInTheirStoredPositions() {
+        val pins = apps.map { it.component }.toSet()
+        val order = apps.map { it.component }
+        val visible = curatedApps(apps, setOf(apps[1].component)).map { it.component }
+        val moved = PinnedOrder.move(pins, order, visible, apps[0].component, 1)
+        assertEquals(listOf(apps[2].component, apps[1].component, apps[0].component), moved)
+        assertEquals(listOf(apps[2], apps[0]), orderedPinnedApps(curatedApps(apps, setOf(apps[1].component)), pins, moved))
+        assertEquals(apps.reversed(), orderedPinnedApps(apps, pins, moved))
+    }
     @Test fun searchPreservesShelfOrderAndCannotResurrectFilteredApps() {
         assertEquals(apps.reversed(), searchApps(apps.reversed(), " "))
         assertEquals(emptyList(), searchApps(curatedApps(apps, setOf(apps[0].component)), "cafe"))
