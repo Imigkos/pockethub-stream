@@ -93,11 +93,14 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then grep -q '^OK (18 tests)' "$RUNNER_TEMP/console-tests.log"; else grep -q '^OK (4 tests)' "$RUNNER_TEMP/console-tests.log"; fi
       - name: Save UI evidence
         if: always()
+        timeout-minutes: 1
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/console-screenshots"
-          adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
-          adb logcat -d -t 350 > "$RUNNER_TEMP/native-logcat.txt" || true
+          if adb get-state 2>/dev/null | grep -q '^device$'; then
+            timeout 10s adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+            timeout 10s adb logcat -d -t 350 > "$RUNNER_TEMP/native-logcat.txt" || true
+          fi
           python3 - <<'PY'
           import base64, os, re
           from pathlib import Path
