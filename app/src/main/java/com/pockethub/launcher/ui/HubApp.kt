@@ -74,11 +74,17 @@ fun HubApp(model: HubViewModel) {
         var settingsCategory by rememberSaveable { mutableStateOf("Device") }
         var quick by remember { mutableStateOf(false) }
         var tailscale by remember { mutableStateOf(false) }
+        var appActions by remember { mutableStateOf<String?>(null) }
+        var arrangeFor by remember { mutableStateOf<String?>(null) }
         var selected by rememberSaveable { mutableStateOf<String?>("pc-game") }
-        fun settings(category: String = "Device") { model.wake.cancel(); settingsCategory = category; quick = false; page = "Settings" }
+        val orderedPins = remember(apps, pins, pinOrder) { orderedPinnedApps(apps, pins, pinOrder) }
+        val actionApp = apps.firstOrNull { it.component == appActions }
+        fun showAppActions(component: String) { selected = component; appActions = component }
+        fun settings(category: String = "Device") { model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
+        LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
-                if (page != "Settings" && !quick && !tailscale && message == null) when (code) {
+                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null) when (code) {
                     KeyEvent.KEYCODE_BUTTON_L1 -> page = "Home"
                     KeyEvent.KEYCODE_BUTTON_R1 -> page = "Apps"
                     KeyEvent.KEYCODE_BUTTON_Y -> quick = true
@@ -108,13 +114,13 @@ fun HubApp(model: HubViewModel) {
             else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
-        BackHandler(enabled = page != "Settings" && !quick && !tailscale && (wake.busy || page != "Home")) {
+        BackHandler(enabled = page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && (wake.busy || page != "Home")) {
             if (wake.busy) model.wake.cancel() else page = "Home"
         }
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
-                if (page != "Settings" && !quick && !tailscale && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
+                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) when (code) {
                         KeyEvent.KEYCODE_BUTTON_L1 -> page = "Home"
                         KeyEvent.KEYCODE_BUTTON_R1 -> page = "Apps"
@@ -138,25 +144,25 @@ fun HubApp(model: HubViewModel) {
                                 }, Modifier.weight(0.66f).fillMaxHeight())
                                 Column(Modifier.weight(0.34f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("YOUR APPS", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                                    val favorites = orderedPinnedApps(apps, pins, pinOrder)
+                                    val favorites = orderedPins
                                     if (favorites.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
                                         Text("Keep your favorites close.", fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                                        Spacer(Modifier.height(8.dp)); Text("Open Apps. Hold a tile or press X to pin it here.", color = Muted, fontSize = 12.sp)
+                                        Spacer(Modifier.height(8.dp)); Text("Open Apps. Press X to pin, or hold a tile for its actions.", color = Muted, fontSize = 12.sp)
                                         Spacer(Modifier.height(12.dp)); HubButton("Browse apps", { page = "Apps" })
                                     } else LazyVerticalGrid(columns = GridCells.Adaptive(100.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
                                         contentPadding = PaddingValues(4.dp), modifier = Modifier.weight(1f)) {
-                                        items(favorites, key = { it.component }) { app -> AppTile(app, true, selected == app.component, { selected = app.component }, { model.openApp(app.component) }, { model.pin(app.component) }, height = 94.dp, compact = true) }
+                                        items(favorites, key = { it.component }) { app -> AppTile(app, true, selected == app.component, { selected = app.component }, { model.openApp(app.component) }, { model.pin(app.component) }, height = 94.dp, compact = true, actions = { showAppActions(app.component) }) }
                                     }
                                 }
                             }
                         } else {
-                            AppLibraryPane(apps, pins, pinOrder, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps,
+                            AppLibraryPane(apps, pins, pinOrder, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
                                 Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("A  Select     B  Back     X  Pin     L1 / R1  Home / Apps", color = Muted, fontSize = 10.sp)
-                            Spacer(Modifier.weight(1f)); Text("Y  Quick menu     Start  Settings", color = Muted, fontSize = 10.sp)
+                            Text(if (apps.any { it.component == selected }) "A  Open     B  Back     X  Pin     Select  Actions" else "A  Select     B  Back", color = Muted, fontSize = 10.sp)
+                            Spacer(Modifier.weight(1f)); Text("L1 / R1  Tabs     Y  Menu     Start  Settings", color = Muted, fontSize = 10.sp)
                         }
                     }
                 }
@@ -164,6 +170,11 @@ fun HubApp(model: HubViewModel) {
         }
         if (quick) QuickControls(model, config, { quick = false }, { quick = false; tailscale = true }, { settings() })
         if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
+        if (actionApp != null) AppActionsDialog(actionApp, orderedPins.indexOfFirst { it.component == actionApp.component }.takeIf { it >= 0 }, orderedPins.size,
+            { appActions = null; model.openApp(actionApp.component) }, { appActions = null; model.pin(actionApp.component) },
+            { model.moveFavorite(actionApp.component, it) }, { appActions = null; arrangeFor = actionApp.component },
+            { appActions = null; model.openAppInfo(actionApp.component) }, { appActions = null })
+        if (arrangeFor != null) ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, { arrangeFor = null }, arrangeFor)
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") }, text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
     }
 }

@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Select/Menu or a long press on an Android app opens its action menu: Open, Pin/Unpin, pinned position and Android app settings.
+- Closing an app menu restores controller focus to the same tile. X remains the quick pin shortcut.
+
 - Arrange pinned Android apps from Appearance. Home and the Pinned shelf share the saved order.
 - Controller left/right or touch arrows move an app; A–Z restores the default order. Removed apps do not disrupt your remaining pins.
 

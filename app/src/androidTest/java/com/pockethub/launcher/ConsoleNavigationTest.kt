@@ -69,9 +69,11 @@ class ConsoleNavigationTest {
     private fun visible(text: String) { rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
     // Use the Android input dispatcher for touch as well as controller keys. Mixing
     // native keys with Compose's local event clock can leave taps in the past.
-    private fun tap(text: String) {
+    private fun tap(text: String) = touch(rule.onNodeWithText(text), 50)
+    private fun hold(tag: String) = touch(rule.onNodeWithTag(tag), android.view.ViewConfiguration.getLongPressTimeout().toLong() + 150)
+    private fun touch(node: SemanticsNodeInteraction, durationMs: Long) {
         rule.waitForIdle()
-        val point = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.center
+        val point = node.fetchSemanticsNode().boundsInRoot.center
         val location = IntArray(2)
         rule.activity.window.decorView.getLocationOnScreen(location)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -82,7 +84,7 @@ class ConsoleNavigationTest {
             try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
         }
         send(MotionEvent.ACTION_DOWN)
-        SystemClock.sleep(50)
+        SystemClock.sleep(durationMs)
         send(MotionEvent.ACTION_UP)
         rule.waitForIdle()
     }
@@ -251,5 +253,44 @@ class ConsoleNavigationTest {
         val shelfLeading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
         val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(shelfLeading.left < shelfFollowing.left || shelfLeading.top < shelfFollowing.top)
+    }
+    @Test fun appActionsWorkWithSelectAndHoldAndRestoreFocusAfterPinning() = evidence("app-actions") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val app = runBlocking { AppCatalog(rule.activity).load() }.first()
+        val tag = "app:${app.component}"
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_BUTTON_SELECT)
+        visible("Open app")
+        rule.onNodeWithText("Unpin from home").assertExists()
+        rule.onNodeWithText("Android app settings").assertExists()
+        screenshot("app-actions")
+        key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { app.component !in model.favorites.value && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_BUTTON_SELECT)
+        rule.onNodeWithText("Pin to home").assertExists()
+        key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { app.component in model.favorites.value && model.favoriteOrder.value.lastOrNull() == app.component }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_BUTTON_SELECT)
+        key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Pinned position").assertIsFocused()
+        val target = model.favoriteOrder.value.lastIndex - 1
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        rule.waitUntil(5_000) { model.favoriteOrder.value.indexOf(app.component) == target }
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        val arrangeTag = "pin-order:${app.component}"
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(arrangeTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        screenshot("arrange-from-actions")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+        hold(tag)
+        visible("Open app")
+        rule.onNodeWithText("Android app settings").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
     }
 }

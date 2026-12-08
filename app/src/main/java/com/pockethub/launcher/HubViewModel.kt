@@ -243,6 +243,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         try { repository.clearRecentApps() }
         catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not clear recent apps") }
     } }
+    fun openAppInfo(component: String) = action { wake.cancel(); external.appInfo(component) }
     fun importGame(uri: Uri) {
         wake.cancel()
         viewModelScope.launch {

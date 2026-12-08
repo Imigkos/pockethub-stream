@@ -17,8 +17,9 @@ import androidx.compose.ui.unit.sp
 import com.pockethub.launcher.platform.InstalledApp
 
 @Composable
-internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, Int) -> Unit, reset: () -> Unit, dismiss: () -> Unit) {
+internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, Int) -> Unit, reset: () -> Unit, dismiss: () -> Unit, initialComponent: String? = null) {
     val first = remember { FocusRequester() }
+    val initial = apps.firstOrNull { it.component == initialComponent } ?: apps.firstOrNull()
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { apps.isNotEmpty() }, focusConfirm = apps.isEmpty(),
         title = { Text("Arrange pinned apps") }, text = {
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -27,7 +28,7 @@ internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, In
                 apps.forEachIndexed { index, app -> key(app.component) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SettingsAction(app.label, "${index + 1} of ${apps.size}", { move(app.component, 1) },
-                            Modifier.weight(1f).testTag("pin-order:${app.component}").then(if (index == 0) Modifier.focusRequester(first) else Modifier),
+                            Modifier.weight(1f).testTag("pin-order:${app.component}").then(if (app.component == initial?.component) Modifier.focusRequester(first) else Modifier),
                             onAdjust = { move(app.component, it) })
                         HubButton("↑", { move(app.component, -1) }, Modifier.semantics { contentDescription = "Move ${app.label} earlier" }, enabled = index > 0)
                         HubButton("↓", { move(app.component, 1) }, Modifier.semantics { contentDescription = "Move ${app.label} later" }, enabled = index < apps.lastIndex)

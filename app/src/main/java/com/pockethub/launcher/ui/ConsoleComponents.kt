@@ -207,6 +207,7 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
     val inputMode = LocalInputModeManager.current
     var resumeGeneration by remember { mutableIntStateOf(0) }
     LaunchedEffect(restore, resumeGeneration) { if (restore) {
@@ -214,10 +215,16 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
         withFrameNanos { }
         runCatching { requester.requestFocus() }
     } }
-    DisposableEffect(lifecycle, restore) {
+    DisposableEffect(lifecycle, restore, view) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && restore) resumeGeneration++ }
+        val windowObserver = view.viewTreeObserver
+        val windowListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { if (it && restore) resumeGeneration++ }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        if (restore) windowObserver.addOnWindowFocusChangeListener(windowListener)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            if (restore && windowObserver.isAlive) windowObserver.removeOnWindowFocusChangeListener(windowListener)
+        }
     }
     val reducedMotion = LocalReducedMotion.current
     val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, label = "focus")
@@ -226,7 +233,7 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false) {
+internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false, actions: (() -> Unit)? = null) {
     TileFocus(selected, onFocus, Modifier.width(126.dp).height(height).testTag("app:${app.component}")) { base, focused ->
         Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
             .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Color(0xFF2C3745), RoundedCornerShape(20.dp))
@@ -234,8 +241,11 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
                 if (key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) pin()
                     true
+                } else if (actions != null && key.nativeKeyEvent.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)) {
+                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions()
+                    true
                 } else false
-            }.combinedClickable(onClick = open, onLongClick = pin).padding(if (compact) 10.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            }.combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(if (compact) 10.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!compact) Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Lime, fontSize = 12.sp) }
             val iconSize = if (compact) 40.dp else 58.dp
             if (app.icon != null) Image(app.icon, contentDescription = null, modifier = Modifier.size(iconSize).clip(RoundedCornerShape(14.dp)))

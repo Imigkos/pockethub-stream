@@ -4,7 +4,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 ## Included
 
-- Playnite-focused home with a large PC launch card, compact pinned Android apps, and a full All Apps drawer (long press or controller X to pin).
+- Playnite-focused home with a large PC launch card, ordered pinned Android apps, and a full All Apps drawer. X toggles pinning; Select/Menu or a long press opens app actions.
 - Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
 - Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
 - Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
@@ -41,7 +41,7 @@ Without USB, copy/download the first APK, open it on the phone and allow install
 
 ## Try it now, without a server
 
-Open Pocket Hub → Settings → leave Demo mode on → choose a scenario → Save settings → select the PC tile. Waking reaches a fake launch in about four seconds; timeout finishes in six seconds. Test Cancel and Retry. Open All Apps, hold an app tile to pin it, and launch it with networking off. Full steps: [testing](docs/TESTING.md).
+Open Pocket Hub → Settings → leave Demo mode on → choose a scenario → Save settings → select the PC tile. Waking reaches a fake launch in about four seconds; timeout finishes in six seconds. Test Cancel and Retry. Open All Apps, use X or the app-actions menu to pin a tile, and launch it with networking off. Full steps: [testing](docs/TESTING.md).
 
 ## Connect your real setup
 

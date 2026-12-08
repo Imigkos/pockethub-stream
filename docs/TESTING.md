@@ -32,7 +32,7 @@ The included GitHub workflow builds/tests and uploads a debug artifact only if t
 
 1. Install and launch from the existing launcher. Do not select Pocket Hub as Home yet.
 2. Disable Wi-Fi/mobile data. Favorites and All Apps must remain usable. All Apps must contain real launchable apps, excluding Pocket Hub itself.
-3. Long press a local app tile, or focus it and press X. It must appear in Favorites. Relaunch Pocket Hub: it must remain pinned. Repeat to unpin.
+3. Focus a local app and press X, or hold the tile / press Select and choose Pin to home. It must appear in the pinned panel. Relaunch Pocket Hub: it must remain pinned. Repeat to unpin. Use Appearance → Arrange pinned apps to change its position; Home and the Pinned shelf must show the same order.
 4. Open an app, then use Back to return. Previously selected tile should regain focus. Install/uninstall another app and return; its list entry should update.
 5. Connect a controller, or use emulator arrow keys. Verify arrows/D-pad and left-stick traversal, visible focus, A/Enter to select, B/Back to return, and scrolling to offscreen tiles. Verify holding a stick repeats after a short initial delay.
 6. Open Settings → Android Settings. Return. Manually choose Pocket Hub under default Home app settings, then manually switch back. Pocket Hub must never switch automatically.

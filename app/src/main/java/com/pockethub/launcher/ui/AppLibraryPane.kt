@@ -17,7 +17,7 @@ import com.pockethub.launcher.platform.shelfApps
 
 @Composable
 internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrder: List<String>, recent: List<String>, selected: String?,
-    select: (String?) -> Unit, open: (String) -> Unit, pin: (String) -> Unit, clearRecent: () -> Unit, modifier: Modifier = Modifier) {
+    select: (String?) -> Unit, open: (String) -> Unit, pin: (String) -> Unit, clearRecent: () -> Unit, actions: (String) -> Unit, modifier: Modifier = Modifier) {
     var shelf by rememberSaveable { mutableStateOf(AppShelf.ALL) }
     val visible = remember(apps, pins, pinOrder, recent, shelf) { shelfApps(apps, pins, recent, shelf, pinOrder) }
     fun choose(next: AppShelf) { shelf = next; select(shelfApps(apps, pins, recent, next, pinOrder).firstOrNull()?.component) }
@@ -32,11 +32,11 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
         if (visible.isEmpty()) Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             Text(when (shelf) { AppShelf.PINNED -> "Nothing pinned yet"; AppShelf.RECENT -> "Your next launch starts here"; AppShelf.ALL -> "No launcher apps found" }, fontSize = 23.sp)
-            Text(when (shelf) { AppShelf.PINNED -> "Press X or hold an app tile to pin it."; AppShelf.RECENT -> "Apps opened through PocketHub appear here, most recent first."; AppShelf.ALL -> "Installed Android launcher apps appear here." }, color = Muted, fontSize = 13.sp)
+            Text(when (shelf) { AppShelf.PINNED -> "Press X to pin, or hold an app for its actions."; AppShelf.RECENT -> "Apps opened through PocketHub appear here, most recent first."; AppShelf.ALL -> "Installed Android launcher apps appear here." }, color = Muted, fontSize = 13.sp)
             if (shelf != AppShelf.ALL) HubButton("Show all apps", { choose(AppShelf.ALL) })
         } else LazyVerticalGrid(columns = GridCells.Adaptive(126.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-            items(visible, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { select(app.component) }, { open(app.component) }, { pin(app.component) }) }
+            items(visible, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { select(app.component) }, { open(app.component) }, { pin(app.component) }, actions = { actions(app.component) }) }
         }
     }
 }

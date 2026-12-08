@@ -73,6 +73,11 @@ class ExternalApps(private val context: Context) {
         return "This Tailscale version has no supported automation entry; use its connection switch"
     }
     fun androidSettings() { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    fun appInfo(component: String) {
+        val name = ComponentName.unflattenFromString(component) ?: error("Invalid app entry")
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", name.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
     fun homeSettings() { context.startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     fun openUrl(url: String) { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

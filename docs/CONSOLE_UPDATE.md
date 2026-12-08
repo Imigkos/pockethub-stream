@@ -8,6 +8,7 @@
 | A | Select; open a text editor before typing |
 | B | Hide the keyboard, close a dialog or return home |
 | X on an Android app | Pin/unpin |
+| Select / Menu on an Android app | Open app actions; touch users can hold the tile |
 | L1 / R1 | Home / Apps; previous / next category in Settings |
 | Y on Home / Apps | Quick menu |
 | Start on Home / Apps | Settings |
@@ -17,9 +18,11 @@ Device includes volume, optional global brightness, Wi-Fi, Bluetooth, display/re
 
 Appearance includes Midnight, Glacier and Ember, a JPEG/PNG/WebP background picker (8 MiB maximum), saved artwork dimming (20–85%, left/right in five-percent steps or A for touch buttons), and reduced motion. Image changes are serialized so the latest requested action remains effective on disk and after restart. URLs, accounts, Playnite launcher and tokens are under Advanced. Upgrades keep the existing imported .art launcher and update read token; do not uninstall.
 
-## Automatic Home / Remote
-
 Pinned apps can be arranged under Appearance → Arrange pinned apps. Left/right moves the focused app and A moves it later; touch arrows work too. A–Z resets the order. The same saved order appears on Home and the Pinned shelf, without changing All apps or Recent ordering.
+
+Select/Menu or a long press on an Android app opens its action menu. It can launch the app, pin/unpin it, adjust its pinned position or open Android's app details screen. Android still controls permission changes and uninstall/storage actions on that screen. X continues to toggle pinning directly. Closing a menu restores controller focus to the selected tile.
+
+## Automatic Home / Remote
 
 Configure the home PC LAN address and remote PC Tailscale address under Advanced. A bare IP uses port 47989 and /serverinfo; complete URLs keep custom ports. Automatic checks the home streaming service, then an authenticated home UpSnap device record. The latter confirms home connectivity while the PC is asleep. Configure and sign in to the home UpSnap URL for that case.
 
