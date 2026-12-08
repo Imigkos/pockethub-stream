@@ -180,8 +180,10 @@ class ConsoleNavigationTest {
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         val fixture = "/sdcard/ROMs/GBA/PocketHub-test.gba"
         device.executeShellCommand("mkdir -p /sdcard/ROMs/GBA")
-        // A non-game text fixture exercises file access without distributing a ROM.
-        device.executeShellCommand("echo POCKETHUB_STORAGE_TEST > $fixture")
+        // UiAutomation executes a program directly; shell redirection is not available.
+        // A zero-filled non-game fixture exercises file access without distributing a ROM.
+        device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
+        check(device.executeShellCommand("stat -c %s $fixture").trim() == "32") { "Could not create the GBA storage fixture" }
         try {
             key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
             visible("Game Boy Advance")
@@ -271,6 +273,8 @@ class ConsoleNavigationTest {
         rule.onNodeWithTag("app:${first.component}").assertExists()
         screenshot("apps-pinned")
         shelf(AppShelf.RECENT); tap("Clear recent")
+        rule.waitUntil(5_000) { model.recentApps.value.isEmpty() }
+        visible("Your next launch starts here")
         rule.onNodeWithText("Your next launch starts here").assertExists()
         rule.onNodeWithTag(tag).assertDoesNotExist()
         key(KeyEvent.KEYCODE_BUTTON_B)
