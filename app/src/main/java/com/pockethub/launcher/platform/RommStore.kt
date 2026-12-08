@@ -38,7 +38,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     fun key(game: ServerGame): String = "server:${source()}:${game.key}"
     fun record(key: String) = records().optJSONObject(key)
     private fun putRecord(key: String, game: GbaGame, remote: ServerGame, owned: Boolean) {
-        val records = records().put(key, JSONObject().put("documentId", game.documentId).put("owned", owned).put("hash", remote.hash).put("algorithm", remote.algorithm))
+        val records = records().put(key, JSONObject().put("documentId", game.documentId).put("title", remote.title).put("owned", owned).put("hash", remote.hash).put("algorithm", remote.algorithm))
         preferences.edit().putString("installed", records.toString()).apply()
     }
     suspend fun cached(): RommState = withContext(Dispatchers.IO) {
@@ -80,9 +80,9 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         val entries = server.games.map { remote ->
             val key = key(remote)
             val record = ownedRecords.optJSONObject(key)
-            var installed = local.firstOrNull { it.documentId == record?.optString("documentId") && it.size == remote.size }
+            var installed = remaining.values.firstOrNull { it.documentId == record?.optString("documentId") && it.size == remote.size }
             if (installed == null && remote.canDownload) {
-                installed = local.firstOrNull { candidate ->
+                installed = remaining.values.firstOrNull { candidate ->
                     candidate.fileName == remote.fileName && candidate.size == remote.size && try { library.hash(candidate, remote.algorithm) == remote.hash }
                     catch (e: Exception) { if (e is CancellationException) throw e; false }
                 }
@@ -90,7 +90,18 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             }
             installed?.let { remaining.remove(it.documentId) }
             GameEntry(key, remote.title, installed, remote, record?.optBoolean("owned") == true, key in favorites() || installed?.documentId in favorites())
-        } + remaining.values.map { GameEntry("local:${it.documentId}", it.title, it, null, false, it.documentId in favorites()) }
+        } + run {
+            // Disconnecting a server must not strand local downloads or lose their display titles.
+            val known = ownedRecords.keys().asSequence().mapNotNull { key -> ownedRecords.optJSONObject(key)?.let { key to it } }
+                .associateBy { it.second.optString("documentId") }
+            remaining.values.map { game ->
+                val record = known[game.documentId]
+                val owned = record?.second?.optBoolean("owned") == true
+                val key = if (owned) record!!.first else "local:${game.documentId}"
+                val title = record?.second?.optString("title")?.takeIf { it.isNotBlank() } ?: game.title
+                GameEntry(key, title, game, null, owned, game.documentId in favorites() || key in favorites())
+            }
+        }
         server.copy(entries = entries.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }, freeBytes = StatFs(context.filesDir.path).availableBytes)
     }
     fun favorite(entry: GameEntry) {

@@ -41,7 +41,7 @@ with urllib.request.urlopen(urllib.request.Request(base + '/api/client-tokens/ex
 assert paired.startswith('rmm_') and len(paired) == 68 and paired != token
 assert isinstance(request('/api/platforms', token=paired), list)
 try:
-    request('/api/users', token=token)
+    request('/api/users', token=paired)
     raise AssertionError('Read token unexpectedly accessed user administration')
 except urllib.error.HTTPError as error:
     assert error.code == 403

@@ -171,6 +171,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, selected: String?, select: (
 @Composable
 private fun GameCover(entry: GameEntry, model: GbaViewModel, modifier: Modifier) {
     val bitmap by produceState<ImageBitmap?>(null, entry.remote?.cover, entry.remote?.key) {
+        value = null
         val remote = entry.remote ?: return@produceState
         try {
             val file = model.cover(remote) ?: return@produceState

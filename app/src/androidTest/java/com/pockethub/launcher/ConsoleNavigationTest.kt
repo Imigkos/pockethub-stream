@@ -269,6 +269,7 @@ class ConsoleNavigationTest {
             }
         }
         server.start()
+        val serverAddress = server.url("/").toString()
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         var downloaded: com.pockethub.launcher.platform.GbaGame? = null
         try {
@@ -277,7 +278,7 @@ class ConsoleNavigationTest {
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Original.gba bs=16 count=1")
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Save.srm bs=8 count=1")
             var model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
-            rule.runOnIdle { model.connect(server.url("/").toString(), token) }
+            rule.runOnIdle { model.connect(serverAddress, token) }
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 2 }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
             rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
@@ -301,12 +302,15 @@ class ConsoleNavigationTest {
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
             hold("gba:${downloaded!!.documentId}")
             visible("Play"); rule.onNodeWithText("Test catalogue description").assertExists()
+            rule.runOnIdle { model.disconnectServer() }
+            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.address.isBlank() }
+            check(model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.local != null })
             rule.onNodeWithText("Remove download").performScrollTo(); tap("Remove download")
             visible("Remove downloaded ROM?")
             rule.waitUntil(5_000) { rule.onAllNodes(hasText("Keep game") and isFocused()).fetchSemanticsNodes().size == 1 }
             tap("Remove ROM")
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.none { it.owned } }
-            check(model.server.value.entries.first { it.remote != null }.local == null)
+            check(model.server.value.entries.none { it.title == "Server Adventure" })
             check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Original.gba").trim() == "16")
             check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Save.srm").trim() == "8")
             check(methods.all { it == "GET" }) { "Client tried to change server files" }

@@ -105,4 +105,34 @@ class RommCatalogTest {
             } finally { stage.delete() }
         }
     }
+    @Test fun cancellationDiscardsPartialDownload() = runTest {
+        MockWebServer().use { server ->
+            val stage = File.createTempFile("pockethub-romm", ".part")
+            try {
+                server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+                assertFailsWith<kotlinx.coroutines.CancellationException> {
+                    RommClient().download(server.url("/"), token, RommContract.parse(fixture())!!, stage) { throw kotlinx.coroutines.CancellationException("Cancelled by user") }
+                }
+                assertFalse(stage.exists())
+            } finally { stage.delete() }
+        }
+    }
+    @Test fun artworkIsBoundedAndOnlyUsesSameServerResourcePaths() = runTest {
+        MockWebServer().use { server ->
+            val cover = File.createTempFile("pockethub-cover", ".png").apply { delete() }
+            val game = RommContract.parse(fixture())!!
+            try {
+                assertNull(RommClient().cover(server.url("/"), token, game.copy(cover = "https://example.com/image.png"), cover))
+                assertEquals(0, server.requestCount)
+                server.enqueue(MockResponse().setBody("fixture image bytes"))
+                assertEquals(cover, RommClient().cover(server.url("/"), token, game, cover))
+                assertEquals("fixture image bytes", cover.readText())
+                assertEquals("Bearer $token", server.takeRequest().getHeader("Authorization"))
+                cover.delete()
+                server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(2 * 1024 * 1024 + 1))))
+                assertFails { RommClient().cover(server.url("/"), token, game, cover) }
+                assertFalse(cover.exists()); assertFalse(File(cover.parentFile, "${cover.name}.part").exists())
+            } finally { cover.delete() }
+        }
+    }
 }
