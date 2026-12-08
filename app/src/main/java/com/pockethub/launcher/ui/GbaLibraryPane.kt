@@ -24,6 +24,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +50,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var linkError by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val inputMode = LocalInputModeManager.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val entryFocus = remember { FocusRequester() }
     val folderFocus = remember { FocusRequester() }
@@ -56,6 +59,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
     }
     LaunchedEffect(model) {
         model.refresh()
+        inputMode.requestInputMode(InputMode.Keyboard)
         withFrameNanos { }
         runCatching { entryFocus.requestFocus() }
     }
@@ -72,7 +76,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
     }
     BackHandler(enabled = setup || showGames) { if (setup) setup = false else showGames = false }
     LaunchedEffect(setup, showGames, state.busy) {
-        if (!state.busy) {
+        if (!state.busy && (setup || (showGames && state.games.isEmpty()))) {
+            inputMode.requestInputMode(InputMode.Keyboard)
             withFrameNanos { }
             if (setup) runCatching { entryFocus.requestFocus() }
             else if (showGames && state.games.isEmpty()) runCatching { folderFocus.requestFocus() }
