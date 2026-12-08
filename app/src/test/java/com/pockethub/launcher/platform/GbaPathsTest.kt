@@ -25,4 +25,19 @@ class GbaPathsTest {
             assertFailsWith<IllegalArgumentException> { GbaPaths.gameRelative("primary:ROMs/GBA", it) }
         }
     }
+    @Test fun mainFolderMapsOnlyItsOwnConsoleSubfolder() {
+        assertEquals("ROMs/GBA/Test.gba", GbaPaths.rootGameRelative("primary:ROMs", "primary:ROMs/GBA/Test.gba"))
+        assertEquals("ROMs/gba/Test.gba", GbaPaths.rootGameRelative("primary:ROMs", "primary:ROMs/gba/Test.gba"))
+        listOf("primary:ROMs2/GBA/Test.gba", "primary:ROMs/GBA2/Test.gba", "primary:ROMs/Test.gba", "primary:ROMs/GBA/nested/Test.gba").forEach {
+            assertFailsWith<IllegalArgumentException> { GbaPaths.rootGameRelative("primary:ROMs", it) }
+        }
+        assertFailsWith<IllegalArgumentException> { GbaPaths.mainFolder("primary:ROMs/GBA") }
+    }
+    @Test fun recentGamesAreOrderedDeduplicatedAndLimitedToAvailableContent() {
+        val first = GbaGame("a", "First", "First.gba", "/ROMs/GBA/First.gba")
+        val second = GbaGame("b", "Second", "Second.gba", "/ROMs/GBA/Second.gba")
+        assertEquals(listOf("b", "a"), GbaHistory.record(listOf("a", "b", "a"), "b"))
+        assertEquals(listOf(second, first), GbaHistory.visible(listOf(first, second), listOf("gone", "b", "b", "a")))
+        assertEquals(12, GbaHistory.record((0..20).map(Int::toString), "new").size)
+    }
 }

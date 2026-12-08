@@ -25,25 +25,28 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             catch (e: Exception) {
                 if (e is CancellationException) throw e
                 mutableState.value = mutableState.value.copy(error = when (e) {
-                    is SecurityException -> "Folder access was lost. Choose your GBA folder again. RetroArch needs its own file access too."
-                    else -> e.message ?: "GBA action could not finish. Open GBA setup and check the folder and mGBA core."
+                    is SecurityException -> "Folder access was lost. Choose your main ROM folder again and allow access to prepare console folders. RetroArch needs its own file access too."
+                    else -> e.message ?: "Emulation action could not finish. Open Library setup and check the main folder and mGBA core."
                 })
             } finally { mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
     fun refresh() = operation {
         // Hide stale entries on permission loss rather than presenting them as playable.
-        mutableState.value = mutableState.value.copy(games = emptyList())
+        mutableState.value = mutableState.value.copy(games = emptyList(), recent = emptyList())
         mutableState.value = library.read().copy(busy = true)
     }
     fun chooseFolder(uri: Uri) = operation { mutableState.value = library.chooseFolder(uri).copy(busy = true) }
     fun chooseEmulator(packageName: String) { library.chooseEmulator(packageName); mutableState.value = mutableState.value.copy(emulatorPackage = packageName) }
     fun play(game: GbaGame) = operation {
-        val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and download the mGBA core. Open GBA setup for the steps.")
+        val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and download the mGBA core. Open Library setup for the steps.")
         library.checkGame(game)
         library.launch(game, emulator)
+        library.recordLaunch(game)
+        mutableState.value = mutableState.value.copy(recent = listOf(game) + mutableState.value.recent.filterNot { it.documentId == game.documentId }.take(11))
     }
     fun openEmulator() = operation {
         library.openEmulator(mutableState.value.emulatorPackage ?: error("Install RetroArch first. Use the official download link in GBA setup."))
     }
+    fun clearRecent() { library.clearRecent(); mutableState.value = mutableState.value.copy(recent = emptyList()) }
 }

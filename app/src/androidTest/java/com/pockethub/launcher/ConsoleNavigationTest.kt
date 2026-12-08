@@ -151,16 +151,22 @@ class ConsoleNavigationTest {
     @Test fun gbaTabAndSetupSupportControllerAndBack() = evidence("gba") {
         key(KeyEvent.KEYCODE_BUTTON_R1)
         key(KeyEvent.KEYCODE_BUTTON_R1)
-        visible("Game Boy Advance")
-        rule.onNodeWithText("Add your GBA library").assertExists()
-        screenshot("gba-empty")
-        rule.onNodeWithText("GBA setup").assertIsFocused()
+        visible("Recently played")
+        rule.onNodeWithTag("console:gba").assertExists()
+        screenshot("emulation-overview")
+        rule.onNodeWithText("Library setup").assertIsFocused()
         key(KeyEvent.KEYCODE_BUTTON_A)
-        rule.onNodeWithText("One-time emulator setup").assertExists()
+        rule.onNodeWithText("One main folder / console subfolders").assertExists()
         rule.onNodeWithText("1  Install RetroArch").assertExists()
         screenshot("gba-setup")
         key(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNodeWithText("Add your GBA library").assertExists()
+        rule.onNodeWithText("Recently played").assertExists()
+        rule.onNodeWithTag("console:gba").performScrollTo()
+        tap("Game Boy Advance")
+        visible("No GBA games yet")
+        screenshot("gba-empty")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Recently played").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
     }
@@ -179,20 +185,20 @@ class ConsoleNavigationTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
         val fixture = "/sdcard/ROMs/GBA/PocketHub-test.gba"
-        device.executeShellCommand("mkdir -p /sdcard/ROMs/GBA")
-        // UiAutomation executes a program directly; shell redirection is not available.
-        // A zero-filled non-game fixture exercises file access without distributing a ROM.
-        device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
-        check(device.executeShellCommand("stat -c %s $fixture").trim() == "32") { "Could not create the GBA storage fixture" }
+        device.executeShellCommand("mkdir -p /sdcard/ROMs")
         try {
             key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
-            visible("Game Boy Advance")
-            tap("Choose GBA folder")
-            val select = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Use this folder", java.util.regex.Pattern.CASE_INSENSITIVE))), 10_000)
-                ?: error("Android folder-picker confirmation was not shown")
-            select.click()
-            val allow = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Allow", java.util.regex.Pattern.CASE_INSENSITIVE))), 5_000)
-            allow?.click()
+            visible("Recently played")
+            chooseMainFolderUi()
+            check(device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim() == "directory") { "PocketHub did not prepare its GBA folder" }
+            // A non-game fixture tests file access without distributing or running a ROM.
+            device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
+            check(device.executeShellCommand("stat -c %s $fixture").trim() == "32")
+            tap("Refresh")
+            val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+            rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.games.size == 1 }
+            rule.onNodeWithTag("console:gba").performScrollTo()
+            tap("Game Boy Advance")
             visible("PocketHub-test")
             val tag = "gba:primary:ROMs/GBA/PocketHub-test.gba"
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
@@ -200,21 +206,78 @@ class ConsoleNavigationTest {
             key(KeyEvent.KEYCODE_BUTTON_A)
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("gba-error").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("gba-error").assertTextContains("Install RetroArch", substring = true)
+            check(model.state.value.recent.isEmpty()) { "A failed launch entered recent games" }
             val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
-            val saved = Uri.parse(prefs.getString("tree", null) ?: error("GBA folder was not saved"))
-            check(rule.activity.contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission })
+            val saved = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null) ?: error("Main folder was not saved"))
+            check(rule.activity.contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission && it.isWritePermission })
+            // Seed one successful handoff to exercise the recent shelf; no emulator is installed in CI.
+            com.pockethub.launcher.platform.GbaLibrary(rule.activity).recordLaunch(model.state.value.games.single())
+            rule.runOnIdle { model.refresh() }
+            rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.recent.size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            visible("Recently played")
+            val recent = "recent:primary:ROMs/GBA/PocketHub-test.gba"
+            key(KeyEvent.KEYCODE_DPAD_UP)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(recent) and isFocused()).fetchSemanticsNodes().size == 1 }
+            screenshot("emulation-recent")
             rule.activityRule.scenario.recreate()
             visible("PocketHub-test")
-            rule.onNodeWithTag(tag).assertExists()
+            rule.onNodeWithTag(recent).assertExists()
             // Removing a file and refreshing must clear its tile, without deleting any save files.
             device.executeShellCommand("rm $fixture")
             tap("Refresh")
-            visible("Add your GBA library")
+            visible("Games opened through PocketHub appear here.")
+            rule.onNodeWithTag(recent).assertDoesNotExist()
+            rule.onNodeWithTag("console:gba").performScrollTo()
+            tap("Game Boy Advance")
+            visible("No GBA games yet")
             rule.onNodeWithTag(tag).assertDoesNotExist()
         } finally {
             device.executeShellCommand("rm -f $fixture")
             val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
-            prefs.getString("tree", null)?.let { tree -> runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree -> runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
+            prefs.edit().clear().commit()
+            device.executeShellCommand("rmdir /sdcard/ROMs/GBA")
+        }
+    }
+    private fun chooseMainFolderUi() {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        tap("Choose main folder")
+        device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Use this folder", java.util.regex.Pattern.CASE_INSENSITIVE))), 10_000)
+            ?.click() ?: error("Android folder-picker confirmation was not shown")
+        device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Allow", java.util.regex.Pattern.CASE_INSENSITIVE))), 5_000)?.click()
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+        rule.waitUntil(5_000) { !model.state.value.busy && (model.state.value.folder != null || model.state.value.error != null) }
+        check(model.state.value.error == null) { model.state.value.error.orEmpty() }
+    }
+    @Test fun previousReadOnlyGbaFolderRemainsReadable() = evidence("gba-legacy") {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val fixture = "/sdcard/ROMs/PocketHub-legacy.gba"
+        device.executeShellCommand("mkdir -p /sdcard/ROMs")
+        try {
+            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            visible("Recently played")
+            chooseMainFolderUi()
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            val uri = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)!!)
+            rule.activity.contentResolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            prefs.edit().remove(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY).putString("tree", uri.toString()).commit()
+            device.executeShellCommand("rmdir /sdcard/ROMs/GBA")
+            device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
+            val legacy = runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).read() }
+            check(legacy.legacyFolder && legacy.games.single().title == "PocketHub-legacy")
+            check(!device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim().equals("directory"))
+            tap("Refresh")
+            val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+            rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.legacyFolder && model.state.value.games.size == 1 }
+            rule.onNodeWithTag("console:gba").performScrollTo()
+            tap("Game Boy Advance")
+            visible("PocketHub-legacy")
+            screenshot("gba-legacy")
+        } finally {
+            device.executeShellCommand("rm -f $fixture")
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            prefs.getString("tree", null)?.let { runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(it), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
             prefs.edit().clear().commit()
         }
     }

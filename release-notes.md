@@ -1,10 +1,8 @@
-PocketHub 0.4 - GBA local-play first iteration
+PocketHub 0.4 - console library and one-folder setup
 
-- New Game Boy Advance tab with controller-friendly game tiles and in-app setup steps.
-- Choose an internal-storage folder and scan extracted .gba files directly inside it; folder access persists across restarts.
-- Direct RetroArch + mGBA handoff with installed-package detection and a choice when multiple RetroArch editions are installed.
-- Refresh the game list after returning from the emulator; report missing ROMs or lost folder permission.
-- L1/R1 cycles Home, Apps and GBA. B leaves GBA setup, then returns Home.
-- Compact header accommodates the additional tab on phone-sized layouts.
-
-This iteration plays local GBA files only. RetroArch owns saves and controller mappings. Server ROM downloads, cover metadata and cloud saves are not included yet. No ROMs, BIOS files or emulator binaries are bundled.
+- Emulation replaces the GBA tab. Browse consoles first, then each console's games.
+- Choose one main internal-storage ROM folder. PocketHub creates GBA inside it automatically and scans that console folder.
+- Recently played shows games handed to RetroArch through PocketHub, with persisted ordering and a clear action. Failed launch attempts do not enter history.
+- Controller Back returns from game lists to consoles, then Home. Setup returns to its previous library view.
+- Existing GBA folder selections remain readable; choose their parent ROM folder once to adopt the new layout. No ROMs or saves are moved or deleted.
+- GBA remains the first supported console, using RetroArch + mGBA. Other consoles, server downloads and cloud saves come later.

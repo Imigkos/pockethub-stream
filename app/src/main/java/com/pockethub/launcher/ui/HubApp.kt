@@ -74,6 +74,7 @@ fun HubApp(model: HubViewModel) {
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         var page by rememberSaveable { mutableStateOf("Home") }
+        LaunchedEffect(page) { if (page == "GBA") page = "Emulation" }
         var settingsCategory by rememberSaveable { mutableStateOf("Device") }
         var quick by remember { mutableStateOf(false) }
         var tailscale by remember { mutableStateOf(false) }
@@ -83,7 +84,7 @@ fun HubApp(model: HubViewModel) {
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
         val actionApp = apps.firstOrNull { it.component == appActions }
         fun stepPage(delta: Int) {
-            val pages = listOf("Home", "Apps", "GBA")
+            val pages = listOf("Home", "Apps", "Emulation")
             page = pages[Math.floorMod(pages.indexOf(page) + delta, pages.size)]
         }
         fun showAppActions(component: String) { selected = component; appActions = component }
@@ -162,8 +163,8 @@ fun HubApp(model: HubViewModel) {
                                     }
                                 }
                             }
-                        } else if (page == "GBA") {
-                            GbaLibraryPane(Modifier.weight(1f).fillMaxWidth())
+                        } else if (page == "Emulation") {
+                            EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth())
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
                                 model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
@@ -171,7 +172,7 @@ fun HubApp(model: HubViewModel) {
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (page == "GBA") "A  Select / Play     B  Back" else if (apps.any { it.component == selected }) "A  Open     B  Back     X  Pin     Select  Actions" else "A  Select     B  Back", color = Muted, fontSize = 10.sp)
+                            Text(if (page == "Emulation") "A  Select / Play     B  Back" else if (apps.any { it.component == selected }) "A  Open     B  Back     X  Pin     Select  Actions" else "A  Select     B  Back", color = Muted, fontSize = 10.sp)
                             Spacer(Modifier.weight(1f)); Text(if (page == "Apps") "L1 / R1  Tabs     L2 / R2  Shelves     Y  Menu     Start  Settings" else "L1 / R1  Tabs     Y  Menu     Start  Settings", color = Muted, fontSize = 10.sp)
                         }
                     }
@@ -217,7 +218,7 @@ private fun ConsoleHeader(page: String, hasUpdate: Boolean, navigate: (String) -
             if (!compact) { Text("pocket hub", fontWeight = FontWeight.SemiBold, fontSize = 19.sp); Spacer(Modifier.width(10.dp)) }
             HubButton("Home", { navigate("Home") }, selected = page == "Home")
             HubButton("Apps", { navigate("Apps") }, selected = page == "Apps")
-            HubButton("GBA", { navigate("GBA") }, selected = page == "GBA")
+            HubButton("Emulation", { navigate("Emulation") }, selected = page == "Emulation")
             Spacer(Modifier.weight(1f))
             BatteryIndicator()
             if (!compact) Text(time.format(DateTimeFormatter.ofPattern("HH:mm")), color = Cream, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 7.dp))

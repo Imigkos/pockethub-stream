@@ -1,6 +1,6 @@
 # Future emulation and server-library integration
 
-Status: first local GBA adapter implemented in the 0.4 series; real-device POCO verification pending. Server library, metadata, downloads and save synchronization remain future work. See [GBA POCO test guide](GBA_POCO_TEST.md).
+Status: first local GBA adapter, main-folder setup, console browser and recent-launch shelf implemented in the 0.4 series; real-device POCO verification pending. Server library, metadata, downloads and save synchronization remain future work. See [GBA POCO test guide](GBA_POCO_TEST.md).
 
 ## Proposed split
 

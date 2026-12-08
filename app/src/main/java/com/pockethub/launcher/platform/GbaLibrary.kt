@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import java.io.File
+import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,6 +19,9 @@ data class GbaLibraryState(
     val busy: Boolean = false,
     val folder: String? = null,
     val games: List<GbaGame> = emptyList(),
+    val recent: List<GbaGame> = emptyList(),
+    val legacyFolder: Boolean = false,
+    val gameFolder: String? = null,
     val emulators: List<GbaEmulator> = emptyList(),
     val emulatorPackage: String? = null,
     val error: String? = null
@@ -26,6 +30,7 @@ data class GbaLibraryState(
 class GbaLibrary(private val context: Context) {
     companion object {
         const val PREFERENCES = "gba-library"
+        const val ROOT_KEY = "rootTree"
         const val RETRO_ACTIVITY = "com.retroarch.browser.retroactivity.RetroActivityFuture"
         private val PACKAGES = listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
         private const val PROVIDER = "com.android.externalstorage.documents"
@@ -38,7 +43,34 @@ class GbaLibrary(private val context: Context) {
     }
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val resolver get() = context.contentResolver
-    private fun savedTree(): Uri? = preferences.getString("tree", null)?.let(Uri::parse)
+    private fun savedTree(): Uri? = (preferences.getString(ROOT_KEY, null) ?: preferences.getString("tree", null))?.let(Uri::parse)
+    private fun history(): List<String> = runCatching {
+        val array = JSONArray(preferences.getString("recent", "[]"))
+        (0 until minOf(array.length(), 12)).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+    }.getOrDefault(emptyList())
+    internal fun recordLaunch(game: GbaGame) {
+        preferences.edit().putString("recent", JSONArray(GbaHistory.record(history(), game.documentId)).toString()).apply()
+    }
+    fun clearRecent() { preferences.edit().remove("recent").apply() }
+
+    private data class Document(val id: String, val name: String, val directory: Boolean, val size: Long?)
+    private suspend fun children(tree: Uri, id: String): List<Document> {
+        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE)
+        val result = mutableListOf<Document>()
+        val cursor = resolver.query(uri, columns, null, null, null) ?: error("Could not read the ROM folder. Choose it again.")
+        cursor.use {
+            while (it.moveToNext()) {
+                currentCoroutineContext().ensureActive()
+                check(result.size < 5_000) { "Choose a smaller ROM folder (up to 5,000 entries)." }
+                val documentId = it.getString(0) ?: continue
+                val name = it.getString(1) ?: continue
+                result += Document(documentId, name, it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR, if (it.isNull(3)) null else it.getLong(3))
+            }
+        }
+        return result
+    }
 
     @Suppress("DEPRECATION")
     private fun emulators(): List<GbaEmulator> = PACKAGES.mapNotNull { name ->
@@ -49,51 +81,59 @@ class GbaLibrary(private val context: Context) {
         else null
     }
 
-    suspend fun read(tree: Uri? = savedTree()): GbaLibraryState = withContext(Dispatchers.IO) {
+    suspend fun read(tree: Uri? = savedTree(), legacy: Boolean = !preferences.contains(ROOT_KEY)): GbaLibraryState = withContext(Dispatchers.IO) {
         val installed = emulators()
         val chosen = preferences.getString("emulator", null)?.takeIf { value -> installed.any { it.packageName == value } }
             ?: installed.firstOrNull()?.packageName
         if (tree == null) return@withContext GbaLibraryState(emulators = installed, emulatorPackage = chosen)
-        require(tree.scheme == "content" && tree.authority == PROVIDER) { "Choose ROMs/GBA from internal storage, not a cloud or file-manager provider." }
+        require(tree.scheme == "content" && tree.authority == PROVIDER) { "Choose your main ROMs folder from internal storage, not a cloud or file-manager provider." }
         val treeId = DocumentsContract.getTreeDocumentId(tree)
-        val folder = GbaPaths.relative(treeId)
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId)
-        val projection = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-            DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE)
-        val games = mutableListOf<GbaGame>()
-        val cursor = resolver.query(children, projection, null, null, null) ?: error("Could not read the GBA folder. Choose it again.")
-        cursor.use {
-            var count = 0
-            while (it.moveToNext()) {
-                currentCoroutineContext().ensureActive()
-                check(++count <= 5_000) { "Choose a smaller GBA folder (up to 5,000 entries)." }
-                val id = it.getString(0) ?: continue
-                val name = it.getString(1) ?: continue
-                if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR || !name.endsWith(".gba", true)) continue
-                if (!it.isNull(3) && it.getLong(3) == 0L) continue
-                val relative = GbaPaths.gameRelative(treeId, id)
-                @Suppress("DEPRECATION")
-                val path = File(Environment.getExternalStorageDirectory(), relative).absolutePath
-                games += GbaGame(id, GbaPaths.title(name), name, path)
+        val folder = if (legacy) GbaPaths.relative(treeId) else GbaPaths.mainFolder(treeId)
+        val consoleId = if (legacy) treeId else {
+            val entries = children(tree, treeId)
+            val existing = entries.firstOrNull { it.directory && it.name == "GBA" }
+                ?: entries.firstOrNull { it.directory && it.name.equals("GBA", true) }
+            if (existing != null) { GbaPaths.consoleRelative(treeId, existing.id); existing.id }
+            else {
+                check(entries.none { it.name.equals("GBA", true) }) { "A file named GBA blocks the console folder. Rename that file, then refresh." }
+                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, treeId)
+                val created = DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, "GBA")
+                    ?: error("Could not create the GBA subfolder. Choose the main ROM folder again and allow folder access.")
+                DocumentsContract.getDocumentId(created).also { GbaPaths.consoleRelative(treeId, it) }
             }
         }
-        GbaLibraryState(folder = folder, games = games.distinctBy { it.documentId }.sortedBy { it.title.lowercase(java.util.Locale.ROOT) },
+        val games = mutableListOf<GbaGame>()
+        children(tree, consoleId).forEach { document ->
+            if (document.directory || !document.name.endsWith(".gba", true) || document.size == 0L) return@forEach
+            val relative = GbaPaths.gameRelative(consoleId, document.id)
+            @Suppress("DEPRECATION")
+            val path = File(Environment.getExternalStorageDirectory(), relative).absolutePath
+            games += GbaGame(document.id, GbaPaths.title(document.name), document.name, path)
+        }
+        val sorted = games.distinctBy { it.documentId }.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
+        GbaLibraryState(folder = folder, games = sorted, recent = GbaHistory.visible(sorted, history()), legacyFolder = legacy, gameFolder = GbaPaths.relative(consoleId),
             emulators = installed, emulatorPackage = chosen)
     }
 
     suspend fun chooseFolder(tree: Uri): GbaLibraryState {
+        require(tree.scheme == "content" && tree.authority == PROVIDER) { "Choose your main ROMs folder from internal storage." }
+        GbaPaths.mainFolder(DocumentsContract.getTreeDocumentId(tree))
         val old = savedTree()
         val alreadyGranted = resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission }
-        resolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        resolver.takePersistableUriPermission(tree, flags)
         try {
-            val result = read(tree)
+            val result = read(tree, legacy = false)
             withContext(Dispatchers.IO) {
-                check(preferences.edit().putString("tree", tree.toString()).commit()) { "Could not remember the GBA folder." }
+                check(preferences.edit().putString(ROOT_KEY, tree.toString()).remove("tree").commit()) { "Could not remember the main ROM folder." }
             }
-            if (old != null && old != tree) runCatching { resolver.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            if (old != null && old != tree) resolver.persistedUriPermissions.firstOrNull { it.uri == old }?.let { grant ->
+                val oldFlags = (if (grant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if (grant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                runCatching { resolver.releasePersistableUriPermission(old, oldFlags) }
+            }
             return result
         } catch (e: Exception) {
-            if (!alreadyGranted) runCatching { resolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            if (!alreadyGranted) runCatching { resolver.releasePersistableUriPermission(tree, flags) }
             throw e
         }
     }
@@ -104,8 +144,9 @@ class GbaLibrary(private val context: Context) {
     }
 
     suspend fun checkGame(game: GbaGame) = withContext(Dispatchers.IO) {
-        val tree = savedTree() ?: error("Choose your GBA folder first.")
-        GbaPaths.gameRelative(DocumentsContract.getTreeDocumentId(tree), game.documentId)
+        val tree = savedTree() ?: error("Choose your main ROM folder first.")
+        if (preferences.contains(ROOT_KEY)) GbaPaths.rootGameRelative(DocumentsContract.getTreeDocumentId(tree), game.documentId)
+        else GbaPaths.gameRelative(DocumentsContract.getTreeDocumentId(tree), game.documentId)
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, game.documentId)
         resolver.openInputStream(uri)?.use { check(it.read() >= 0) { "This ROM is empty. Replace it and refresh." } }
             ?: error("The ROM was moved or folder access was lost. Choose the folder again.")
