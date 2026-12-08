@@ -322,6 +322,9 @@ class ConsoleNavigationTest {
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
             check(!model.server.value.online)
             rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             visible("Test catalogue description")
             rule.runOnIdle { model.disconnectServer() }
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.address.isBlank() }
@@ -349,6 +352,8 @@ class ConsoleNavigationTest {
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
         chooseMainFolderUi()
+        // This isolated Store test owns its queued HTTP fixture; no UI probes may consume it.
+        rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].stopConnectionChecks() }
         okhttp3.mockwebserver.MockWebServer().use { server ->
             val game = com.pockethub.launcher.data.ServerGame(8, 10, "Bad hash", "Bad.gba", 32, "0".repeat(40), "", "", "", "")
             server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]"""))
