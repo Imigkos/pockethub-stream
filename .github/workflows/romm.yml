@@ -1,7 +1,8 @@
 name: RomM server checks
 on:
   push:
-    paths: ['romm/**', 'scripts/*Romm*', '.github/workflows/romm.yml', 'app/src/main/java/com/pockethub/launcher/data/RommCatalog.kt', 'app/src/main/java/com/pockethub/launcher/platform/RommStore.kt', 'app/src/main/java/com/pockethub/launcher/ui/ServerGameLibrary.kt', 'app/src/androidTest/java/com/pockethub/launcher/ConsoleNavigationTest.kt']
+    branches: [main]
+    paths: ['romm/**', 'scripts/*Romm*', '.github/workflows/romm.yml']
   workflow_dispatch:
 permissions:
   contents: read

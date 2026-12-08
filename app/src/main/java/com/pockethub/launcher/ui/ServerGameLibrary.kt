@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.platform.ConsoleLibrary
 import com.pockethub.launcher.platform.ExternalApps
@@ -123,20 +124,18 @@ internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifi
     val server by model.server.collectAsStateWithLifecycle()
     val path = if (screenshot) entry.remote?.screenshot else entry.remote?.cover
     var bitmap by remember(path, entry.key) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(path, entry.key, server.online) {
-        val remote = entry.remote ?: return@LaunchedEffect
-        try {
-            val file = model.cover(remote, screenshot) ?: return@LaunchedEffect
-            bitmap = withContext(Dispatchers.IO) {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(file.path, bounds)
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) null
-                else {
-                    val options = BitmapFactory.Options().apply { inSampleSize = 1; while (bounds.outWidth / inSampleSize > 768 || bounds.outHeight / inSampleSize > 768) inSampleSize *= 2 }
-                    BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
-                }
-            }
-        } catch (e: Exception) { if (e is CancellationException) throw e }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(path, entry.key, server.online, lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            try {
+                val remote = entry.remote ?: return@repeatOnLifecycle
+                if (screenshot) kotlinx.coroutines.delay(80)
+                val file = model.cover(remote, screenshot) ?: return@repeatOnLifecycle
+                bitmap = model.artworkMemory.load(file, if (screenshot) 768 else 256)
+                kotlinx.coroutines.awaitCancellation()
+            } catch (e: Exception) { if (e is CancellationException) throw e }
+            finally { bitmap = null }
+        }
     }
     val image = bitmap
     if (image != null) Image(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), contentScale = scale)

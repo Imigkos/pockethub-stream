@@ -79,7 +79,16 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
             enterContent = true
         }
     } }
-    LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { model.refreshDevice(); delay(1_000) } } }
+    LaunchedEffect(lifecycle, category, advanced) {
+        if (advanced == null && category in listOf("Device", "Connection")) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.refreshDevice()
+            var ticks = 0
+            while (true) {
+                delay(3_000)
+                if (++ticks % 10 == 0) model.refreshDevice() else if (category == "Device") model.refreshDeviceLevels()
+            }
+        }
+    }
     LaunchedEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; navigation.getValue(category).requestFocus() }
     LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
         inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; contentFocus.requestFocus(); enterContent = false

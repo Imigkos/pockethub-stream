@@ -1,6 +1,7 @@
 name: Android checks and APK
 on:
   push:
+    branches: [main, 'codex/validate-*']
     paths-ignore: ['docs/**', 'README.md']
   pull_request:
   workflow_dispatch:
@@ -49,12 +50,15 @@ jobs:
         run: |
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          if ! ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
+          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleReleaseAndroidTest \
             -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"; then
-            report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
+            report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
             if [ -f "$report" ]; then cat "$report"; fi
             exit 1
           fi
+          # Preserve the archive contract used by already-installed hserver updaters.
+          mkdir -p app/build/outputs/apk/debug
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk
       - name: Verify APK signing certificate
         id: verify_apk
         shell: bash
@@ -78,12 +82,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Private service tests
-        run: node --test bridge/test/*.test.mjs
-      - name: Real HTTP service tests
-        env:
-          POCKET_TEST_HTTP: 'true'
-        run: node --test bridge/test/*.test.mjs
       - name: Describe verified release
         env:
           APK_SIGNING_CERT: ${{ steps.verify_apk.outputs.sha256 }}
@@ -104,8 +102,13 @@ jobs:
           retention-days: 7
           path: |
             core/build/reports/tests/test/
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/testReleaseUnitTest/
+            app/build/reports/lint-results-release.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PocketHub-native-tests
+          path: app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+          retention-days: 7
       - name: Describe signing
         if: success()
         shell: bash

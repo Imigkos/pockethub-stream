@@ -1,0 +1,39 @@
+package com.pockethub.launcher.platform
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Shared across tiles and previews; evictions never recycle images still being drawn. */
+class ArtworkMemory {
+    private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+    private val decoding = Mutex()
+    fun clear() { cache.evictAll() }
+    fun bytes(): Int = cache.size()
+    suspend fun load(file: File, maxEdge: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        decoding.withLock {
+            val key = "${file.path}:${file.lastModified()}:${file.length()}:$maxEdge"
+            cache.get(key)?.let { return@withLock it.asImageBitmap() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) return@withLock null
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (bounds.outWidth / inSampleSize > maxEdge || bounds.outHeight / inSampleSize > maxEdge) inSampleSize *= 2
+            }
+            BitmapFactory.decodeFile(file.path, options)?.let { image ->
+                cache.put(key, image)
+                image.asImageBitmap()
+            }
+        }
+    }
+}

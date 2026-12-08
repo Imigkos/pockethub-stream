@@ -1,0 +1,20 @@
+name: Updater service checks
+on:
+  push:
+    branches: [main]
+    paths: ['bridge/**', 'scripts/*Updater*', 'scripts/*Update*', 'scripts/Create-ReleaseManifest.mjs', '.github/workflows/service-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test bridge/test/*.test.mjs
+      - run: node --test bridge/test/*.test.mjs
+        env:
+          POCKET_TEST_HTTP: 'true'

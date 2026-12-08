@@ -36,6 +36,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     private val covers = File(root, "covers").apply { mkdirs() }
     init { File(root, "download.part").delete() }
     private val coverMutex = Mutex()
+    private var catalogSnapshot: RommState? = null
     private val cache get() = AtomicFile(File(root, "catalog.json"))
     val address: String get() = preferences.getString("address", "").orEmpty()
     private fun credentialKey(base: HttpUrl) = "romm-library:${RommContract.source(base)}"
@@ -51,17 +52,27 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     }
     suspend fun cached(): RommState = withContext(Dispatchers.IO) {
         if (address.isBlank()) return@withContext RommState(freeBytes = StatFs(context.filesDir.path).availableBytes)
+        catalogSnapshot?.takeIf { it.address == address }?.let { return@withContext it }
         val j = runCatching { JSONObject(cache.openRead().use { it.readBytesBounded(32 * 1024 * 1024).toString(Charsets.UTF_8) }) }.getOrNull()
         val entries = j?.takeIf { it.optString("source") == source() }?.optJSONArray("games")
         val games = runCatching { entries?.let { a -> (0 until minOf(a.length(), 5000)).map { ServerGame.cached(a.getJSONObject(it)) } }.orEmpty() }.getOrDefault(emptyList())
         val platforms = j?.optJSONArray("platforms")?.let { a -> (0 until minOf(a.length(), 1000)).mapNotNull { ServerPlatform.parse(a.getJSONObject(it)) } }.orEmpty()
-        RommState(address, games, lastSync = j?.optLong("synced") ?: 0, note = if (games.isEmpty()) "Connect and sync RomM" else "Offline", freeBytes = StatFs(context.filesDir.path).availableBytes, platforms = platforms)
+        RommState(address, games, lastSync = j?.optLong("synced") ?: 0, note = if (games.isEmpty()) "Connect and sync RomM" else "Offline", freeBytes = StatFs(context.filesDir.path).availableBytes, platforms = platforms).also { catalogSnapshot = it }
     }
     private fun saveCatalog(catalog: ServerCatalog) {
         library.rememberPlatforms(catalog.platforms.map { it.slug } + catalog.games.map { it.platformSlug })
-        val json = JSONObject().put("source", source()).put("synced", System.currentTimeMillis()).put("games", JSONArray(catalog.games.map { it.json() })).put("platforms", JSONArray(catalog.platforms.map { it.json() })).toString().toByteArray()
+        val synced = System.currentTimeMillis()
         val output = cache.startWrite()
-        try { output.write(json); cache.finishWrite(output) } catch (e: Exception) { cache.failWrite(output); throw e }
+        try {
+            // Write one game at a time instead of materialising another whole catalogue.
+            val writer = output.bufferedWriter(Charsets.UTF_8)
+            writer.write("{\"source\":${JSONObject.quote(source())},\"synced\":$synced,\"games\":[")
+            catalog.games.forEachIndexed { index, game -> if (index > 0) writer.write(","); writer.write(game.json().toString()) }
+            writer.write("],\"platforms\":[")
+            catalog.platforms.forEachIndexed { index, platform -> if (index > 0) writer.write(","); writer.write(platform.json().toString()) }
+            writer.write("]}"); writer.flush(); cache.finishWrite(output)
+            catalogSnapshot = RommState(address, catalog.games, lastSync = synced, note = "Offline", platforms = catalog.platforms)
+        } catch (e: Exception) { cache.failWrite(output); throw e }
     }
     suspend fun connect(rawAddress: String, rawCredential: String): RommState {
         val base = RommContract.base(rawAddress)
@@ -87,7 +98,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     }
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         address.takeIf { it.isNotBlank() }?.let { vault.put(credentialKey(RommContract.base(it)), "") }
-        vault.put("romm-library", ""); preferences.edit().remove("address").apply(); cache.delete(); covers.listFiles()?.forEach { it.delete() }
+        vault.put("romm-library", ""); preferences.edit().remove("address").apply(); catalogSnapshot = null; cache.delete(); covers.listFiles()?.forEach { it.delete() }
     }
     suspend fun probe(): List<ServerPlatform> {
         check(address.isNotBlank())
@@ -96,24 +107,28 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     }
     suspend fun merge(local: List<GbaGame>, server: RommState): RommState = withContext(Dispatchers.IO) {
         val remaining = local.associateBy { it.documentId }.toMutableMap()
+        val candidates = local.groupBy { Triple(it.platformSlug, it.fileName, it.size) }
+        val prefix = if (server.games.isNotEmpty()) "server:${source()}:" else ""
+        val serverKeys = server.games.mapTo(HashSet()) { "$prefix${it.key}" }
+        val pinned = favorites()
         val ownedRecords = records()
         val entries = server.games.map { remote ->
-            val key = key(remote)
+            val key = "$prefix${remote.key}"
             val record = ownedRecords.optJSONObject(key)
-            var installed = remaining.values.firstOrNull { candidate ->
-                candidate.documentId == record?.optString("documentId") && candidate.platformSlug == remote.platformSlug &&
+            var installed = record?.optString("documentId")?.let(remaining::get)?.takeIf { candidate ->
+                candidate.platformSlug == remote.platformSlug &&
                     (candidate.size == remote.size || try { remote.hash.isNotBlank() && library.hash(candidate, remote.algorithm) == remote.hash }
                     catch (e: Exception) { if (e is CancellationException) throw e; false })
             }
             if (installed == null && remote.canDownload) {
-                installed = remaining.values.firstOrNull { candidate ->
-                    candidate.platformSlug == remote.platformSlug && candidate.fileName == remote.fileName && candidate.size == remote.size && try { library.hash(candidate, remote.algorithm) == remote.hash }
+                installed = candidates[Triple(remote.platformSlug, remote.fileName, remote.size)].orEmpty().firstOrNull { candidate ->
+                    candidate.documentId in remaining && try { library.hash(candidate, remote.algorithm) == remote.hash }
                     catch (e: Exception) { if (e is CancellationException) throw e; false }
                 }
                 if (installed != null) putRecord(key, installed, remote, false)
             }
             installed?.let { remaining.remove(it.documentId) }
-            GameEntry(key, remote.title, installed, remote, record?.optBoolean("owned") == true, key in favorites() || installed?.documentId in favorites())
+            GameEntry(key, remote.title, installed, remote, record?.optBoolean("owned") == true, key in pinned || installed?.documentId in pinned)
         } + run {
             // Disconnecting a server must not strand local downloads or lose their display titles.
             val known = ownedRecords.keys().asSequence().mapNotNull { key -> ownedRecords.optJSONObject(key)?.let { key to it } }
@@ -122,10 +137,10 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
                 val record = known[game.documentId]
                 // A changed file may share a server identity but must have its own UI key.
                 // Keep it protected if the recorded copy could not be verified above.
-                val owned = record?.second?.optBoolean("owned") == true && server.games.none { key(it) == record.first }
+                val owned = record?.second?.optBoolean("owned") == true && record.first !in serverKeys
                 val key = if (owned) record!!.first else "local:${game.documentId}"
                 val title = record?.second?.optString("title")?.takeIf { it.isNotBlank() } ?: game.title
-                GameEntry(key, title, game, null, owned, game.documentId in favorites() || key in favorites())
+                GameEntry(key, title, game, null, owned, game.documentId in pinned || key in pinned)
             }
         }
         server.copy(entries = entries.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }, freeBytes = StatFs(context.filesDir.path).availableBytes)

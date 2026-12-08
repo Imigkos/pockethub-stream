@@ -12,7 +12,18 @@ import java.io.File
 
 class WallpaperStore(private val context: Context) {
     private val file get() = File(context.filesDir, "wallpaper/background")
-    suspend fun load(): ImageBitmap? = withContext(Dispatchers.IO) { runCatching { decode(file.readBytes()) }.getOrNull() }
+    suspend fun load(): ImageBitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0)
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = 1
+                while (bounds.outWidth / inSampleSize > 1920 || bounds.outHeight / inSampleSize > 1920) inSampleSize *= 2
+            }
+            BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+        }.getOrNull()
+    }
     suspend fun import(uri: Uri): ImageBitmap = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytesBounded(8 * 1024 * 1024) } ?: error("Could not read the background image")
         val image = decode(bytes)

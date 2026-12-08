@@ -40,15 +40,15 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     var console by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var browsing by rememberSaveable { mutableStateOf(false) }
-    val entries = libraryEntries(server, local)
-    val recent = state.recent.map { it.documentId }
-    val slugs = (if (!local) server.platforms.map { it.slug } else emptyList()) + entries.map { it.platformSlug }
-    val consoles = slugs.distinct()
-    val names = server.platforms.associate { it.slug to it.name }
-    val games = when (console) {
+    val entries = remember(server.entries, local) { libraryEntries(server, local) }
+    val recent = remember(state.recent) { state.recent.map { it.documentId } }
+    val grouped = remember(entries) { entries.groupBy { it.platformSlug } }
+    val consoles = remember(server.platforms, grouped, local) { ((if (!local) server.platforms.map { it.slug } else emptyList()) + grouped.keys).distinct() }
+    val names = remember(server.platforms) { server.platforms.associate { it.slug to it.name } }
+    val games = remember(entries, console, recent) { when (console) {
         "recent" -> entries.filter { it.local?.documentId in recent }.sortedBy { recent.indexOf(it.local?.documentId) }
-        else -> entries.filter { it.platformSlug == console }
-    }
+        else -> grouped[console].orEmpty()
+    } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, model) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -57,7 +57,13 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             finally { model.stopConnectionChecks() }
         }
     }
-    DisposableEffect(model) { onDispose { model.stopConnectionChecks() } }
+    DisposableEffect(model, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) model.artworkMemory.clear()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer); model.stopConnectionChecks(); model.artworkMemory.clear() }
+    }
     LaunchedEffect(consoles, entries, console) {
         if (console !in consoles && !(console == "recent" && entries.any { it.local?.documentId in recent })) {
             console = consoles.firstOrNull().orEmpty(); selected = null; browsing = false
@@ -72,7 +78,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             Spacer(Modifier.weight(1f))
             HubButton("Server", { model.localView(false); browsing = false }, enabled = server.online, selected = !local)
             HubButton("Local", { model.localView(true); browsing = false }, selected = local)
-            HubButton("Refresh", model::refreshLibrary, enabled = !state.busy)
+            HubButton("Refresh", { model.refreshLibrary() }, enabled = !state.busy)
         }
         if (state.error != null) Text(state.error!!, color = Coral, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
         if (consoles.isNotEmpty()) LazyRow(Modifier.fillMaxWidth().height(64.dp).testTag("console-rail"), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(3.dp)) {
@@ -82,7 +88,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             }
             items(consoles, key = { it }) { slug ->
                 ConsoleChip(slug, names[slug] ?: entries.firstOrNull { it.platformSlug == slug }?.remote?.platformName ?: ConsoleLibrary.name(slug),
-                    entries.count { it.platformSlug == slug }, console == slug, !browsing && console == slug,
+                    grouped[slug].orEmpty().size, console == slug, !browsing && console == slug,
                     { console = slug; browsing = false }, { console = slug; browsing = true })
             }
         }

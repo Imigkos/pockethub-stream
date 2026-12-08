@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import java.io.File
 
 class GbaViewModel(application: Application) : AndroidViewModel(application) {
+    val artworkMemory = com.pockethub.launcher.platform.ArtworkMemory()
     private val library = GbaLibrary(application)
     private val store = RommStore(application, library)
     private val mutableServer = MutableStateFlow(RommState())
@@ -31,6 +32,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     val state = mutableState.asStateFlow()
     private var connectionJob: Job? = null
     private var libraryVisible = false
+    private var lastLocalRead = 0L
     val localView = MutableStateFlow(false)
     fun localView(value: Boolean) { localView.value = value }
     fun core(platform: String): String = library.core(platform)
@@ -57,6 +59,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     private suspend fun apply(snapshot: GbaLibraryState, server: RommState? = null) {
+        lastLocalRead = android.os.SystemClock.elapsedRealtime()
         val merged = store.merge(snapshot.games, server ?: store.cached())
         mutableServer.value = merged
         val names = merged.entries.mapNotNull { entry -> entry.local?.let { it.documentId to entry.title } }.toMap()
@@ -72,14 +75,18 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         }
     }
-    fun enterLibrary() { libraryVisible = true; refreshLibrary() }
-    fun refreshLibrary() {
+    fun enterLibrary() { libraryVisible = true; refreshLibrary(false) }
+    fun refreshLibrary(force: Boolean = true) {
         if (mutableState.value.busy) return
+        if (!force && lastLocalRead > 0 && android.os.SystemClock.elapsedRealtime() - lastLocalRead < 60_000) {
+            checkConnection()
+            return
+        }
         refresh()
         val scan = operationJob
         viewModelScope.launch {
             scan?.join()
-            if (operationJob === scan) checkConnection(refreshCatalog = true)
+            if (operationJob === scan) checkConnection(refreshCatalog = force)
         }
     }
     fun chooseFolder(uri: Uri) = operation { apply(library.chooseFolder(uri)) }
@@ -111,7 +118,8 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val platforms = store.probe()
                 if (mutableState.value.busy) return@launch
-                if (refreshCatalog || !mutableServer.value.online || platforms != mutableServer.value.platforms) {
+                if (refreshCatalog || mutableServer.value.lastSync == 0L ||
+                    System.currentTimeMillis() - mutableServer.value.lastSync > 300_000 || platforms != mutableServer.value.platforms) {
                     val remote = store.sync()
                     if (!mutableState.value.busy) apply(library.read(), remote)
                 } else mutableServer.value = mutableServer.value.copy(online = true)

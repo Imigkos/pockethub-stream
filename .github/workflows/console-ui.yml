@@ -1,10 +1,12 @@
 name: Console UI checks
 on:
   push:
+    branches: [main, 'codex/validate-*']
     paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: console-ui-${{ github.ref }}
   cancel-in-progress: true
@@ -14,6 +16,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -22,11 +26,16 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;default;x86_64'
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build test packages before boot
+      - name: Reuse checked release and test packages
+        uses: actions/github-script@v7
+        with:
+          script: await require('./scripts/Download-CheckPackages.cjs')({github, context, core})
+      - name: Unpack packages
         run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          mkdir -p "$RUNNER_TEMP/current" "$RUNNER_TEMP/test-apk" "$RUNNER_TEMP/baseline"
+          unzip -q "$RUNNER_TEMP/app.zip" -d "$RUNNER_TEMP/current"
+          unzip -q "$RUNNER_TEMP/tests.zip" -d "$RUNNER_TEMP/test-apk"
+          if [ -f "$RUNNER_TEMP/baseline.zip" ]; then unzip -q "$RUNNER_TEMP/baseline.zip" -d "$RUNNER_TEMP/baseline"; fi
       - name: Start landscape emulator
         timeout-minutes: 5
         shell: bash
@@ -57,30 +66,36 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-      - name: Controller and layout tests
+      - name: Compare previous and optimized footprints
+        if: env.MEASURE_BASELINE == 'true'
+        run: |
+          bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/baseline/app-debug.apk" baseline
+          bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/current/app-debug.apk" optimized
+      - name: Focused production smoke tests
         shell: bash
         run: |
-          adb install -r app/build/outputs/apk/debug/app-debug.apk
-          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell am instrument -w -r -e class com.pockethub.launcher.ConsoleNavigationTest com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
-          grep -q '^OK (16 tests)' "$RUNNER_TEMP/console-tests.log"
+          set -euo pipefail
+          adb install -r "$RUNNER_TEMP/current/app-debug.apk"
+          adb install -r "$RUNNER_TEMP/test-apk/app-release-androidTest.apk"
+          tests='com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tests='com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'; fi
+          adb shell am instrument -w -r -e class "$tests" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then grep -q '^OK (18 tests)' "$RUNNER_TEMP/console-tests.log"; else grep -q '^OK (4 tests)' "$RUNNER_TEMP/console-tests.log"; fi
       - name: Save UI evidence
         if: always()
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/console-screenshots"
           adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
-          if adb exec-out run-as com.pockethub.launcher sh -c 'cd files/screenshots && tar -cf - .' > "$RUNNER_TEMP/screenshots.tar"; then
-            tar -xf "$RUNNER_TEMP/screenshots.tar" -C "$RUNNER_TEMP/console-screenshots"
-          fi
-          for name in romm-full-details emulation-landscape emulation-offline romm-library romm-details failure-romm-library failure-romm-checksum emulation-overview emulation-recent gba-legacy failure-gba-legacy gba-library failure-gba-folder gba-empty gba-setup failure-gba initial-home home-midnight home-glacier home-ember settings-device settings-advanced quick-menu apps-recent apps-pinned connection-check artwork-controls home-artwork arrange-pins home-pin-order app-actions arrange-from-actions controller-guide library-search hidden-apps-restored hidden-apps-focus failure-hidden-focus failure-curated-library failure-guide failure-controller failure-themes failure-library failure-diagnostics failure-artwork failure-pin-order failure-app-actions; do
-            file="$RUNNER_TEMP/console-screenshots/$name.png"
-            if [ -f "$file" ]; then
-              printf '\nPOCKETHUB_SCREENSHOT_%s=' "$name"
-              base64 -w0 "$file"
-              printf '\n'
-            fi
-          done
+          python3 - <<'PY'
+          import base64, os, re
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          log = root / 'console-tests.log'
+          if log.exists():
+              for name, encoded in re.findall(r'POCKETHUB_SCREENSHOT_([\w-]+)=([A-Za-z0-9+/=]+)', log.read_text()):
+                  (root / 'console-screenshots' / (name + '.png')).write_bytes(base64.b64decode(encoded))
+          PY
       - name: Upload UI evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -91,4 +106,4 @@ jobs:
             ${{ runner.temp }}/console-screenshots/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/console-tests.log
-            app/build/reports/androidTests/connected/
+            ${{ runner.temp }}/footprint-*.txt

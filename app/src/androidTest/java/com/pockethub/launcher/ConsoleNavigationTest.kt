@@ -133,8 +133,34 @@ class ConsoleNavigationTest {
         SystemClock.sleep(100) // Allow the native compositor to present the settled frame.
         val directory = File(rule.activity.filesDir, "screenshots").apply { mkdirs() }
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        File(directory, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val file = File(directory, "$name.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // Release packages disallow run-as; publish test evidence from instrumentation.
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, Bundle().apply {
+            putString("stream", "\nPOCKETHUB_SCREENSHOT_$name=" + android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP) + "\n")
+        })
         bitmap.recycle()
+    }
+    @Test fun backgroundingReleasesArtworkAndRestoresNavigation() = evidence("background") {
+        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithTag("emulation-browser").assertExists()
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val apps = model.apps.value
+        val image = Bitmap.createBitmap(800, 600, Bitmap.Config.ARGB_8888)
+        val file = File(rule.activity.cacheDir, "background-cycle.png")
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }; image.recycle()
+        try {
+            rule.runOnIdle { model.importWallpaper(Uri.fromFile(file)) }
+            rule.waitUntil(5_000) { !model.wallpaperBusy.value && model.wallpaper.value != null }
+            rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            val until = SystemClock.elapsedRealtime() + 5_000
+            while (model.wallpaper.value != null && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+            check(model.wallpaper.value == null) { "Background wallpaper reference was retained" }
+            rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            rule.waitUntil(5_000) { !model.wallpaperBusy.value && model.wallpaper.value != null }
+            rule.onNodeWithTag("emulation-browser").assertExists()
+            check(model.apps.value === apps) { "App icons were reallocated on return" }
+        } finally { file.delete(); rule.runOnIdle { model.clearWallpaper() } }
     }
     @Test fun controllerCanEnterAdjustAndLeaveSettings() = evidence("controller") {
         key(KeyEvent.KEYCODE_BUTTON_START)

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.core.ConnectionMode
 import com.pockethub.core.PcPower
 import com.pockethub.core.PcStatus
@@ -111,12 +112,6 @@ fun HubApp(model: HubViewModel) {
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importGame) }
         val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importWallpaper) }
         val context = LocalContext.current
-        DisposableEffect(context) {
-            val receiver = object : BroadcastReceiver() { override fun onReceive(context: Context?, intent: Intent?) { model.refreshApps() } }
-            val filter = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package") }
-            ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-            onDispose { context.unregisterReceiver(receiver) }
-        }
         DisposableEffect(context, config.keepAwake) {
             val window = (context as? Activity)?.window
             if (config.keepAwake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -139,7 +134,7 @@ fun HubApp(model: HubViewModel) {
                     true
                 } else false
             }) {
-                ConsoleBackdrop(wallpaper, config.reducedMotion, config.artworkDimPercent)
+                ConsoleBackdrop(wallpaper, config.artworkDimPercent)
                 if (page == "Settings") {
                     SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
@@ -188,12 +183,10 @@ fun HubApp(model: HubViewModel) {
 }
 
 @Composable
-private fun ConsoleBackdrop(wallpaper: ImageBitmap?, reducedMotion: Boolean, artworkDimPercent: Int) {
+private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
     val p = LocalConsolePalette.current
-    val glow = if (reducedMotion) 0.16f else {
-        val transition = rememberInfiniteTransition(label = "ambient")
-        transition.animateFloat(0.13f, 0.22f, infiniteRepeatable(tween(7_000), RepeatMode.Reverse), label = "glow").value
-    }
+    // Let the GPU idle when the user stops moving.
+    val glow = 0.16f
     Box(Modifier.fillMaxSize().background(p.background)) {
         if (wallpaper != null) Image(wallpaper, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         else Canvas(Modifier.fillMaxSize()) {
@@ -207,9 +200,14 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, reducedMotion: Boolean, art
 @Composable
 private fun ConsoleHeader(page: String, hasUpdate: Boolean, navigate: (String) -> Unit, quick: () -> Unit, settings: () -> Unit, updates: () -> Unit) {
     var time by remember { mutableStateOf(LocalTime.now()) }
-    LaunchedEffect(Unit) { while (true) { time = LocalTime.now(); delay(15_000) } }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 920.dp
+        LaunchedEffect(lifecycle, compact) {
+            if (!compact) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                while (true) { time = LocalTime.now(); delay(60_000 - System.currentTimeMillis() % 60_000) }
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(28.dp).background(Lime, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Text("P", color = Ink, fontWeight = FontWeight.Black, fontSize = 20.sp) }
             if (!compact) { Text("pocket hub", fontWeight = FontWeight.SemiBold, fontSize = 19.sp); Spacer(Modifier.width(10.dp)) }

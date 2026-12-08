@@ -1,6 +1,10 @@
 package com.pockethub.launcher
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,7 +14,12 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.lifecycle.Lifecycle
 import androidx.core.view.WindowCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -20,6 +29,9 @@ import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
     private val model: HubViewModel by viewModels()
+    private val packageChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { model.refreshApps(invalidate = true) }
+    }
     private val axisHandler = Handler(Looper.getMainLooper())
     private var axisKey = 0
     private val shelfTriggers = mutableMapOf<Int, ShelfTriggers>()
@@ -33,17 +45,27 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ContextCompat.registerReceiver(this, packageChanges, IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")
+        }, ContextCompat.RECEIVER_NOT_EXPORTED)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        setContent { HubApp(model) }
+        setContent {
+            val state by lifecycle.currentStateFlow.collectAsState()
+            val savedScreens = rememberSaveableStateHolder()
+            // Release compositions and their image/graphics references while playing.
+            // Saveable navigation and selection are restored when returning home.
+            if (state.isAtLeast(Lifecycle.State.STARTED)) savedScreens.SaveableStateProvider("hub") { HubApp(model) }
+        }
     }
     override fun onResume() { super.onResume(); model.onForeground() }
+    override fun onDestroy() { unregisterReceiver(packageChanges); super.onDestroy() }
     override fun onPause() { model.onBackground(); stopAxis(); shelfTriggers.clear(); super.onPause() }
     override fun onStop() {
-        if (!isChangingConfigurations) model.wake.cancel()
+        if (!isChangingConfigurations) { model.wake.cancel(); model.releaseArtwork() }
         super.onStop()
     }
     // AndroidX core's compatibility superclass is library-restricted, including its

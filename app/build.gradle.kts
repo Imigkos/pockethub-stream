@@ -20,6 +20,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    testBuildType = "release"
+    buildTypes.getByName("release") {
+        isMinifyEnabled = true
+        isShrinkResources = true
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        // Local previews remain installable; CI replaces this with the permanent key.
+        signingConfig = signingConfigs.getByName("debug")
+    }
     val pocketKeystore = providers.environmentVariable("POCKET_KEYSTORE_FILE").orNull
     if (!pocketKeystore.isNullOrBlank()) {
         val password = providers.environmentVariable("POCKET_KEYSTORE_PASSWORD").get()
@@ -33,6 +41,7 @@ android {
             }
         }
         buildTypes.getByName("debug").signingConfig = signingConfigs.getByName("pocketHub")
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("pocketHub")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
@@ -60,6 +69,5 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

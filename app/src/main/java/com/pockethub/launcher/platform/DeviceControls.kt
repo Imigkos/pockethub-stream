@@ -15,6 +15,11 @@ data class DeviceState(val volume: Int = 0, val maxVolume: Int = 1, val brightne
 
 class DeviceControls(private val context: Context) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    fun readLevels(previous: DeviceState): DeviceState = previous.copy(
+        volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC),
+        maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
+        brightness = BrightnessScale.percent(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)),
+        canChangeBrightness = Settings.System.canWrite(context))
     fun read(): DeviceState {
         val storage = StatFs(Environment.getDataDirectory().path)
         val network = DeviceNetworkState.read(context)

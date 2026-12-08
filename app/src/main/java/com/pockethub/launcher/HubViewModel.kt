@@ -161,7 +161,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         authRevision.value++
         refreshApps()
         refreshDevice()
+        if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
     }
+    fun releaseArtwork() = artwork { mutableWallpaper.value = null }
     fun onBackground() { foreground.value = false; statusMonitor.stop(); cancelConnectionCheck() }
     fun runConnectionCheck() {
         if (diagnosticsJob?.isActive == true || wake.state.value.busy) return
@@ -200,8 +202,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun refreshDevice() = action { mutableDevice.value = deviceControls.read() }
-    fun adjustVolume(delta: Int) = action { deviceControls.volume(delta); refreshDevice() }
-    fun adjustBrightness(delta: Int) = action { deviceControls.brightness(delta); refreshDevice() }
+    fun refreshDeviceLevels() = action { mutableDevice.value = deviceControls.readLevels(mutableDevice.value) }
+    fun adjustVolume(delta: Int) = action { deviceControls.volume(delta); refreshDeviceLevels() }
+    fun adjustBrightness(delta: Int) = action { deviceControls.brightness(delta); refreshDeviceLevels() }
     private fun artwork(block: suspend () -> Unit) {
         wallpaperOperations++; mutableWallpaperBusy.value = true
         viewModelScope.launch {
@@ -222,7 +225,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun notify(message: String) { mutableMessage.value = message }
     fun dismissMessage() { mutableMessage.value = null }
     fun action(block: () -> Unit) { try { block() } catch (e: Exception) { notify(e.message ?: "Action failed") } }
-    fun refreshApps() {
+    fun refreshApps(invalidate: Boolean = false) {
+        if (invalidate) catalog.invalidate()
         if (catalogJob?.isActive == true) return
         catalogJob = viewModelScope.launch {
             try { mutableApps.value = catalog.load() }
