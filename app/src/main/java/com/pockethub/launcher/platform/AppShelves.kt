@@ -1,8 +1,28 @@
 package com.pockethub.launcher.platform
 
 import org.json.JSONArray
+import java.text.Normalizer
+import java.util.Locale
 
-enum class AppShelf(val title: String) { ALL("All apps"), PINNED("Pinned"), RECENT("Recent") }
+enum class AppShelf(val title: String) {
+    ALL("All apps"), PINNED("Pinned"), RECENT("Recent");
+    fun step(direction: Int) = entries[Math.floorMod(ordinal + direction.coerceIn(-1, 1), entries.size)]
+    companion object { fun restore(value: String?) = entries.firstOrNull { it.name == value } ?: ALL }
+}
+
+/** Hiding changes presentation only: pins, order and launch history are retained. */
+fun curatedApps(apps: List<InstalledApp>, hidden: Set<String>) = apps.filterNot { it.component in hidden }
+
+fun searchApps(apps: List<InstalledApp>, query: String): List<InstalledApp> {
+    fun normalized(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").lowercase(Locale.ROOT)
+    val words = normalized(query.take(80)).trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty()) return apps
+    return apps.filter { app ->
+        val searchable = normalized(app.label + " " + app.component.substringBefore('/'))
+        words.all { it in searchable }
+    }
+}
 
 fun shelfApps(apps: List<InstalledApp>, pins: Set<String>, recent: List<String>, shelf: AppShelf, pinOrder: List<String> = emptyList()): List<InstalledApp> = when (shelf) {
     AppShelf.ALL -> apps

@@ -1,8 +1,10 @@
-Controller guide and live device detection
+PocketHub 0.3 - your console library
 
-- Open Controller guide from Device settings or the Y quick menu.
-- See Android game controllers as they connect and disconnect, with built-in/external and stick-navigation capability.
-- Scroll the button reference with the D-pad and return with B.
-- No controller pairing, remapping, input history or new permissions are required.
+- Search Android apps by name or package, with case/accent-insensitive matching.
+- Hide clutter from Home, All apps, Pinned and Recent without uninstalling anything or losing pins/history. Restore individual apps or everything from Appearance > Hidden apps.
+- PocketHub remembers your last app shelf across restarts.
+- L2/R2 cycles shelves. Analog and button triggers share one press detector so supported controllers do not skip shelves or repeat while held.
+- The controller guide includes live device detection and the new shortcuts.
+- Build and update metadata use the 0.3 series together; CI also checks the actual APK package/version before describing a release.
 
-Includes the earlier console home, themes, pin arrangement, app actions, connection checks and verified update recovery.
+Includes themes, custom artwork/dimming, controller settings, pin arrangement, app actions, live PC status, automatic Home/Remote selection, read-only connection checks and verified update recovery.

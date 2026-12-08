@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateRange(1, 2100000000)][int]$VersionCode = 1,
-    [ValidatePattern('^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$')][string]$VersionName = '0.1.0',
+    [ValidatePattern('^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$')][string]$VersionName = '0.3.0',
     [switch]$Install,
     [string]$Serial,
     [switch]$Publish,

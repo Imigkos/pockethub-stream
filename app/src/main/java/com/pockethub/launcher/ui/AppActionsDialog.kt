@@ -20,7 +20,7 @@ import com.pockethub.launcher.platform.InstalledApp
 
 @Composable
 internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCount: Int, open: () -> Unit,
-    togglePin: () -> Unit, move: (Int) -> Unit, arrange: () -> Unit, appInfo: () -> Unit, dismiss: () -> Unit) {
+    togglePin: () -> Unit, move: (Int) -> Unit, arrange: () -> Unit, appInfo: () -> Unit, hide: () -> Unit, dismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = first, title = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -34,6 +34,7 @@ internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCou
             if (pinnedPosition != null) SettingsAction("Pinned position", "Left / right to move; A opens arrangement", arrange,
                 value = "${pinnedPosition + 1} of $pinnedCount", onAdjust = move)
             SettingsAction("Android app settings", "Storage, permissions and app details", appInfo)
+            SettingsAction("Hide from PocketHub", "Keeps pins and history. Restore in Appearance settings.", hide)
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
 }

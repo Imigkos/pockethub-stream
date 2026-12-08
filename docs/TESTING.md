@@ -93,3 +93,11 @@ The service checks container shape and publishes hashes; Android's APK parser/si
 8. Check both a landscape phone and handheld: one prominent Playnite card on the left, scrollable pinned apps on the right, clock/battery/Apps/Settings at the top and location/actions in a horizontally scrollable dock. Verify touch and controller navigation, pin/unpin, scroll, and focus restoration.
 
 Home/Remote controls PocketHub's readiness and UpSnap addresses. The unchanged .art launcher identifies the paired PC by UUID/name; Artemis chooses its own saved stream route. Configure both LAN and Tailscale addresses in Artemis. PocketHub does not claim to force a streaming IP or edit Artemis's private database.
+
+## PocketHub 0.3 library regression
+
+1. Open Apps, cycle All/Pinned/Recent with L2/R2, and reopen PocketHub. The last shelf must remain selected. Hold a trigger: only one shelf change until released. If a controller emits both key and analog events, one press must still make one change.
+2. Search by an app name or package. Case/accents should not matter; shelf ordering remains unchanged. Clear the query, try an unmatched query, and return with B.
+3. Hide a pinned app using Select/Menu > Hide from PocketHub. It disappears from Home and every shelf but stays installed. Restore it from Appearance > Hidden apps; its pin/order/history must return. Restore all also clears hidden entries for uninstalled apps.
+4. Open Controller guide from Device and from the quick menu. D-pad scrolls; B returns to the correct parent. On real hardware, connect/disconnect a controller and confirm the list updates without reopening. Verify analog trigger behavior on the handheld; emulator tests cannot establish the OEM driver mapping.
+5. Update over the previous permanently signed release. Connection URLs/tokens, imported .art, theme, pins and verified pending APK state must survive. Never uninstall to test a same-key upgrade.

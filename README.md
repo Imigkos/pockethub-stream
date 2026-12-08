@@ -15,7 +15,8 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 - Configurable UpSnap wake or a fixed-target private bridge. Apollo readiness uses a valid GameStream `/serverinfo` response, not ping.
 - Three isolated demo wake scenarios: already awake, waking then ready, and timeout.
 - In-app APK checking/downloading/install handoff; optional private update/wake service and Windows publishing script.
-- All, Pinned and Recent Android app shelves, with locally saved recent order and a clear-history action.
+- A curated Android library with name/package search, reversible hidden apps, remembered All/Pinned/Recent shelves, and L2/R2 shortcuts.
+- A controller guide in Device settings and the quick menu, with live connected-device detection.
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
@@ -35,7 +36,7 @@ For a local build instead:
 .\scripts\Build.ps1 -Install
 ```
 
-The script runs the core tests, Android unit tests, lint and debug build before installation. It finds the standard Android Studio Java/SDK locations; otherwise set `JAVA_HOME` and `ANDROID_HOME`. The APK is also copied to `dist/PocketHub-0.1.0.apk`. For multiple connected devices use `-Serial YOUR_DEVICE_SERIAL`.
+The script runs the core tests, Android unit tests, lint and debug build before installation. It finds the standard Android Studio Java/SDK locations; otherwise set `JAVA_HOME` and `ANDROID_HOME`. The APK is also copied to `dist/PocketHub-0.3.0.apk`. For multiple connected devices use `-Serial YOUR_DEVICE_SERIAL`.
 
 Without USB, copy/download the first APK, open it on the phone and allow installation from the browser/file manager when Android asks. Later APKs can come through Pocket Hub itself.
 

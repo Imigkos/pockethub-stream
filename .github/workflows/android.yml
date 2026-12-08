@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 20
     env:
       HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
+      RELEASE_SERIES: '0.3'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -49,7 +50,7 @@ jobs:
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
           if ! ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug \
-            -PpocketVersionCode="$code" -PpocketVersionName="0.2.$GITHUB_RUN_NUMBER"; then
+            -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"; then
             report=app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt
             if [ -f "$report" ]; then cat "$report"; fi
             exit 1

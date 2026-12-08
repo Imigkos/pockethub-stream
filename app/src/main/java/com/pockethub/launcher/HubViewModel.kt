@@ -33,6 +33,7 @@ import com.pockethub.launcher.data.pcStatusSettings
 import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppCatalog
+import com.pockethub.launcher.platform.AppShelf
 import com.pockethub.launcher.platform.ExternalApps
 import com.pockethub.launcher.platform.InstalledApp
 import com.pockethub.launcher.platform.DeviceControls
@@ -67,6 +68,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val favorites = repository.favorites.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val favoriteOrder = repository.favoriteOrder.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val recentApps = repository.recentApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val hiddenApps = repository.hiddenApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     private val catalog = AppCatalog(application)
@@ -237,6 +240,22 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun resetFavoriteOrder() { viewModelScope.launch {
         try { repository.resetFavoriteOrder() }
         catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not reset pinned order") }
+    } }
+    fun chooseShelf(shelf: AppShelf) { viewModelScope.launch {
+        try { repository.setLibraryShelf(shelf) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not save app shelf") }
+    } }
+    fun stepShelf(direction: Int) { viewModelScope.launch {
+        try { repository.stepLibraryShelf(direction) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change app shelf") }
+    } }
+    fun hideApp(component: String, hidden: Boolean = true) { viewModelScope.launch {
+        try { repository.setAppHidden(component, hidden) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change hidden apps") }
+    } }
+    fun restoreHiddenApps() { viewModelScope.launch {
+        try { repository.restoreHiddenApps() }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not restore hidden apps") }
     } }
     fun openApp(component: String) = action {
         wake.cancel(); catalog.launch(component)

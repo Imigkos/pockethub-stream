@@ -60,6 +60,9 @@ fun HubApp(model: HubViewModel) {
     val config by model.settings.collectAsStateWithLifecycle()
     ConsoleTheme(config.theme, config.reducedMotion) {
         val apps by model.apps.collectAsStateWithLifecycle()
+        val hiddenApps by model.hiddenApps.collectAsStateWithLifecycle()
+        val libraryShelf by model.libraryShelf.collectAsStateWithLifecycle()
+        val libraryApps = remember(apps, hiddenApps) { com.pockethub.launcher.platform.curatedApps(apps, hiddenApps) }
         val pins by model.favorites.collectAsStateWithLifecycle()
         val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
         val recentApps by model.recentApps.collectAsStateWithLifecycle()
@@ -77,7 +80,7 @@ fun HubApp(model: HubViewModel) {
         var appActions by remember { mutableStateOf<String?>(null) }
         var arrangeFor by remember { mutableStateOf<String?>(null) }
         var selected by rememberSaveable { mutableStateOf<String?>("pc-game") }
-        val orderedPins = remember(apps, pins, pinOrder) { orderedPinnedApps(apps, pins, pinOrder) }
+        val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
         val actionApp = apps.firstOrNull { it.component == appActions }
         fun showAppActions(component: String) { selected = component; appActions = component }
         fun settings(category: String = "Device") { model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
@@ -95,9 +98,9 @@ fun HubApp(model: HubViewModel) {
         LaunchedEffect(wake.phase, wake.attempt) {
             if (wake.phase in listOf(WakePhase.READY, WakePhase.HANDED_OFF)) { delay(3_500); model.wake.reset() }
         }
-        LaunchedEffect(page, apps, pins) {
-            if (page == "Home" && selected != "pc-game" && apps.none { it.component == selected && it.component in pins }) selected = "pc-game"
-            if (page == "Apps" && apps.none { it.component == selected }) selected = apps.firstOrNull()?.component
+        LaunchedEffect(page, libraryApps, pins) {
+            if (page == "Home" && selected != "pc-game" && libraryApps.none { it.component == selected && it.component in pins }) selected = "pc-game"
+            if (page == "Apps" && libraryApps.none { it.component == selected }) selected = libraryApps.firstOrNull()?.component
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importGame) }
         val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importWallpaper) }
@@ -156,7 +159,8 @@ fun HubApp(model: HubViewModel) {
                                 }
                             }
                         } else {
-                            AppLibraryPane(apps, pins, pinOrder, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
+                            AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
+                                model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
                                 Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
@@ -173,7 +177,7 @@ fun HubApp(model: HubViewModel) {
         if (actionApp != null) AppActionsDialog(actionApp, orderedPins.indexOfFirst { it.component == actionApp.component }.takeIf { it >= 0 }, orderedPins.size,
             { appActions = null; model.openApp(actionApp.component) }, { appActions = null; model.pin(actionApp.component) },
             { model.moveFavorite(actionApp.component, it) }, { appActions = null; arrangeFor = actionApp.component },
-            { appActions = null; model.openAppInfo(actionApp.component) }, { appActions = null })
+            { appActions = null; model.openAppInfo(actionApp.component) }, { appActions = null; model.hideApp(actionApp.component) }, { appActions = null })
         if (arrangeFor != null) ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, arrangeFor) { arrangeFor = null }
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") }, text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
     }

@@ -22,6 +22,14 @@ Pinned apps can be arranged under Appearance → Arrange pinned apps. Left/right
 
 Select/Menu or a long press on an Android app opens its action menu. It can launch the app, pin/unpin it, adjust its pinned position or open Android's app details screen. Android still controls permission changes and uninstall/storage actions on that screen. X continues to toggle pinning directly. Closing a menu restores controller focus to the selected tile.
 
+## PocketHub 0.3 library
+
+Search matches names and packages regardless of case/accents and keeps the selected shelf's order. A search applies to that shelf; Clear search removes the filter. All/Pinned/Recent shelf selection survives activity recreation and app restarts. L2/R2 cycles shelves; both analog and button trigger reports are supported, with held-trigger repeat and duplicate driver reports suppressed.
+
+App actions include Hide from PocketHub. Hiding removes that launcher entry from Home and all shelves while retaining its pin, order and launch history. Appearance > Hidden apps restores entries individually or together. This is a layout preference, not access control; apps remain installed and accessible through Android. The controller guide is available from Device or the Y quick menu.
+
+The 0.3 release keeps the existing signing key and uses increasing version codes, so normal installation preserves settings.
+
 ## Automatic Home / Remote
 
 Configure the home PC LAN address and remote PC Tailscale address under Advanced. A bare IP uses port 47989 and /serverinfo; complete URLs keep custom ports. Automatic checks the home streaming service, then an authenticated home UpSnap device record. The latter confirms home connectivity while the PC is asleep. Configure and sign in to the home UpSnap URL for that case.

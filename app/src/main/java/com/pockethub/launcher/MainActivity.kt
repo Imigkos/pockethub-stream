@@ -15,12 +15,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.pockethub.launcher.ui.HubApp
+import com.pockethub.launcher.platform.ShelfTriggers
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
     private val model: HubViewModel by viewModels()
     private val axisHandler = Handler(Looper.getMainLooper())
     private var axisKey = 0
+    private val shelfTriggers = mutableMapOf<Int, ShelfTriggers>()
     private val repeatAxis = object : Runnable {
         override fun run() {
             if (axisKey != 0 && hasWindowFocus()) {
@@ -39,7 +41,7 @@ class MainActivity : ComponentActivity() {
         setContent { HubApp(model) }
     }
     override fun onResume() { super.onResume(); model.onForeground() }
-    override fun onPause() { model.onBackground(); stopAxis(); super.onPause() }
+    override fun onPause() { model.onBackground(); stopAxis(); shelfTriggers.clear(); super.onPause() }
     override fun onStop() {
         if (!isChangingConfigurations) model.wake.cancel()
         super.onStop()
@@ -49,6 +51,14 @@ class MainActivity : ComponentActivity() {
     // Android's normal dispatch; no restricted helper or system input API is used.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)) {
+            if (event.repeatCount == 0) {
+                val direction = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
+                val step = shelfTriggers.getOrPut(event.deviceId) { ShelfTriggers() }.button(direction, event.action == KeyEvent.ACTION_DOWN)
+                if (step != 0) model.controllerShortcut(if (step < 0) KeyEvent.KEYCODE_BUTTON_L2 else KeyEvent.KEYCODE_BUTTON_R2)
+            }
+            return true
+        }
         if (event.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START,
                 KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
                 KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)) window.decorView.requestFocusFromTouch()
@@ -76,6 +86,10 @@ class MainActivity : ComponentActivity() {
     }
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+        val step = shelfTriggers.getOrPut(event.deviceId) { ShelfTriggers() }.update(
+            maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
+            maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)))
+        if (step != 0) model.controllerShortcut(if (step < 0) KeyEvent.KEYCODE_BUTTON_L2 else KeyEvent.KEYCODE_BUTTON_R2)
         fun axis(primary: Int, hat: Int): Float {
             val h = event.getAxisValue(hat)
             return if (abs(h) > 0.55f) h else event.getAxisValue(primary)

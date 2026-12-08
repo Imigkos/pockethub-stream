@@ -20,6 +20,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import com.pockethub.launcher.platform.AppHistory
 import com.pockethub.launcher.platform.PinnedOrder
+import com.pockethub.launcher.platform.AppShelf
 
 private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
@@ -94,10 +95,24 @@ class SettingsRepository(context: Context) {
     private val pinsKey = stringSetPreferencesKey("pins")
     private val recentKey = stringPreferencesKey("recent_apps")
     private val pinOrderKey = stringPreferencesKey("pin_order")
+    private val hiddenKey = stringSetPreferencesKey("hidden_apps")
+    private val shelfKey = stringPreferencesKey("library_shelf")
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
     val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
     val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
+    val hiddenApps = store.data.map { it[hiddenKey] ?: emptySet() }
+    val libraryShelf = store.data.map { AppShelf.restore(it[shelfKey]) }
+    suspend fun setLibraryShelf(shelf: AppShelf) { store.edit { it[shelfKey] = shelf.name } }
+    suspend fun stepLibraryShelf(direction: Int) { store.edit { it[shelfKey] = AppShelf.restore(it[shelfKey]).step(direction).name } }
+    suspend fun setAppHidden(component: String, hidden: Boolean) {
+        store.edit { prefs ->
+            val entries = (prefs[hiddenKey] ?: emptySet()).toMutableSet()
+            if (hidden) entries.add(component) else entries.remove(component)
+            prefs[hiddenKey] = entries
+        }
+    }
+    suspend fun restoreHiddenApps() { store.edit { it.remove(hiddenKey) } }
     suspend fun recordLaunch(component: String) {
         store.edit { prefs -> prefs[recentKey] = org.json.JSONArray(AppHistory.record(AppHistory.decode(prefs[recentKey]), component)).toString() }
     }

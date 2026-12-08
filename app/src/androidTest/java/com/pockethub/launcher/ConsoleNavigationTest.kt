@@ -18,6 +18,7 @@ import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.platform.AppCatalog
+import com.pockethub.launcher.platform.AppShelf
 import com.pockethub.launcher.platform.WallpaperStore
 import android.net.Uri
 import kotlinx.coroutines.flow.first
@@ -37,6 +38,8 @@ class ConsoleNavigationTest {
             val repository = SettingsRepository(rule.activity)
             repository.save(HubSettings(reducedMotion = true))
             repository.clearRecentApps()
+            repository.restoreHiddenApps()
+            repository.setLibraryShelf(AppShelf.ALL)
             val pinned = repository.favorites.first()
             val candidates = AppCatalog(rule.activity).load().take(4)
             candidates.filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
@@ -47,6 +50,7 @@ class ConsoleNavigationTest {
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         rule.waitUntil(5_000) { model.settings.value == HubSettings(reducedMotion = true) }
         rule.waitUntil(5_000) { model.favorites.value.containsAll(requiredPins) && model.favoriteOrder.value.isEmpty() && model.apps.value.map { it.component }.containsAll(requiredPins) }
+        rule.waitUntil(5_000) { model.hiddenApps.value.isEmpty() && model.libraryShelf.value == AppShelf.ALL }
         rule.runOnIdle { model.clearWallpaper() }
         rule.waitUntil(5_000) { !model.wallpaperBusy.value }
         screenshot("initial-home")
@@ -68,6 +72,12 @@ class ConsoleNavigationTest {
         rule.waitForIdle()
     }
     private fun visible(text: String) { rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+    private fun shelf(value: AppShelf) {
+        tap(value.title)
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { model.libraryShelf.value == value }
+        rule.waitForIdle()
+    }
     // Use the Android input dispatcher for touch as well as controller keys. Mixing
     // native keys with Compose's local event clock can leave taps in the past.
     private fun tap(text: String) = touch(rule.onNodeWithText(text), 50)
@@ -174,7 +184,7 @@ class ConsoleNavigationTest {
             repository.recordLaunch(first.component); repository.recordLaunch(last.component)
         }
         key(KeyEvent.KEYCODE_BUTTON_R1)
-        tap("Recent")
+        shelf(AppShelf.RECENT)
         val tag = "app:${last.component}"
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
         rule.onNodeWithTag(tag).assertIsFocused()
@@ -186,11 +196,11 @@ class ConsoleNavigationTest {
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         rule.waitUntil(5_000) { last.component !in model.favorites.value }
         check(runBlocking { SettingsRepository(rule.activity).favorites.first() }.contains(last.component).not())
-        tap("Pinned")
+        shelf(AppShelf.PINNED)
         rule.onNodeWithTag(tag).assertDoesNotExist()
         rule.onNodeWithTag("app:${first.component}").assertExists()
         screenshot("apps-pinned")
-        tap("Recent"); tap("Clear recent")
+        shelf(AppShelf.RECENT); tap("Clear recent")
         rule.onNodeWithText("Your next launch starts here").assertExists()
         rule.onNodeWithTag(tag).assertDoesNotExist()
         key(KeyEvent.KEYCODE_BUTTON_B)
@@ -226,7 +236,7 @@ class ConsoleNavigationTest {
             rule.runOnIdle { model.importWallpaper(Uri.fromFile(source)) }
             rule.waitUntil(5_000) { !model.wallpaperBusy.value && model.wallpaper.value != null }
             key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
-            key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN)
+            repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
             rule.onNodeWithText("Artwork dimming").assertIsFocused()
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             rule.waitUntil(5_000) { model.settings.value.artworkDimPercent == 55 }
@@ -256,10 +266,61 @@ class ConsoleNavigationTest {
         val following = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(leading.left < following.left || leading.top < following.top)
         screenshot("home-pin-order")
-        key(KeyEvent.KEYCODE_BUTTON_R1); tap("Pinned")
+        key(KeyEvent.KEYCODE_BUTTON_R1); shelf(AppShelf.PINNED)
         val shelfLeading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
         val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(shelfLeading.left < shelfFollowing.left || shelfLeading.top < shelfFollowing.top)
+    }
+    @Test fun curatedLibrarySearchHideRestoreAndShelfShortcutsPersist() = evidence("curated-library") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val installed = runBlocking { AppCatalog(rule.activity).load() }
+        val target = installed.first()
+        val other = installed.first { it.component.substringBefore('/') != target.component.substringBefore('/') }
+        val tag = "app:${target.component}"
+        val savedOrder = model.favoriteOrder.value
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        key(KeyEvent.KEYCODE_BUTTON_R2)
+        rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
+        key(KeyEvent.KEYCODE_BUTTON_R2)
+        rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.RECENT }
+        rule.onNodeWithText("Your next launch starts here").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_L2); key(KeyEvent.KEYCODE_BUTTON_L2)
+        rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.ALL }
+        tap("Search")
+        rule.onNode(hasSetTextAction()).performTextInput(target.component.substringBefore('/'))
+        rule.onNode(hasSetTextAction()).performImeAction()
+        rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag(tag).assertExists()
+        rule.onNodeWithTag("app:${other.component}").assertDoesNotExist()
+        screenshot("library-search")
+        key(KeyEvent.KEYCODE_BUTTON_SELECT)
+        repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        rule.onNodeWithText("Hide from PocketHub").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { target.component in model.hiddenApps.value }
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        check(target.component in model.favorites.value)
+        check(model.favoriteOrder.value == savedOrder)
+        check(target.component in runBlocking { SettingsRepository(rule.activity).hiddenApps.first() })
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithText("Hidden apps").performScrollTo()
+        tap("Hidden apps")
+        rule.onNodeWithText(target.label).performClick()
+        rule.waitUntil(5_000) { model.hiddenApps.value.isEmpty() }
+        screenshot("hidden-apps-restored")
+        key(KeyEvent.KEYCODE_BUTTON_B); key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag(tag).assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R2)
+        rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
+        check(runBlocking { SettingsRepository(rule.activity).libraryShelf.first() } == AppShelf.PINNED)
+        rule.activityRule.scenario.recreate()
+        val restored = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { restored.libraryShelf.value == AppShelf.PINNED && restored.apps.value.isNotEmpty() && target.component in restored.favorites.value }
+        val unpinned = installed.first { it.component !in restored.favorites.value }
+        rule.onNodeWithTag("app:${unpinned.component}").assertDoesNotExist()
+        rule.onNodeWithTag(tag).assertExists()
     }
     @Test fun controllerGuideScrollsAndReturnsToItsParentMenu() = evidence("guide") {
         key(KeyEvent.KEYCODE_BUTTON_START)
