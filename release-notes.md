@@ -1,8 +1,6 @@
-Landscape emulation library
-- Horizontal console selection loaded from RomM, with cover-focused game browsing and a screenshot/description panel.
-- Server and Local library switch; unreachable servers fall back to files already on the device. Viewed artwork and metadata stay cached.
-- Library connection, main folder and per-console RetroArch core settings now live in Settings > Emulation.
-- Removed the permanent button-hint footer to give games more space.
-- Common cartridge-console core presets and automatic console folders for downloads. Other server consoles remain browsable; emulator support still needs a compatible installed core.
-- GBA ZIP support: one game per archive, verified against the inner ROM checksum without bulk extraction. Keep individual ZIPs on RomM and on the phone.
-- Existing ROMs and emulator saves are preserved. SD cards, multi-disc downloads, 7z/RAR and cloud saves are not included.
+Navigation, game details and RetroArch launch
+- Quiet browsing ticks across cards, tabs and settings, with an Appearance switch. Startup/resume and duplicate focus events stay quiet; sounds use media volume.
+- Refined game details panel: larger screenshot backdrop, clear title, compact facts and readable description. More > Game details shows the uncropped screenshot and full description with controller scrolling.
+- RetroArch launches now pass the selected installation's saved configuration, data/APK/storage directories and keyboard context, matching its Android launcher. This preserves existing video, control and save-directory settings instead of starting with missing defaults.
+- Settings > Emulation > RetroArch configuration supports saved, automatic and custom configuration paths. PocketHub does not rewrite RetroArch's files or force a video driver.
+- After updating, save your working configuration inside RetroArch and Quit RetroArch once before testing a PocketHub launch. The physical-device result still needs POCO verification.

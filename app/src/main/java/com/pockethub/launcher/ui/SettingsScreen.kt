@@ -140,6 +140,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                     val p = palette(theme)
                                     val interaction = remember(theme) { MutableInteractionSource() }
                                     val focused by interaction.collectIsFocusedAsState()
+                                    FocusSound(focused)
                                     Button(onClick = { model.preferences { it.copy(theme = theme) } }, interactionSource = interaction, modifier = Modifier.weight(1f).height(90.dp)
                                         .then(if (focused) Modifier.border(3.dp, p.accent, RoundedCornerShape(18.dp)) else Modifier)
                                         .then(if (index == 0) Modifier.focusRequester(contentFocus) else Modifier),
@@ -159,6 +160,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                 value = "${config.artworkDimPercent}%", enabled = background != null && !wallpaperBusy, onAdjust = model::adjustArtworkDimming)
                             SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null)
                             SettingsAction("Reduced motion", "Quiet transitions and a still background", { model.preferences { it.copy(reducedMotion = !it.reducedMotion) } }, value = if (config.reducedMotion) "On" else "Off")
+                            SettingsAction("Navigation sounds", "Subtle focus sounds / uses media volume", { model.preferences { it.copy(navigationSounds = !it.navigationSounds) } }, value = if (config.navigationSounds) "On" else "Off")
                         }
                         "Connection" -> {
                             SettingsAction("Play location", "Automatic checks your home PC or hserver before choosing a route", {

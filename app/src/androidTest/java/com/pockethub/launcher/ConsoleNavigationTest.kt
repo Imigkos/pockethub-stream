@@ -180,14 +180,27 @@ class ConsoleNavigationTest {
     }
     @Test fun gbaHandoffUsesTheDocumentedRetroArchContract() {
         val game = com.pockethub.launcher.platform.GbaGame("primary:ROMs/GBA/Test Game.gba", "Test Game", "Test Game.gba", "/storage/emulated/0/ROMs/GBA/Test Game.gba")
-        val emulator = com.pockethub.launcher.platform.GbaEmulator("com.retroarch.aarch64", "/data/user/0/com.retroarch.aarch64/cores/mgba_libretro_android.so")
-        val intent = com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator)
-        check(intent.component?.packageName == emulator.packageName)
-        check(intent.component?.className == com.pockethub.launcher.platform.GbaLibrary.RETRO_ACTIVITY)
-        check(intent.getStringExtra("ROM") == game.path)
-        check(intent.getStringExtra("LIBRETRO") == emulator.corePath)
-        check(!intent.hasExtra("CONFIGFILE") && !intent.hasExtra("QUITFOCUS"))
-        check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        for (pkg in listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")) {
+            val data = "/data/user/10/$pkg"
+            val storage = "/storage/emulated/10"
+            val config = "$storage/Android/data/$pkg/files/retroarch.cfg"
+            val apk = "/data/app/$pkg/base.apk"
+            val emulator = com.pockethub.launcher.platform.GbaEmulator(pkg, "$data/cores/mgba_libretro_android.so", config, data, apk, storage)
+            val intent = com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator, "test.keyboard/.Keyboard")
+            check(intent.component?.packageName == pkg)
+            check(intent.component?.className == com.pockethub.launcher.platform.GbaLibrary.RETRO_ACTIVITY)
+            check(intent.getStringExtra("ROM") == game.path)
+            check(intent.getStringExtra("LIBRETRO") == emulator.corePath)
+            check(intent.getStringExtra("CONFIGFILE") == config)
+            check(intent.getStringExtra("DATADIR") == data && intent.getStringExtra("APK") == apk)
+            check(intent.getStringExtra("SDCARD") == storage && intent.getStringExtra("EXTERNAL") == "$storage/Android/data/$pkg/files")
+            check(intent.getStringExtra("IME") == "test.keyboard/.Keyboard")
+            check(!intent.hasExtra("QUITFOCUS") && !intent.hasExtra("VULKAN_DRIVER"))
+            check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+            check(!com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator.copy(configPath = null)).hasExtra("CONFIGFILE"))
+            val custom = com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator.copy(configPath = "/storage/emulated/10/RetroArch/Custom.cfg"))
+            check(custom.getStringExtra("CONFIGFILE") == "/storage/emulated/10/RetroArch/Custom.cfg")
+        }
     }
     @Test fun gbaFolderGrantScansPersistsAndMissingEmulatorIsRecoverable() = evidence("gba-folder") {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -285,6 +298,15 @@ class ConsoleNavigationTest {
             rule.onNodeWithText("Test catalogue description").assertExists()
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Game screenshot").fetchSemanticsNodes().isNotEmpty() }
             screenshot("romm-details")
+            key(KeyEvent.KEYCODE_BUTTON_SELECT)
+            dialogTap("Game details")
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("full-game-details").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            screenshot("romm-full-details")
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_SELECT)
             rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_B)
@@ -433,6 +455,13 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Midnight").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_BUTTON_A)
         savedTheme(ConsoleTheme.GLACIER)
+        rule.onNodeWithText("Navigation sounds").performScrollTo()
+        tap("Navigation sounds")
+        val soundModel = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { !soundModel.settings.value.navigationSounds }
+        check(!runBlocking { SettingsRepository(rule.activity).settings.first() }.navigationSounds)
+        tap("Navigation sounds")
+        rule.waitUntil(5_000) { soundModel.settings.value.navigationSounds }
         screenshot("settings-glacier")
         key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-glacier")
         rule.onNodeWithText("Playnite").assertExists()

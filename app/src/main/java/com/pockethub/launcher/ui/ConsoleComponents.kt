@@ -115,6 +115,7 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
 internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean? = null) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    FocusSound(focused)
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
         modifier = modifier.heightIn(min = 46.dp).semantics { selected?.let { this.selected = it } }.then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(14.dp)) else Modifier),
         shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Lime.copy(alpha = 0.6f)) else null,
@@ -129,6 +130,7 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
     value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    FocusSound(focused)
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
         modifier = modifier.fillMaxWidth().heightIn(min = 58.dp).semantics { value?.let { stateDescription = it } }
             .then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(16.dp)) else Modifier)
@@ -227,6 +229,7 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
             if (restore && windowObserver.isAlive) windowObserver.removeOnWindowFocusChangeListener(windowListener)
         }
     }
+    FocusSound(focused)
     val reducedMotion = LocalReducedMotion.current
     val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, label = "focus")
     content(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }

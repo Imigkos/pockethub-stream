@@ -48,6 +48,8 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     val transfer by model.transfer.collectAsStateWithLifecycle()
     var actions by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(entries) { if (entries.none { it.key == actions }) actions = null; if (entries.none { it.key == details }) details = null }
     val current = entries.firstOrNull { it.key == selected } ?: entries.first()
     fun activate(entry: GameEntry) {
         if (state.busy) return
@@ -62,7 +64,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
             LazyRow(Modifier.weight(0.54f).fillMaxHeight().testTag("game-rail"), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                 items(entries, key = { it.key }) { entry ->
                     val tag = entry.local?.let { "${it.platformSlug}:${it.documentId}" } ?: entry.key
-                    TileFocus(browsing && selected == entry.key && actions == null, { select(entry.key) }, Modifier.width(148.dp).fillMaxHeight().testTag(tag)) { base, focused ->
+                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(148.dp).fillMaxHeight().testTag(tag)) { base, focused ->
                         Column(base.clip(RoundedCornerShape(18.dp)).background(Panel)
                             .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                             .onPreviewKeyEvent { key ->
@@ -83,26 +85,9 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                     }
                 }
             }
-            BoxWithConstraints(Modifier.weight(0.46f).fillMaxHeight().testTag("game-preview")) {
-                val previewHeight = (maxHeight * 0.35f).coerceAtMost(138.dp)
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    if (current.remote?.screenshot?.isNotBlank() == true) GameArtwork(current, model,
-                        Modifier.fillMaxWidth().height(previewHeight), screenshot = true)
-                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(current.title, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val subtitle = listOfNotNull(current.remote?.year?.takeIf { it.isNotBlank() }, current.remote?.genres?.takeIf { it.isNotBlank() }).joinToString("  /  ")
-                        if (subtitle.isNotBlank()) Text(subtitle, color = Lime, fontSize = 11.sp)
-                        current.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp) }
-                        if (current.remote != null && !current.remote.canDownload && current.local == null)
-                            Text("Browsing only: downloads need one supported ROM (or one-game GBA ZIP), a checksum and a size up to 512 MB.", color = Muted, fontSize = 11.sp)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HubButton(if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else if (current.remote?.canDownload == true) "Download & play" else "Details",
-                            { activate(current) }, Modifier.weight(1f).testTag("game-primary"), enabled = !state.busy)
-                        HubButton("More", { actions = current.key }, Modifier.testTag("game-actions"))
-                    }
-                }
-            }
+            GameDetailsPanel(current, model,
+                if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else if (current.remote?.canDownload == true) "Download & play" else "Details",
+                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.46f).fillMaxHeight())
         }
         if (transfer.key.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -115,6 +100,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     val entry = entries.firstOrNull { it.key == actions }
     if (entry != null && !remove) ConsoleAlertDialog(onDismissRequest = { actions = null }, title = { Text(entry.title, maxLines = 2) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HubButton("Game details", { details = entry.key; actions = null })
             HubButton(if (entry.favorite) "Unfavorite" else "Favorite", { model.favorite(entry) }, enabled = !state.busy)
             if (entry.local == null && entry.remote != null) HubButton("Download only", { actions = null; model.download(entry, false) },
                 enabled = !state.busy && entry.remote.canDownload && state.folder != null && !state.legacyFolder)
@@ -122,6 +108,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
             HubButton("Emulation settings", { actions = null; onSettings() })
         }
     }, confirmButton = { TextButton(onClick = { actions = null }) { Text("Close") } })
+    entries.firstOrNull { it.key == details }?.let { FullGameDetails(it, model) { details = null } }
     if (entry != null && remove) {
         val cancelFocus = remember { FocusRequester() }
         ConsoleAlertDialog(onDismissRequest = { remove = false }, initialFocus = cancelFocus, focusConfirm = false,
@@ -132,7 +119,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
 }
 
 @Composable
-private fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifier, screenshot: Boolean = false) {
+internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifier, screenshot: Boolean = false, scale: ContentScale = ContentScale.Fit) {
     val server by model.server.collectAsStateWithLifecycle()
     val path = if (screenshot) entry.remote?.screenshot else entry.remote?.cover
     var bitmap by remember(path, entry.key) { mutableStateOf<ImageBitmap?>(null) }
@@ -152,9 +139,9 @@ private fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifie
         } catch (e: Exception) { if (e is CancellationException) throw e }
     }
     val image = bitmap
-    if (image != null) Image(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), contentScale = ContentScale.Fit)
+    if (image != null) Image(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), contentScale = scale)
     else Box(modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.18f), Panel))), contentAlignment = Alignment.Center) {
-        Text(entry.platformSlug.uppercase(), color = Lime.copy(alpha = 0.7f), fontSize = 25.sp, fontWeight = FontWeight.Black)
+        if (!screenshot) Text(entry.platformSlug.uppercase(), color = Lime.copy(alpha = 0.7f), fontSize = 25.sp, fontWeight = FontWeight.Black)
     }
 }
 

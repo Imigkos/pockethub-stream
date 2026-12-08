@@ -25,10 +25,12 @@ internal val Cream: Color @Composable get() = LocalConsolePalette.current.foregr
 internal val Coral: Color @Composable get() = LocalConsolePalette.current.warning
 
 @Composable
-internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, content: @Composable () -> Unit) {
+internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigationSounds: Boolean = true, content: @Composable () -> Unit) {
     val p = palette(theme)
     CompositionLocalProvider(LocalConsolePalette provides p, LocalReducedMotion provides reducedMotion) {
-        MaterialTheme(colorScheme = darkColorScheme(primary = p.accent, onPrimary = p.background, surface = p.surface,
-            background = p.background, onSurface = p.foreground, secondary = p.glow, onSecondary = p.foreground), content = content)
+        NavigationSounds(navigationSounds) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = p.accent, onPrimary = p.background, surface = p.surface,
+                background = p.background, onSurface = p.foreground, secondary = p.glow, onSecondary = p.foreground), content = content)
+        }
     }
 }

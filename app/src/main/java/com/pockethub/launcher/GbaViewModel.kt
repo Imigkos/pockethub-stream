@@ -34,6 +34,11 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     val localView = MutableStateFlow(false)
     fun localView(value: Boolean) { localView.value = value }
     fun core(platform: String): String = library.core(platform)
+    fun configuration(): String = mutableState.value.emulatorPackage?.let(library::configuration).orEmpty()
+    fun chooseConfiguration(path: String?) = operation {
+        library.chooseConfiguration(mutableState.value.emulatorPackage ?: error("Install and select RetroArch first."), path)
+        apply(library.read(), mutableServer.value)
+    }
     fun chooseCore(platform: String, value: String) = operation { library.chooseCore(platform, value); apply(library.read(), mutableServer.value) }
 
     private fun operation(block: suspend () -> Unit) {

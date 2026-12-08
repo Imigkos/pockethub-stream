@@ -10,7 +10,7 @@ import kotlin.test.*
 class ProfilesAndStatusTest {
     @Test fun consolePreferencesRoundTripAndUnknownThemesDoNotEraseConnections() {
         val original = HubSettings(demo = false, deviceId = "apollo1", readinessUrl = "http://100.83.184.83:47989/serverinfo",
-            connectionMode = ConnectionMode.HOME, theme = ConsoleTheme.EMBER, keepAwake = true, reducedMotion = true, checkUpdatesOnStart = false, artworkDimPercent = 35)
+            connectionMode = ConnectionMode.HOME, theme = ConsoleTheme.EMBER, keepAwake = true, reducedMotion = true, checkUpdatesOnStart = false, artworkDimPercent = 35, navigationSounds = false)
         assertEquals(original, HubSettings.fromJson(original.json()))
         val future = HubSettings.fromJson(original.json().replace("EMBER", "A_FUTURE_THEME"))
         assertEquals(ConsoleTheme.MIDNIGHT, future.theme)
@@ -24,6 +24,7 @@ class ProfilesAndStatusTest {
         assertEquals("apollo1", settings.deviceId)
         assertEquals("", settings.copy(location = PlayLocation.HOME).activeReadinessUrl)
         assertEquals(50, settings.artworkDimPercent)
+        assertTrue(settings.navigationSounds)
     }
     @Test fun invalidArtworkDimmingClampsWithoutErasingTheConnection() {
         val source = HubSettings(demo = false, readinessUrl = "http://100.83.184.83:47989/serverinfo", deviceId = "apollo1")

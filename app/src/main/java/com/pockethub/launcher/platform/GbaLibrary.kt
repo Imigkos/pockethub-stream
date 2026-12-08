@@ -15,7 +15,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 data class GbaGame(val documentId: String, val title: String, val fileName: String, val path: String, val size: Long = 0, val platformSlug: String = "gba")
-data class GbaEmulator(val packageName: String, val corePath: String)
+data class GbaEmulator(val packageName: String, val corePath: String, val configPath: String? = null,
+    val dataDir: String = "", val apkPath: String = "", val storageDir: String = "/storage/emulated/0")
 data class GbaLibraryState(
     val busy: Boolean = false,
     val folder: String? = null,
@@ -33,12 +34,20 @@ class GbaLibrary(private val context: Context) {
         const val PREFERENCES = "gba-library"
         const val ROOT_KEY = "rootTree"
         const val RETRO_ACTIVITY = "com.retroarch.browser.retroactivity.RetroActivityFuture"
-        private val PACKAGES = listOf("com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32")
+        private val PACKAGES = RetroArchPaths.packages
         private const val PROVIDER = "com.android.externalstorage.documents"
-        internal fun launchIntent(game: GbaGame, emulator: GbaEmulator): Intent {
+        internal fun launchIntent(game: GbaGame, emulator: GbaEmulator, inputMethod: String = ""): Intent {
             require(emulator.packageName in PACKAGES)
+            val external = RetroArchPaths.external(emulator.storageDir, emulator.packageName)
             return Intent(Intent.ACTION_MAIN).setComponent(ComponentName(emulator.packageName, RETRO_ACTIVITY))
                 .putExtra("ROM", game.path).putExtra("LIBRETRO", emulator.corePath)
+                .putExtra("DATADIR", emulator.dataDir.ifBlank { emulator.corePath.substringBeforeLast("/cores/") })
+                .putExtra("SDCARD", emulator.storageDir).putExtra("EXTERNAL", external)
+                .apply {
+                    emulator.configPath?.takeIf { it.isNotBlank() }?.let { require(RetroArchPaths.validConfiguration(it)); putExtra("CONFIGFILE", it) }
+                    if (emulator.apkPath.isNotBlank()) putExtra("APK", emulator.apkPath)
+                    if (inputMethod.isNotBlank()) putExtra("IME", inputMethod)
+                }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
     }
@@ -82,8 +91,11 @@ class GbaLibrary(private val context: Context) {
     private fun emulators(): List<GbaEmulator> = PACKAGES.mapNotNull { name ->
         val intent = Intent(Intent.ACTION_MAIN).setComponent(ComponentName(name, RETRO_ACTIVITY))
         val activity = context.packageManager.resolveActivity(intent, 0)?.activityInfo
-        if (activity?.exported == true && activity.enabled && activity.applicationInfo.enabled)
-            GbaEmulator(name, "${activity.applicationInfo.dataDir}/cores/mgba_libretro_android.so")
+        if (activity?.exported == true && activity.enabled && activity.applicationInfo.enabled) {
+            val info = activity.applicationInfo
+            GbaEmulator(name, "${info.dataDir}/cores/mgba_libretro_android.so", configuration(name).takeIf { it.isNotBlank() },
+                info.dataDir, info.sourceDir, Environment.getExternalStorageDirectory().absolutePath)
+        }
         else null
     }
 
@@ -158,6 +170,14 @@ class GbaLibrary(private val context: Context) {
         require(ConsoleLibrary.validCore(core)) { "Use a RetroArch core name with letters, digits and underscores." }
         preferences.edit().putString("core:${ConsoleLibrary.slug(platform)}", core).apply()
     }
+    @Suppress("DEPRECATION")
+    fun configuration(packageName: String): String = preferences.getString("config:$packageName",
+        RetroArchPaths.configuration(Environment.getExternalStorageDirectory().absolutePath, packageName)).orEmpty()
+    fun chooseConfiguration(packageName: String, path: String?) {
+        require(packageName in PACKAGES)
+        require(path == null || RetroArchPaths.validConfiguration(path)) { "Use an absolute .cfg file path from RetroArch." }
+        preferences.edit().apply { if (path == null) remove("config:$packageName") else putString("config:$packageName", path) }.apply()
+    }
 
     suspend fun checkGame(game: GbaGame) = withContext(Dispatchers.IO) {
         val tree = savedTree() ?: error("Choose your main ROM folder first.")
@@ -176,7 +196,8 @@ class GbaLibrary(private val context: Context) {
         // PocketHub never reads that directory or changes the emulator's configuration/saves.
         val core = core(game.platformSlug)
         check(core.isNotBlank()) { "Choose an emulator core for ${ConsoleLibrary.name(game.platformSlug)} in Settings > Emulation." }
-        context.startActivity(launchIntent(game, emulator.copy(corePath = emulator.corePath.substringBeforeLast('/') + "/${core}_libretro_android.so")))
+        val inputMethod = android.provider.Settings.Secure.getString(resolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+        context.startActivity(launchIntent(game, emulator.copy(corePath = emulator.corePath.substringBeforeLast('/') + "/${core}_libretro_android.so"), inputMethod))
     }
 
     fun openEmulator(packageName: String) {

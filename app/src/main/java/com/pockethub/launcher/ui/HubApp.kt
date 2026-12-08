@@ -58,7 +58,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun HubApp(model: HubViewModel) {
     val config by model.settings.collectAsStateWithLifecycle()
-    ConsoleTheme(config.theme, config.reducedMotion) {
+    ConsoleTheme(config.theme, config.reducedMotion, config.navigationSounds) {
         val apps by model.apps.collectAsStateWithLifecycle()
         val hiddenApps by model.hiddenApps.collectAsStateWithLifecycle()
         val libraryShelf by model.libraryShelf.collectAsStateWithLifecycle()

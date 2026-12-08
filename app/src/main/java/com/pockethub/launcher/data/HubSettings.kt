@@ -47,7 +47,8 @@ data class HubSettings(
     val keepAwake: Boolean = false,
     val reducedMotion: Boolean = false,
     val checkUpdatesOnStart: Boolean = true,
-    val artworkDimPercent: Int = 50
+    val artworkDimPercent: Int = 50,
+    val navigationSounds: Boolean = true
 ) {
     val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
     val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
@@ -71,6 +72,7 @@ data class HubSettings(
         put("connectionMode", connectionMode.name); put("theme", theme.name); put("keepAwake", keepAwake)
         put("reducedMotion", reducedMotion); put("checkUpdatesOnStart", checkUpdatesOnStart)
         put("artworkDimPercent", artworkDimPercent)
+        put("navigationSounds", navigationSounds)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -85,7 +87,7 @@ data class HubSettings(
                 runCatching { ConnectionMode.valueOf(j.optString("connectionMode", "AUTO")) }.getOrDefault(ConnectionMode.AUTO),
                 runCatching { ConsoleTheme.valueOf(j.optString("theme", "MIDNIGHT")) }.getOrDefault(ConsoleTheme.MIDNIGHT),
                 j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true),
-                j.optInt("artworkDimPercent", 50).coerceIn(20, 85))
+                j.optInt("artworkDimPercent", 50).coerceIn(20, 85), j.optBoolean("navigationSounds", true))
         }.getOrDefault(HubSettings())
     }
 }

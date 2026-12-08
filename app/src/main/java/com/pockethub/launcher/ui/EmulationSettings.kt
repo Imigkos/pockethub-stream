@@ -36,20 +36,21 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
     RommSetup(model)
     Spacer(Modifier.height(5.dp))
     Text("EMULATORS", color = Lime, fontSize = 12.sp)
-    SettingsAction("RetroArch", if (state.emulatorPackage == null) "Install the official Android version" else "Open core downloader and device controls", {
+    SettingsAction("RetroArch", if (state.emulatorPackage == null) "Install the official Android version" else state.emulatorPackage!!, {
         if (state.emulatorPackage == null) runCatching { ExternalApps(context).openUrl("https://www.retroarch.com/?page=platforms") }.onFailure { linkError = "Open retroarch.com in your browser." }
         else model.openEmulator()
     })
     if (state.emulators.size > 1) state.emulators.forEach { emulator ->
         SettingsAction(emulator.packageName, "RetroArch installation", { model.chooseEmulator(emulator.packageName) }, selected = emulator.packageName == state.emulatorPackage)
     }
+    RetroArchConfiguration(model)
     val consoles = (server.platforms.map { it.slug } + state.games.map { it.platformSlug } + "gba").distinct()
     consoles.forEach { slug ->
         SettingsAction(server.platforms.firstOrNull { it.slug == slug }?.name ?: ConsoleLibrary.name(slug),
             model.core(slug).ifBlank { "Choose a RetroArch core" }, { editing = slug })
     }
     Text("Install each selected core inside RetroArch: Online Updater > Core Downloader. Keep its default core directory. Some consoles need BIOS files or a standalone emulator; discovering a console on RomM does not install an emulator.", color = Muted, fontSize = 12.sp)
-    Text("Sound without picture: test the same game directly in RetroArch, change Settings > Drivers > Video (vulkan or gl), save configuration and restart RetroArch. Saves remain in RetroArch; cloud save sync is not included yet.", color = Muted, fontSize = 12.sp)
+    Text("Works directly but loses settings when launched here? Use Saved config above, save your working configuration inside RetroArch and Quit RetroArch once before retrying. Keep its working video driver and save directories. Saves remain in RetroArch.", color = Muted, fontSize = 12.sp)
     if (editing != null) {
         val slug = editing!!
         var core by remember(slug) { mutableStateOf(model.core(slug)) }
