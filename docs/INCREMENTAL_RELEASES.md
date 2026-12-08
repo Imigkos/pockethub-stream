@@ -78,3 +78,9 @@ Restoring a non-first hidden app now retargets focus to the remaining list; rest
 Three more main releases are verified: 0.2.53 (controller guide), 0.3.57 (curated console library) and 0.3.59 (controller focus/selection polish). Code was checked on separate branches before fast-forwarding main, and matching main build/native runs passed. Latest source is `40ab5e63669f970717a1becc6e77e98a241dbf46`, version code 5901, signed with the original key. Local source matches the repository.
 
 Live hserver automatic publishing remains unconfirmed. A noninteractive, read-only SSH connection attempt was denied locally before remote commands ran. No server, PC wake or VPN changes were made. Account usage reporting still fails; no remaining quota percentage or cutoff could be measured.
+
+## 0.4.79: server GBA library
+
+Adds RomM catalogue/metadata/art, All/On device/Server/Favorites views, controller details/favorites, verified Download only / Download & play, cancellation, offline cache and protected managed-ROM removal. Credentials are encrypted and bound to the configured server origin. Download copies are staged and verified before receiving a playable extension; existing ROMs and RetroArch saves are preserved. Disconnecting retains local titles and removal controls. RetroArch video troubleshooting is included.
+
+[Signed main APK](https://github.com/Imigkos/pockethub/actions/runs/48113649499/artifacts/16191787065), [all 16 main native checks](https://github.com/Imigkos/pockethub/actions/runs/48113649561) and [real RomM stack/API checks](https://github.com/Imigkos/pockethub/actions/runs/48113649377) passed on source `0fc4aa29ff2e00fe1ef1c198734fc614436e4099`. Unit/lint/build/signature and both service transport suites also passed. [Hserver setup](ROMM_SETUP.md) is prepared; no server deployment was performed from this network-restricted workspace. Saves remain local; actual POCO download/play and save verification are the next manual checks.

@@ -24,7 +24,7 @@ The Emulation tab supports local GBA games and a [RomM server library](docs/ROMM
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.3.59 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48034768697/artifacts/16155673216), permanently signed with the existing key. All 74 JVM tests, 22 service tests in each transport mode, ten native controller/touch scenarios and Android lint/build/signing passed. Install over an earlier permanently signed build to retain settings. See the [verification record](docs/VERIFICATION.md) and [incremental releases](docs/INCREMENTAL_RELEASES.md). Live hserver automatic publishing and physical OEM controls still need server/device verification.
+**Latest verified build:** [PocketHub 0.4.79 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48113649499/artifacts/16191787065), permanently signed with the original key. JVM tests, Android lint/build/signature/identity checks, 22 service cases in each transport mode, all 16 native controller/touch scenarios and the pinned RomM stack/API checks passed. Install over the existing app to retain settings. See [server setup](docs/ROMM_SETUP.md) and the [verification record](docs/VERIFICATION.md). Hserver installation and physical POCO server-download/play/save testing remain user steps; saves stay in RetroArch.
 
 ## Build and install on the POCO
 
