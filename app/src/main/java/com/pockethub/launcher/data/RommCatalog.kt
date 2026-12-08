@@ -41,6 +41,7 @@ object RommContract {
     fun source(base: HttpUrl): String = digest("SHA-256", base.toString().toByteArray()).take(16)
     fun credential(value: String): Boolean = Regex("rmm_[a-fA-F0-9]{64}").matches(value)
     fun cover(base: HttpUrl, path: String): HttpUrl? {
+        if (path.length > 1024) return null
         val url = base.resolve(path) ?: return null
         return url.takeIf { it.scheme == base.scheme && it.host == base.host && it.port == base.port &&
             it.username.isEmpty() && it.password.isEmpty() && it.fragment == null && it.encodedPath.startsWith("/assets/romm/resources/") }
@@ -71,7 +72,7 @@ object RommContract {
             j.optString("summary").takeUnless { it == "null" }.orEmpty().take(4000),
             genres?.let { a -> (0 until minOf(a.length(), 12)).map { a.optString(it).take(60) }.joinToString(" / ") }.orEmpty(),
             j.optString("path_cover_small").takeUnless { it.isBlank() || it == "null" }
-                ?: j.optString("path_cover_large").takeUnless { it == "null" }.orEmpty())
+                ?: j.optString("path_cover_large").takeUnless { it == "null" }.orEmpty()).let { game -> game.copy(cover = game.cover.takeIf { it.length <= 1024 }.orEmpty()) }
     }
     fun digest(algorithm: String, bytes: ByteArray): String = MessageDigest.getInstance(algorithm).digest(bytes).joinToString("") { "%02x".format(it) }
 }
@@ -80,25 +81,27 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
     @Volatile private var activeDownload: okhttp3.Response? = null
     fun cancelDownload() { activeDownload?.close() }
     private fun request(url: HttpUrl, token: String) = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
-    suspend fun exchange(base: HttpUrl, code: String): String {
+    suspend fun exchange(base: HttpUrl, code: String): String = withContext(Dispatchers.IO) {
         val normalized = code.replace("-", "").replace(" ", "").uppercase(java.util.Locale.ROOT)
         require(Regex("[A-Z0-9]{8}").matches(normalized)) { "Enter the 8-character RomM pairing code or its rmm_ API token." }
         val body = JSONObject().put("code", normalized).toString().toRequestBody("application/json".toMediaType())
         val raw = PrivateHttp.text(client, Request.Builder().url(base.newBuilder().addPathSegments("api/client-tokens/exchange").build()).post(body).build(), 16_384)
-        return JSONObject(raw).getString("raw_token").also { check(RommContract.credential(it)) { "RomM returned an unsupported token." } }
+        JSONObject(raw).getString("raw_token").also { check(RommContract.credential(it)) { "RomM returned an unsupported token." } }
     }
-    suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> {
+    suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> = withContext(Dispatchers.IO) {
         val platforms = JSONArray(PrivateHttp.text(client, request(base.newBuilder().addPathSegment("api").addPathSegment("platforms").build(), token), 1_048_576))
-        val platform = (0 until platforms.length()).map { platforms.getJSONObject(it) }.firstOrNull { it.optString("slug") == "gba" } ?: return emptyList()
+        val platform = (0 until platforms.length()).map { platforms.getJSONObject(it) }.firstOrNull { it.optString("slug") == "gba" } ?: return@withContext emptyList()
         val result = linkedMapOf<Long, ServerGame>()
         var offset = 0
         repeat(50) {
             val url = base.newBuilder().addPathSegments("api/roms").addQueryParameter("platform_ids", platform.getLong("id").toString())
                 .addQueryParameter("limit", "100").addQueryParameter("offset", offset.toString()).addQueryParameter("with_files", "true")
                 .addQueryParameter("with_provider_metadata", "false").addQueryParameter("with_char_index", "false").addQueryParameter("with_rom_id_index", "false").build()
-            val page = JSONObject(PrivateHttp.text(client, request(url, token), 4 * 1024 * 1024)).getJSONArray("items")
+            val response = JSONObject(PrivateHttp.text(client, request(url, token), 4 * 1024 * 1024))
+            val page = response.getJSONArray("items")
             for (i in 0 until page.length()) RommContract.parse(page.getJSONObject(i))?.let { game -> result[game.id] = game }
-            if (page.length() < 100) return result.values.toList()
+            val total = response.optLong("total", -1)
+            if (page.length() < 100 || (total >= 0 && offset + page.length() >= total)) return@withContext result.values.toList()
             offset += page.length()
         }
         error("The GBA catalogue exceeds 5,000 entries. Narrow the server library first.")

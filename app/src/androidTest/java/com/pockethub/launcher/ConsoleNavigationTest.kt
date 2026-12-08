@@ -261,7 +261,7 @@ class ConsoleNavigationTest {
                 if (request.getHeader("Authorization") != "Bearer $token") return okhttp3.mockwebserver.MockResponse().setResponseCode(401)
                 return when (request.requestUrl!!.encodedPath) {
                     "/api/platforms" -> okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]""")
-                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","path_cover_small":"/assets/romm/resources/7/cover.png","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""")
+                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","path_cover_small":"/assets/romm/resources/7/cover.png","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""").setBodyDelay(80, java.util.concurrent.TimeUnit.MILLISECONDS)
                     "/api/roms/7/content/Server%20Adventure.gba" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(data))
                     "/assets/romm/resources/7/cover.png" -> okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(coverBytes))
                     else -> okhttp3.mockwebserver.MockResponse().setResponseCode(404)
