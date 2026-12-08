@@ -297,6 +297,14 @@ class ConsoleNavigationTest {
             downloads += downloaded
             check(downloaded.fileName.endsWith(".zip"))
             check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded, "SHA-1") } == digest)
+            // Recompressing a server ZIP changes transfer size, not the inner ROM identity.
+            val retained = runBlocking {
+                val localLibrary = com.pockethub.launcher.platform.GbaLibrary(rule.activity)
+                com.pockethub.launcher.platform.RommStore(rule.activity, localLibrary).merge(localLibrary.read().games,
+                    model.server.value.copy(games = model.server.value.games.map { if (it.id == 7L) it.copy(size = it.size + 1) else it }))
+            }
+            check(retained.entries.first { it.remote?.id == 7L }.local?.documentId == downloaded.documentId)
+            check(retained.entries.map { it.key }.distinct().size == retained.entries.size)
             rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("romm-library")

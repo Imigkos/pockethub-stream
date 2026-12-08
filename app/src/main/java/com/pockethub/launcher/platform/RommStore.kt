@@ -100,7 +100,11 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         val entries = server.games.map { remote ->
             val key = key(remote)
             val record = ownedRecords.optJSONObject(key)
-            var installed = remaining.values.firstOrNull { it.documentId == record?.optString("documentId") && it.size == remote.size }
+            var installed = remaining.values.firstOrNull { candidate ->
+                candidate.documentId == record?.optString("documentId") && candidate.platformSlug == remote.platformSlug &&
+                    (candidate.size == remote.size || try { remote.hash.isNotBlank() && library.hash(candidate, remote.algorithm) == remote.hash }
+                    catch (e: Exception) { if (e is CancellationException) throw e; false })
+            }
             if (installed == null && remote.canDownload) {
                 installed = remaining.values.firstOrNull { candidate ->
                     candidate.platformSlug == remote.platformSlug && candidate.fileName == remote.fileName && candidate.size == remote.size && try { library.hash(candidate, remote.algorithm) == remote.hash }
@@ -116,7 +120,9 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
                 .associateBy { it.second.optString("documentId") }
             remaining.values.map { game ->
                 val record = known[game.documentId]
-                val owned = record?.second?.optBoolean("owned") == true
+                // A changed file may share a server identity but must have its own UI key.
+                // Keep it protected if the recorded copy could not be verified above.
+                val owned = record?.second?.optBoolean("owned") == true && server.games.none { key(it) == record.first }
                 val key = if (owned) record!!.first else "local:${game.documentId}"
                 val title = record?.second?.optString("title")?.takeIf { it.isNotBlank() } ?: game.title
                 GameEntry(key, title, game, null, owned, game.documentId in favorites() || key in favorites())
