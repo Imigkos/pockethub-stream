@@ -66,13 +66,15 @@ jobs:
           adb shell settings put global animator_duration_scale 0
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell svc power stayon true
       - name: Compare previous and optimized footprints
         if: env.MEASURE_BASELINE == 'true'
         run: |
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/baseline/app-debug.apk" baseline
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/current/app-debug.apk" optimized
       - name: Focused production smoke tests
-        timeout-minutes: 4
+        timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 18 || 4 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -80,7 +82,11 @@ jobs:
           adb install -r "$RUNNER_TEMP/test-apk/app-release-androidTest.apk"
           tests='com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tests='com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'; fi
-          timeout 180s adb shell am instrument -w -r -e class "$tests" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
+          limit=180
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then limit=900; fi
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          timeout "${limit}s" adb shell am instrument -w -r -e class "$tests" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | stdbuf -oL tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then grep -q '^OK (18 tests)' "$RUNNER_TEMP/console-tests.log"; else grep -q '^OK (4 tests)' "$RUNNER_TEMP/console-tests.log"; fi
       - name: Save UI evidence
         if: always()

@@ -9,3 +9,5 @@
 -keep class androidx.compose.ui.platform.WindowRecomposerPolicy { *; }
 -keep class androidx.compose.ui.platform.WindowRecomposerFactory** { *; }
 -keep class androidx.compose.runtime.Recomposer** { *; }
+# AndroidJUnitRunner calls this shared API from its separate APK.
+-keep class androidx.tracing.** { *; }

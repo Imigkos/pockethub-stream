@@ -5,6 +5,10 @@ apk=$1
 label=$2
 package=com.pockethub.launcher
 output="$RUNNER_TEMP/footprint-$label.txt"
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+# Profile normal animations; native UI tests restore their deterministic scale below.
+adb shell settings put global animator_duration_scale 1
 adb install -r "$apk" > /dev/null
 adb shell pm clear "$package" > /dev/null
 adb shell am start -W -n "$package/.MainActivity" > /dev/null
@@ -32,3 +36,4 @@ sample 'PocketHub in background'
 cat "$output"
 adb shell am force-stop "$package"
 adb shell pm clear "$package" > /dev/null
+adb shell settings put global animator_duration_scale 0
