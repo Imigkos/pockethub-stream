@@ -19,7 +19,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Verification:** See [the recorded build and test results](docs/VERIFICATION.md). The existing permanently signed 0.1.7 updater installation works on the user’s phone. Updates signed by the same permanent key preserve settings; do not uninstall. The new console controls still require a physical-controller check on the handheld.
+**Latest verified build:** [PocketHub 0.2.41 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47968013505/artifacts/16127265731), permanently signed with the existing key. All 57 JVM tests, 22 service tests in each transport mode, five native controller/touch scenarios, Android lint/build/signing and updater setup checks passed. Install over an earlier permanently signed build to retain settings. See the [verification record](docs/VERIFICATION.md) and [six incremental releases](docs/INCREMENTAL_RELEASES.md). Live hserver automatic publishing and physical OEM controls still need server/device verification.
 
 ## Build and install on the POCO
 

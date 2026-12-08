@@ -1,5 +1,14 @@
 # Verification record
 
+## Latest verified release — 0.2.41 (2026-12-08)
+
+[Signed build](https://github.com/Imigkos/pockethub/actions/runs/47968013505) from `97e97d96b5cf066c12257d6b793d4a8f53ea4cc1` passed with version 0.2.41, code 4101 and the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47968013505/artifacts/16127265731). Artifact ZIP SHA-256: `ce559b7cf69cb6f80f89fb419f8251694ba02bb795bd2b4f72102243cf07174d`.
+
+All 32 core and 25 app JVM tests, Android lint/build, signing verification, and 22 service tests in each transport mode passed. [Native Android UI checks](https://github.com/Imigkos/pockethub/actions/runs/47968013404) passed all five scenarios, including controller focus/dialogs, persisted themes, app shelves/pinning/history, read-only connection checks, artwork import/clear ordering and controller dimming. Native screenshots reviewed for home, themes, Device/Advanced, app shelves, connection report and artwork controls. [Updater setup checks](https://github.com/Imigkos/pockethub/actions/runs/47968013591) passed protected GitHub preflight, rejection/cleanup/redaction cases, PowerShell syntax, exact transfer contents, offline ZIP guidance, release metadata and checksum rejection.
+
+The incremental sequence and intermediate builds are in [INCREMENTAL_RELEASES.md](INCREMENTAL_RELEASES.md). Physical OEM controls remain unverified by the agent. The existing private phone updater previously worked, but live automatic publishing on hserver has not been confirmed or reconfigured here. Source provides a token-safe read-only status helper and hidden-token replacement/preflight. Normal same-key installation preserves app settings and the imported Playnite launcher; do not uninstall.
+
+
 ## Console release verification — 2026-12-08
 
 [Signed build 47945575269](https://github.com/Imigkos/pockethub/actions/runs/47945575269) passed for commit `1b2457ca52f77be388218e447e68f6899ecd499e`: version 0.2.31, code 3101. The build verified the original permanent certificate. All 32 core and 6 app JVM tests, Android lint/compilation/APK generation, and 20 private-service tests in both in-process and real HTTP modes passed. [Updater setup checks](https://github.com/Imigkos/pockethub/actions/runs/47937404830) passed, covering exact Windows transfer payload, checksum rejection, a service-only upgrade with no seed APK, PowerShell syntax and Bash syntax.
