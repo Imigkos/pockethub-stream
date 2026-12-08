@@ -291,6 +291,7 @@ class ConsoleNavigationTest {
             rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
             visible("Server Adventure")
             val serverTag = model.server.value.entries.first { it.remote != null }.key
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_X)
