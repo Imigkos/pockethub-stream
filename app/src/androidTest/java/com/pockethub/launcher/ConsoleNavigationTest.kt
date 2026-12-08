@@ -84,7 +84,13 @@ class ConsoleNavigationTest {
             try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
         }
         send(MotionEvent.ACTION_DOWN)
-        SystemClock.sleep(durationMs)
+        if (durationMs > ViewConfiguration.getLongPressTimeout()) {
+            // combinedClickable's hold timer runs on Compose's test clock.
+            // Keep the native pointer down while that timer advances.
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(durationMs)
+            rule.waitForIdle()
+        } else SystemClock.sleep(durationMs)
         send(MotionEvent.ACTION_UP)
         rule.waitForIdle()
     }
