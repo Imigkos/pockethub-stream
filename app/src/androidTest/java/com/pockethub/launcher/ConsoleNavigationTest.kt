@@ -318,7 +318,8 @@ class ConsoleNavigationTest {
             val snes = model.server.value.entries.first { it.platformSlug == "snes" }.local!!
             downloads += snes
             check(snes.documentId.startsWith("primary:ROMs/SNES/"))
-            check(device.executeShellCommand("stat -c %s '${snes.path}'").trim() == "32")
+            check(snes.size == 32L) { "SNES document size differs from the verified download." }
+            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(snes, "SHA-1") } == digest) { "SNES document checksum differs from the server fixture." }
             rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             available.set(false)
             rule.runOnIdle { model.refreshLibrary() }
