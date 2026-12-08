@@ -73,13 +73,16 @@ jobs:
         run: |
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/baseline/app-debug.apk" baseline
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/current/app-debug.apk" optimized
-      - name: Focused production smoke tests
+      - name: Production navigation smoke check
+        timeout-minutes: 2
+        run: bash scripts/Smoke-Release.sh "$RUNNER_TEMP/current/app-debug.apk"
+      - name: Focused functional UI tests
         timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 18 || 4 }}
         shell: bash
         run: |
           set -euo pipefail
-          adb install -r "$RUNNER_TEMP/current/app-debug.apk"
-          adb install -r "$RUNNER_TEMP/test-apk/app-release-androidTest.apk"
+          adb install -r "$RUNNER_TEMP/test-apk/app-target.apk"
+          adb install -r "$RUNNER_TEMP/test-apk/tests.apk"
           tests='com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tests='com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'; fi
           limit=180

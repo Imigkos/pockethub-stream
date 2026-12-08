@@ -52,12 +52,15 @@ jobs:
         run: |
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleReleaseAndroidTest \
+          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebugAndroidTest \
             -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"; then
             report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
             if [ -f "$report" ]; then cat "$report"; fi
             exit 1
           fi
+          mkdir -p "$RUNNER_TEMP/native-packages"
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/native-packages/app-target.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/native-packages/tests.apk"
           # Preserve the archive contract used by already-installed hserver updaters.
           mkdir -p app/build/outputs/apk/debug
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk
@@ -109,7 +112,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: PocketHub-native-tests
-          path: app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+          path: ${{ runner.temp }}/native-packages/*.apk
           retention-days: 7
       - name: Describe signing
         if: success()

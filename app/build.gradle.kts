@@ -20,12 +20,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    testBuildType = "release"
+    testBuildType = "debug"
     buildTypes.getByName("release") {
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-        testProguardFiles("test-proguard-rules.pro")
         // Local previews remain installable; CI replaces this with the permanent key.
         signingConfig = signingConfigs.getByName("debug")
     }

@@ -1,4 +1,4 @@
-// Runs inside actions/github-script. Native checks consume the exact published APK.
+// Release smoke/profiling uses the published APK; functional tests use its source-matched test build.
 module.exports = async ({github, context, core}) => {
   const fs = require('node:fs');
   const ownerRepo = {owner: context.repo.owner, repo: context.repo.repo};
