@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.pockethub.launcher.platform.InstalledApp
 
 @Composable
-internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, Int) -> Unit, reset: () -> Unit, dismiss: () -> Unit, initialComponent: String? = null) {
+internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, Int) -> Unit, reset: () -> Unit, initialComponent: String? = null, dismiss: () -> Unit) {
     val first = remember { FocusRequester() }
     val initial = apps.firstOrNull { it.component == initialComponent } ?: apps.firstOrNull()
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { apps.isNotEmpty() }, focusConfirm = apps.isEmpty(),

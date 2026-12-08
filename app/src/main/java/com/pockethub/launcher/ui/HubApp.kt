@@ -174,7 +174,7 @@ fun HubApp(model: HubViewModel) {
             { appActions = null; model.openApp(actionApp.component) }, { appActions = null; model.pin(actionApp.component) },
             { model.moveFavorite(actionApp.component, it) }, { appActions = null; arrangeFor = actionApp.component },
             { appActions = null; model.openAppInfo(actionApp.component) }, { appActions = null })
-        if (arrangeFor != null) ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, { arrangeFor = null }, arrangeFor)
+        if (arrangeFor != null) ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, arrangeFor) { arrangeFor = null }
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") }, text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
     }
 }
