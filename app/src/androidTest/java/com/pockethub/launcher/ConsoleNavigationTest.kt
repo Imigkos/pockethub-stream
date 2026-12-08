@@ -161,27 +161,22 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Playnite").assertExists()
     }
     @Test fun gbaTabAndSetupSupportControllerAndBack() = evidence("gba") {
-        key(KeyEvent.KEYCODE_BUTTON_R1)
-        key(KeyEvent.KEYCODE_BUTTON_R1)
-        visible("Recently played")
-        rule.onNodeWithTag("console:gba").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        visible("No local games")
+        rule.onNodeWithTag("emulation-browser").assertExists()
+        rule.onNodeWithText("A  Select / Play     B  Back").assertDoesNotExist()
+        rule.onNodeWithText("Choose main folder").assertDoesNotExist()
         screenshot("emulation-overview")
-        rule.onNodeWithText("Library setup").assertIsFocused()
-        key(KeyEvent.KEYCODE_BUTTON_A)
-        rule.onNodeWithText("One main folder / console subfolders").assertExists()
-        rule.onNodeWithText("1  Install RetroArch").assertExists()
+        tap("Emulation settings")
+        visible("Choose main folder")
+        rule.onNodeWithText("RomM connection").assertExists()
+        rule.onNodeWithTag("emulation-browser").assertDoesNotExist()
         screenshot("gba-setup")
         key(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNodeWithText("Recently played").assertExists()
-        rule.onNodeWithTag("console:gba").performScrollTo()
-        tap("Game Boy Advance")
-        visible("No GBA games yet")
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Choose main folder") and isFocused()).fetchSemanticsNodes().size == 1 }
+        visible("No local games")
         screenshot("gba-empty")
         key(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNodeWithText("Recently played").assertExists()
-        key(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNodeWithText("Playnite").assertExists()
+        visible("Playnite")
     }
     @Test fun gbaHandoffUsesTheDocumentedRetroArchContract() {
         val game = com.pockethub.launcher.platform.GbaGame("primary:ROMs/GBA/Test Game.gba", "Test Game", "Test Game.gba", "/storage/emulated/0/ROMs/GBA/Test Game.gba")
@@ -195,149 +190,152 @@ class ConsoleNavigationTest {
         check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
     @Test fun gbaFolderGrantScansPersistsAndMissingEmulatorIsRecoverable() = evidence("gba-folder") {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val fixture = "/sdcard/ROMs/GBA/PocketHub-test.gba"
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         try {
             key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
-            visible("Recently played")
             chooseMainFolderUi()
-            check(device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim() == "directory") { "PocketHub did not prepare its GBA folder" }
-            // A non-game fixture tests file access without distributing or running a ROM.
+            check(device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim() == "directory")
             device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
-            check(device.executeShellCommand("stat -c %s $fixture").trim() == "32")
             tap("Refresh")
             val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
             rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.games.size == 1 }
-            rule.onNodeWithTag("console:gba").performScrollTo()
             tap("Game Boy Advance")
-            visible("PocketHub-test")
             val tag = "gba:primary:ROMs/GBA/PocketHub-test.gba"
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("gba-library")
             key(KeyEvent.KEYCODE_BUTTON_A)
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("gba-error").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("gba-error").assertTextContains("Install RetroArch", substring = true)
-            check(model.state.value.recent.isEmpty()) { "A failed launch entered recent games" }
-            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
-            val saved = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null) ?: error("Main folder was not saved"))
+            check(model.state.value.recent.isEmpty())
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, 0)
+            val saved = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)!!)
             check(rule.activity.contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission && it.isWritePermission })
-            // Seed one successful handoff to exercise the recent shelf; no emulator is installed in CI.
             com.pockethub.launcher.platform.GbaLibrary(rule.activity).recordLaunch(model.state.value.games.single())
             rule.runOnIdle { model.refresh() }
             rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.recent.size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_B)
             visible("Recently played")
-            val recent = "recent:primary:ROMs/GBA/PocketHub-test.gba"
-            key(KeyEvent.KEYCODE_DPAD_UP)
-            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(recent) and isFocused()).fetchSemanticsNodes().size == 1 }
+            tap("Recently played")
             screenshot("emulation-recent")
             rule.activityRule.scenario.recreate()
-            visible("PocketHub-test")
-            rule.onNodeWithTag(recent).assertExists()
-            // Removing a file and refreshing must clear its tile, without deleting any save files.
+            visible("Recently played")
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             device.executeShellCommand("rm $fixture")
             tap("Refresh")
-            visible("Games opened through PocketHub appear here.")
-            rule.onNodeWithTag(recent).assertDoesNotExist()
-            rule.onNodeWithTag("console:gba").performScrollTo()
-            tap("Game Boy Advance")
-            visible("No GBA games yet")
+            visible("No local games")
             rule.onNodeWithTag(tag).assertDoesNotExist()
-        } finally {
-            device.executeShellCommand("rm -f $fixture")
-            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
-            prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree -> runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
-            prefs.edit().clear().commit()
-            device.executeShellCommand("rmdir /sdcard/ROMs/GBA")
-        }
+        } finally { device.executeShellCommand("rm -f $fixture") }
     }
     @Test fun serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves() = evidence("romm-library") {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val server = okhttp3.mockwebserver.MockWebServer()
         val data = ByteArray(32)
         val digest = com.pockethub.launcher.data.RommContract.digest("SHA-1", data)
+        val zipBytes = java.io.ByteArrayOutputStream().also { out -> java.util.zip.ZipOutputStream(out).use { zip -> zip.putNextEntry(java.util.zip.ZipEntry("Adventure.gba")); zip.write(data); zip.closeEntry() } }.toByteArray()
         val token = "rmm_" + "a".repeat(64)
-        val art = Bitmap.createBitmap(72, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(54, 91, 135)) }
-        android.graphics.Canvas(art).drawText("GBA", 10f, 60f, android.graphics.Paint().apply { color = android.graphics.Color.YELLOW; textSize = 24f })
+        val art = Bitmap.createBitmap(240, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(54, 91, 135)) }
+        android.graphics.Canvas(art).drawText("TEST ADVENTURE", 12f, 85f, android.graphics.Paint().apply { color = android.graphics.Color.YELLOW; textSize = 23f })
         val coverBytes = java.io.ByteArrayOutputStream().also { art.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         art.recycle()
         val methods = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val available = java.util.concurrent.atomic.AtomicBoolean(true)
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
                 methods += request.method.orEmpty()
+                if (!available.get()) return okhttp3.mockwebserver.MockResponse().setResponseCode(503)
                 if (request.getHeader("Authorization") != "Bearer $token") return okhttp3.mockwebserver.MockResponse().setResponseCode(401)
                 return when (request.requestUrl!!.encodedPath) {
-                    "/api/platforms" -> okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]""")
-                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","path_cover_small":"/assets/romm/resources/7/cover.png","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""").setBodyDelay(80, java.util.concurrent.TimeUnit.MILLISECONDS)
-                    "/api/roms/7/content/Server%20Adventure.gba" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(data))
-                    "/assets/romm/resources/7/cover.png" -> okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(coverBytes))
+                    "/api/platforms" -> okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba","name":"Game Boy Advance"},{"id":3,"slug":"snes","name":"Super Nintendo"},{"id":4,"slug":"ps2","name":"PlayStation 2"}]""")
+                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","path_cover_small":"/assets/romm/resources/7/cover.png","merged_screenshots":["/assets/romm/resources/7/screen.png"],"files":[{"id":9,"file_name":"Server Adventure.zip","file_size_bytes":${zipBytes.size},"sha1_hash":"$digest","category":"game"}]},{"id":8,"platform_slug":"snes","name":"Super Adventure","summary":"A second console from RomM","path_cover_small":"/assets/romm/resources/7/cover.png","merged_screenshots":["/assets/romm/resources/7/screen.png"],"files":[{"id":10,"file_name":"Super.sfc","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]},{"id":9,"platform_slug":"ps2","name":"Disc Adventure","files":[{"id":11,"file_name":"Disc.chd","file_size_bytes":900000000,"sha1_hash":"$digest","category":"game"}]}]}""")
+                    "/api/roms/7/content/Server%20Adventure.zip" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(zipBytes))
+                    "/api/roms/8/content/Super.sfc" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(data))
+                    "/assets/romm/resources/7/cover.png", "/assets/romm/resources/7/screen.png" -> okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(coverBytes))
                     else -> okhttp3.mockwebserver.MockResponse().setResponseCode(404)
                 }
             }
         }
         server.start()
-        val serverAddress = server.url("/").toString()
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
-        var downloaded: com.pockethub.launcher.platform.GbaGame? = null
+        val downloads = mutableListOf<com.pockethub.launcher.platform.GbaGame>()
         try {
             key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
             chooseMainFolderUi()
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Original.gba bs=16 count=1")
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Save.srm bs=8 count=1")
             var model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
-            rule.runOnIdle { model.connect(serverAddress, token) }
-            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 2 }
+            rule.runOnIdle { model.connect(server.url("/").toString(), token) }
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 4 }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
-            rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
-            visible("Server Adventure")
-            val serverTag = model.server.value.entries.first { it.remote != null }.key
-            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
-            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertDoesNotExist()
+            rule.onNodeWithTag("console:snes").assertExists()
+            rule.onNodeWithTag("console:ps2").assertExists()
+            tap("Local")
+            rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertExists()
+            rule.onNodeWithTag("console:snes").assertDoesNotExist()
+            tap("Server")
+            tap("Game Boy Advance")
+            val serverTag = model.server.value.entries.first { it.remote?.id == 7L }.key
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_X)
-            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
+            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote?.id == 7L }.favorite }
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
-            key(KeyEvent.KEYCODE_BUTTON_A)
-            visible("Download & play")
             rule.onNodeWithText("Test catalogue description").assertExists()
-            rule.waitUntil(5_000) { File(rule.activity.filesDir, "emulation-server/covers").listFiles()?.any { it.length() == coverBytes.size.toLong() && !it.name.endsWith(".part") } == true }
+            rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Game screenshot").fetchSemanticsNodes().isNotEmpty() }
             screenshot("romm-details")
-            rule.onNodeWithText("Download only").performScrollTo(); dialogTap("Download only")
-            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.owned && it.local != null } }
+            key(KeyEvent.KEYCODE_BUTTON_SELECT)
+            dialogTap("Download only")
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.remote?.id == 7L && it.owned && it.local != null } }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
-            downloaded = model.server.value.entries.first { it.owned }.local!!
-            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded!!, "SHA-1") } == digest)
+            val downloaded = model.server.value.entries.first { it.remote?.id == 7L }.local!!
+            downloads += downloaded
+            check(downloaded.fileName.endsWith(".zip"))
+            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded, "SHA-1") } == digest)
             key(KeyEvent.KEYCODE_BUTTON_B)
-            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded!!.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("romm-library")
-            server.shutdown()
+            rule.onNodeWithTag("console:snes").performScrollTo(); tap("Super Nintendo")
+            val snesTag = model.server.value.entries.first { it.remote?.id == 8L }.key
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            visible("A second console from RomM")
+            screenshot("emulation-landscape")
+            key(KeyEvent.KEYCODE_BUTTON_SELECT); dialogTap("Download only")
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.platformSlug == "snes" && it.owned && it.local != null } }
+            val snes = model.server.value.entries.first { it.platformSlug == "snes" }.local!!
+            downloads += snes
+            check(snes.documentId.startsWith("primary:ROMs/SNES/"))
+            check(device.executeShellCommand("stat -c %s '${snes.path}'").trim() == "32")
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            available.set(false)
+            rule.runOnIdle { model.refreshLibrary() }
+            rule.waitUntil(10_000) { !model.state.value.busy && !model.server.value.online }
+            rule.onNodeWithTag("console:ps2").assertDoesNotExist()
+            screenshot("emulation-offline")
             rule.activityRule.scenario.recreate()
             model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
-            hold("gba:${downloaded!!.documentId}")
-            visible("Play"); rule.onNodeWithText("Test catalogue description").assertExists()
+            check(!model.server.value.online)
+            rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
+            visible("Test catalogue description")
             rule.runOnIdle { model.disconnectServer() }
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.address.isBlank() }
             check(model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.local != null })
-            rule.onNodeWithText("Remove download").performScrollTo(); dialogTap("Remove download")
+            hold("gba:${downloaded.documentId}")
+            dialogTap("Remove download")
             visible("Remove downloaded ROM?")
             rule.waitUntil(5_000) { rule.onAllNodes(hasText("Keep game") and isFocused()).fetchSemanticsNodes().size == 1 }
             dialogTap("Remove ROM")
-            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.none { it.owned } }
-            check(model.server.value.entries.none { it.title == "Server Adventure" })
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.none { it.local?.documentId == downloaded.documentId } }
             check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Original.gba").trim() == "16")
             check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Save.srm").trim() == "8")
-            check(methods.all { it == "GET" }) { "Client tried to change server files" }
+            check(methods.all { it == "GET" })
         } finally {
             runCatching { server.shutdown() }
-            downloaded?.let { game ->
-                val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, 0)
-                prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree ->
-                    runCatching { android.provider.DocumentsContract.deleteDocument(rule.activity.contentResolver, android.provider.DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), game.documentId)) }
-                }
-            }
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, 0)
+            prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree -> downloads.forEach { game ->
+                runCatching { android.provider.DocumentsContract.deleteDocument(rule.activity.contentResolver, android.provider.DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), game.documentId)) }
+            } }
             device.executeShellCommand("rm -f /sdcard/ROMs/GBA/Original.gba /sdcard/ROMs/GBA/Save.srm")
         }
     }
@@ -364,13 +362,18 @@ class ConsoleNavigationTest {
     private fun chooseMainFolderUi() {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
-        rule.waitUntil(5_000) { !model.state.value.busy && rule.onAllNodes(hasTestTag("emulation-setup") and isFocused()).fetchSemanticsNodes().size == 1 }
+        rule.waitUntil(5_000) { !model.state.value.busy }
+        tap("Emulation settings")
+        rule.onNodeWithText("Choose main folder").performScrollTo()
+        rule.waitUntil(5_000) { !model.state.value.busy }
         tap("Choose main folder")
         device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Use this folder", java.util.regex.Pattern.CASE_INSENSITIVE))), 10_000)
             ?.click() ?: error("Android folder-picker confirmation was not shown")
         device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Allow", java.util.regex.Pattern.CASE_INSENSITIVE))), 5_000)?.click()
         rule.waitUntil(5_000) { !model.state.value.busy && (model.state.value.folder != null || model.state.value.error != null) }
         check(model.state.value.error == null) { model.state.value.error.orEmpty() }
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emulation-browser").fetchSemanticsNodes().isNotEmpty() && !model.state.value.busy }
     }
     @Test fun previousReadOnlyGbaFolderRemainsReadable() = evidence("gba-legacy") {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
@@ -378,7 +381,6 @@ class ConsoleNavigationTest {
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         try {
             key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
-            visible("Recently played")
             chooseMainFolderUi()
             val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
             val uri = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)!!)

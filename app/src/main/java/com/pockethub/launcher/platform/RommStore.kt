@@ -7,6 +7,8 @@ import com.pockethub.launcher.data.RommClient
 import com.pockethub.launcher.data.RommContract
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.ServerGame
+import com.pockethub.launcher.data.ServerPlatform
+import com.pockethub.launcher.data.ServerCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import com.pockethub.launcher.data.readBytesBounded
@@ -18,9 +20,13 @@ import org.json.JSONObject
 import java.io.File
 import okhttp3.HttpUrl
 
-data class GameEntry(val key: String, val title: String, val local: GbaGame?, val remote: ServerGame?, val owned: Boolean, val favorite: Boolean)
+data class GameEntry(val key: String, val title: String, val local: GbaGame?, val remote: ServerGame?, val owned: Boolean, val favorite: Boolean) {
+    val platformSlug: String get() = remote?.platformSlug ?: local?.platformSlug ?: "gba"
+}
+/** Local mode never exposes a remote-only game, including during an outage. */
+fun libraryEntries(state: RommState, local: Boolean): List<GameEntry> = state.entries.filter { if (local || !state.online) it.local != null else it.remote != null }
 data class RommState(val address: String = "", val games: List<ServerGame> = emptyList(), val entries: List<GameEntry> = emptyList(),
-    val lastSync: Long = 0, val online: Boolean = false, val note: String = "Local library", val freeBytes: Long = 0)
+    val lastSync: Long = 0, val online: Boolean = false, val note: String = "Local library", val freeBytes: Long = 0, val platforms: List<ServerPlatform> = emptyList())
 data class RomTransfer(val key: String = "", val bytes: Long = 0, val total: Long = 0, val phase: String = "")
 
 class RommStore(private val context: Context, private val library: GbaLibrary, private val client: RommClient = RommClient()) {
@@ -48,17 +54,18 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         val j = runCatching { JSONObject(cache.openRead().use { it.readBytesBounded(32 * 1024 * 1024).toString(Charsets.UTF_8) }) }.getOrNull()
         val entries = j?.takeIf { it.optString("source") == source() }?.optJSONArray("games")
         val games = runCatching { entries?.let { a -> (0 until minOf(a.length(), 5000)).map { ServerGame.cached(a.getJSONObject(it)) } }.orEmpty() }.getOrDefault(emptyList())
-        RommState(address, games, lastSync = j?.optLong("synced") ?: 0, note = if (games.isEmpty()) "Connect and sync RomM" else "Cached catalogue / sync to check server", freeBytes = StatFs(context.filesDir.path).availableBytes)
+        val platforms = j?.optJSONArray("platforms")?.let { a -> (0 until minOf(a.length(), 1000)).mapNotNull { ServerPlatform.parse(a.getJSONObject(it)) } }.orEmpty()
+        RommState(address, games, lastSync = j?.optLong("synced") ?: 0, note = if (games.isEmpty()) "Connect and sync RomM" else "Offline", freeBytes = StatFs(context.filesDir.path).availableBytes, platforms = platforms)
     }
-    private fun saveCatalog(games: List<ServerGame>) {
-        val json = JSONObject().put("source", source()).put("synced", System.currentTimeMillis()).put("games", JSONArray(games.map { it.json() })).toString().toByteArray()
+    private fun saveCatalog(catalog: ServerCatalog) {
+        val json = JSONObject().put("source", source()).put("synced", System.currentTimeMillis()).put("games", JSONArray(catalog.games.map { it.json() })).put("platforms", JSONArray(catalog.platforms.map { it.json() })).toString().toByteArray()
         val output = cache.startWrite()
         try { output.write(json); cache.finishWrite(output) } catch (e: Exception) { cache.failWrite(output); throw e }
     }
     suspend fun connect(rawAddress: String, rawCredential: String): RommState {
         val base = RommContract.base(rawAddress)
         val credential = if (RommContract.credential(rawCredential.trim())) rawCredential.trim() else client.exchange(base, rawCredential.trim())
-        val games = client.catalog(base, credential)
+        val games = client.library(base, credential)
         withContext(Dispatchers.IO) {
             val previous = address.takeIf { it.isNotBlank() }?.let(RommContract::base)
             if (address != base.toString() || token(base) != credential) { cache.delete(); covers.listFiles()?.forEach { it.delete() } }
@@ -73,13 +80,18 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     suspend fun sync(): RommState {
         check(address.isNotBlank()) { "Connect RomM in Library setup first." }
         val base = RommContract.base(address)
-        val games = client.catalog(base, token(base))
+        val games = client.library(base, token(base))
         withContext(Dispatchers.IO) { saveCatalog(games) }
         return cached().copy(online = true, note = "Server catalogue synced")
     }
     suspend fun disconnect() = withContext(Dispatchers.IO) {
         address.takeIf { it.isNotBlank() }?.let { vault.put(credentialKey(RommContract.base(it)), "") }
         vault.put("romm-library", ""); preferences.edit().remove("address").apply(); cache.delete(); covers.listFiles()?.forEach { it.delete() }
+    }
+    suspend fun probe(): List<ServerPlatform> {
+        check(address.isNotBlank())
+        val base = RommContract.base(address)
+        return client.platforms(base, token(base))
     }
     suspend fun merge(local: List<GbaGame>, server: RommState): RommState = withContext(Dispatchers.IO) {
         val remaining = local.associateBy { it.documentId }.toMutableMap()
@@ -90,7 +102,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             var installed = remaining.values.firstOrNull { it.documentId == record?.optString("documentId") && it.size == remote.size }
             if (installed == null && remote.canDownload) {
                 installed = remaining.values.firstOrNull { candidate ->
-                    candidate.fileName == remote.fileName && candidate.size == remote.size && try { library.hash(candidate, remote.algorithm) == remote.hash }
+                    candidate.platformSlug == remote.platformSlug && candidate.fileName == remote.fileName && candidate.size == remote.size && try { library.hash(candidate, remote.algorithm) == remote.hash }
                     catch (e: Exception) { if (e is CancellationException) throw e; false }
                 }
                 if (installed != null) putRecord(key, installed, remote, false)
@@ -124,8 +136,8 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         try {
             client.download(base, token(base), game, stage) { progress(it, "Downloading") }
             progress(game.size, "Installing verified ROM")
-            val localName = "PH-${source()}-${game.id}-${game.hash.take(12)}.gba"
-            val installed = library.install(stage, localName, game.hash, game.algorithm)
+            val localName = "PH-${source()}-${game.id}-${game.hash.take(12)}.${ConsoleLibrary.extension(game.fileName)}"
+            val installed = library.install(stage, localName, game.hash, game.algorithm, game.platformSlug)
             putRecord(key(game), installed, game, true)
             if (key(game) in favorites()) preferences.edit().putStringSet("favorites", favorites() + installed.documentId).apply()
             return installed
@@ -142,15 +154,16 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         val local = entry.local ?: error("Download the game first.")
         entry.remote?.takeIf { it.canDownload }?.let { check(library.hash(local, it.algorithm) == it.hash) { "This ROM changed locally. Refresh or download a new copy." } }
     }
-    suspend fun cover(game: ServerGame, allowNetwork: Boolean): File? = coverMutex.withLock {
+    suspend fun cover(game: ServerGame, allowNetwork: Boolean, screenshot: Boolean = false): File? = coverMutex.withLock {
         withContext(Dispatchers.IO) {
-            if (address.isBlank() || game.cover.isBlank()) return@withContext null
+            val path = if (screenshot) game.screenshot else game.cover
+            if (address.isBlank() || path.isBlank()) return@withContext null
             val base = RommContract.base(address)
-            val name = RommContract.digest("SHA-256", (RommContract.source(base) + game.cover).toByteArray())
+            val name = RommContract.digest("SHA-256", (RommContract.source(base) + path).toByteArray())
             val file = File(covers, name)
             if (file.isFile) return@withContext file
             if (!allowNetwork || (covers.listFiles()?.sumOf { it.length() } ?: 0) > 64L * 1024 * 1024) return@withContext null
-            client.cover(base, token(base), game, file)
+            client.cover(base, token(base), game.copy(cover = path), file)
         }
     }
     fun cleanupStage() { File(root, "download.part").delete() }

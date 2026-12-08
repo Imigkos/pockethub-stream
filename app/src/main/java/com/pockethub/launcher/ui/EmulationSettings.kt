@@ -1,0 +1,67 @@
+package com.pockethub.launcher.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.pockethub.launcher.GbaViewModel
+import com.pockethub.launcher.platform.ConsoleLibrary
+import com.pockethub.launcher.platform.ExternalApps
+
+@Composable
+internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel()) {
+    val state by model.state.collectAsStateWithLifecycle()
+    val server by model.server.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var linkError by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) model.chooseFolder(uri) }
+    LaunchedEffect(model) { model.refresh() }
+    SettingsAction("Choose main folder", state.folder?.let { "Internal storage/$it" } ?: "Select ROMs in internal storage", {
+        runCatching { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")) }
+            .onFailure { linkError = "Android could not open the folder picker." }
+    }, first, enabled = !state.busy)
+    Text("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted single-file ROMs. SD cards and multi-file games are not supported yet.", color = Muted, fontSize = 12.sp)
+    (state.error ?: linkError)?.let { Text(it, color = Coral, fontSize = 12.sp) }
+    if (state.legacyFolder) Text("Your previous GBA folder is still readable. Select its parent folder to enable other consoles and downloads.", color = Muted, fontSize = 12.sp)
+    RommSetup(model)
+    Spacer(Modifier.height(5.dp))
+    Text("EMULATORS", color = Lime, fontSize = 12.sp)
+    SettingsAction("RetroArch", if (state.emulatorPackage == null) "Install the official Android version" else "Open core downloader and device controls", {
+        if (state.emulatorPackage == null) runCatching { ExternalApps(context).openUrl("https://www.retroarch.com/?page=platforms") }.onFailure { linkError = "Open retroarch.com in your browser." }
+        else model.openEmulator()
+    })
+    if (state.emulators.size > 1) state.emulators.forEach { emulator ->
+        SettingsAction(emulator.packageName, "RetroArch installation", { model.chooseEmulator(emulator.packageName) }, selected = emulator.packageName == state.emulatorPackage)
+    }
+    val consoles = (server.platforms.map { it.slug } + state.games.map { it.platformSlug } + "gba").distinct()
+    consoles.forEach { slug ->
+        SettingsAction(server.platforms.firstOrNull { it.slug == slug }?.name ?: ConsoleLibrary.name(slug),
+            model.core(slug).ifBlank { "Choose a RetroArch core" }, { editing = slug })
+    }
+    Text("Install each selected core inside RetroArch: Online Updater > Core Downloader. Keep its default core directory. Some consoles need BIOS files or a standalone emulator; discovering a console on RomM does not install an emulator.", color = Muted, fontSize = 12.sp)
+    Text("Sound without picture: test the same game directly in RetroArch, change Settings > Drivers > Video (vulkan or gl), save configuration and restart RetroArch. Saves remain in RetroArch; cloud save sync is not included yet.", color = Muted, fontSize = 12.sp)
+    if (editing != null) {
+        val slug = editing!!
+        var core by remember(slug) { mutableStateOf(model.core(slug)) }
+        val focus = remember { FocusRequester() }
+        ConsoleAlertDialog(onDismissRequest = { editing = null }, initialFocus = focus, focusConfirm = false,
+            title = { Text(ConsoleLibrary.name(slug)) }, text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("RetroArch core name, for example mgba or snes9x. Install the core in RetroArch before playing.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(core, { core = it.lowercase().take(60) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("Core name") })
+                    HubButton("Use default", { core = ConsoleLibrary.core(slug) })
+                }
+            }, confirmButton = { TextButton(onClick = { model.chooseCore(slug, core); editing = null }, enabled = ConsoleLibrary.validCore(core) && !state.busy) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+    }
+}

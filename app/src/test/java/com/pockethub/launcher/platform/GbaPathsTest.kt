@@ -21,7 +21,7 @@ class GbaPathsTest {
         }
     }
     @Test fun siblingPrefixesSubfoldersAndZipFilesAreNotLaunchable() {
-        listOf("primary:ROMs/GBA2/test.gba", "primary:ROMs/GBA/sub/test.gba", "primary:ROMs/GBA/test.zip", "primary:ROMs/GBA/test.gba.zip").forEach {
+        listOf("primary:ROMs/GBA2/test.gba", "primary:ROMs/GBA/sub/test.gba", "primary:ROMs/GBA/test.7z", "primary:ROMs/GBA/test.gba.7z").forEach {
             assertFailsWith<IllegalArgumentException> { GbaPaths.gameRelative("primary:ROMs/GBA", it) }
         }
     }

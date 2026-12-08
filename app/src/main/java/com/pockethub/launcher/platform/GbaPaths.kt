@@ -14,7 +14,7 @@ internal object GbaPaths {
         val folder = relative(folderId)
         val game = relative(documentId)
         require(game.startsWith("$folder/") && '/' !in game.removePrefix("$folder/")) { "The game must be directly inside the selected GBA folder." }
-        require(game.endsWith(".gba", ignoreCase = true)) { "Only extracted .gba files are supported in this first version." }
+        require(game.endsWith(".gba", ignoreCase = true) || game.endsWith(".zip", ignoreCase = true)) { "Use .gba files or a ZIP containing one GBA game." }
         return game
     }
     fun mainFolder(documentId: String): String = relative(documentId).also {

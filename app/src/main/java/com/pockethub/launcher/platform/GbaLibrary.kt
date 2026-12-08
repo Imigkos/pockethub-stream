@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
+import com.pockethub.launcher.data.GbaZip
 import java.io.File
 import org.json.JSONArray
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-data class GbaGame(val documentId: String, val title: String, val fileName: String, val path: String, val size: Long = 0)
+data class GbaGame(val documentId: String, val title: String, val fileName: String, val path: String, val size: Long = 0, val platformSlug: String = "gba")
 data class GbaEmulator(val packageName: String, val corePath: String)
 data class GbaLibraryState(
     val busy: Boolean = false,
@@ -103,12 +104,16 @@ class GbaLibrary(private val context: Context) {
             }
         }
         val games = mutableListOf<GbaGame>()
-        children(tree, consoleId).forEach { document ->
-            if (document.directory || !document.name.endsWith(".gba", true) || document.size == 0L) return@forEach
-            val relative = GbaPaths.gameRelative(consoleId, document.id)
-            @Suppress("DEPRECATION")
-            val path = File(Environment.getExternalStorageDirectory(), relative).absolutePath
-            games += GbaGame(document.id, GbaPaths.title(document.name), document.name, path, document.size ?: 0)
+        val consoles = if (legacy) listOf(Document(consoleId, "GBA", true, null)) else children(tree, treeId).filter { it.directory && runCatching { ConsoleLibrary.slug(it.name) }.isSuccess }
+        consoles.forEach { console ->
+            val platform = ConsoleLibrary.slug(console.name)
+            children(tree, console.id).forEach game@{ document ->
+                if (document.directory || !ConsoleLibrary.accepts(platform, document.name) || document.size == 0L) return@game
+                val relative = if (legacy) GbaPaths.gameRelative(console.id, document.id) else ConsoleLibrary.relative(treeId, document.id, platform)
+                @Suppress("DEPRECATION")
+                val path = File(Environment.getExternalStorageDirectory(), relative).absolutePath
+                games += GbaGame(document.id, document.name.substringBeforeLast('.').replace('_', ' ').trim(), document.name, path, document.size ?: 0, platform)
+            }
         }
         val sorted = games.distinctBy { it.documentId }.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }
         GbaLibraryState(folder = folder, games = sorted, recent = GbaHistory.visible(sorted, history()), legacyFolder = legacy, gameFolder = GbaPaths.relative(consoleId),
@@ -142,13 +147,19 @@ class GbaLibrary(private val context: Context) {
         require(packageName in PACKAGES)
         preferences.edit().putString("emulator", packageName).apply()
     }
+    fun core(platform: String): String = preferences.getString("core:${ConsoleLibrary.slug(platform)}", null) ?: ConsoleLibrary.core(platform)
+    fun chooseCore(platform: String, core: String) {
+        require(ConsoleLibrary.validCore(core)) { "Use a RetroArch core name with letters, digits and underscores." }
+        preferences.edit().putString("core:${ConsoleLibrary.slug(platform)}", core).apply()
+    }
 
     suspend fun checkGame(game: GbaGame) = withContext(Dispatchers.IO) {
         val tree = savedTree() ?: error("Choose your main ROM folder first.")
-        if (preferences.contains(ROOT_KEY)) GbaPaths.rootGameRelative(DocumentsContract.getTreeDocumentId(tree), game.documentId)
+        if (preferences.contains(ROOT_KEY)) ConsoleLibrary.relative(DocumentsContract.getTreeDocumentId(tree), game.documentId, game.platformSlug)
         else GbaPaths.gameRelative(DocumentsContract.getTreeDocumentId(tree), game.documentId)
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, game.documentId)
-        resolver.openInputStream(uri)?.use { check(it.read() >= 0) { "This ROM is empty. Replace it and refresh." } }
+        val coroutine = currentCoroutineContext()
+        resolver.openInputStream(uri)?.use { if (ConsoleLibrary.extension(game.fileName) == "zip") GbaZip.digest(it, "SHA-1") { coroutine.ensureActive() } else check(it.read() >= 0) { "This ROM is empty. Replace it and refresh." } }
             ?: error("The ROM was moved or folder access was lost. Choose the folder again.")
     }
 
@@ -157,7 +168,9 @@ class GbaLibrary(private val context: Context) {
             ?: error("RetroArch is not installed. Open GBA setup first.")
         // Documented RetroArch launcher interface. Its private core is loaded by RetroArch;
         // PocketHub never reads that directory or changes the emulator's configuration/saves.
-        context.startActivity(launchIntent(game, emulator))
+        val core = core(game.platformSlug)
+        check(core.isNotBlank()) { "Choose an emulator core for ${ConsoleLibrary.name(game.platformSlug)} in Settings > Emulation." }
+        context.startActivity(launchIntent(game, emulator.copy(corePath = emulator.corePath.substringBeforeLast('/') + "/${core}_libretro_android.so")))
     }
 
     fun openEmulator(packageName: String) {
@@ -168,21 +181,29 @@ class GbaLibrary(private val context: Context) {
     suspend fun hash(game: GbaGame, algorithm: String): String = withContext(Dispatchers.IO) {
         val tree = savedTree() ?: error("Choose the main ROM folder first.")
         val id = DocumentsContract.getTreeDocumentId(tree)
-        if (preferences.contains(ROOT_KEY)) GbaPaths.rootGameRelative(id, game.documentId) else GbaPaths.gameRelative(id, game.documentId)
+        if (preferences.contains(ROOT_KEY)) ConsoleLibrary.relative(id, game.documentId, game.platformSlug) else GbaPaths.gameRelative(id, game.documentId)
         val hash = java.security.MessageDigest.getInstance(algorithm)
+        val coroutine = currentCoroutineContext()
         resolver.openInputStream(DocumentsContract.buildDocumentUriUsingTree(tree, game.documentId))?.use { input ->
+            if (ConsoleLibrary.extension(game.fileName) == "zip") return@withContext GbaZip.digest(input, algorithm) { coroutine.ensureActive() }
             val buffer = ByteArray(32768)
             while (true) { currentCoroutineContext().ensureActive(); val n = input.read(buffer); if (n < 0) break; hash.update(buffer, 0, n) }
         } ?: error("The local ROM is no longer readable.")
         hash.digest().joinToString("") { "%02x".format(it) }
     }
-    suspend fun install(file: File, localName: String, expected: String, algorithm: String): GbaGame = withContext(Dispatchers.IO) {
+    suspend fun install(file: File, localName: String, expected: String, algorithm: String, platform: String = "gba"): GbaGame = withContext(Dispatchers.IO) {
         check(preferences.contains(ROOT_KEY)) { "Choose the main ROM folder again before downloading games." }
         val tree = savedTree() ?: error("Choose the main ROM folder first.")
-        val snapshot = read()
-        val consoleId = "primary:${snapshot.gameFolder ?: error("GBA folder is not ready.") }"
+        val slug = ConsoleLibrary.slug(platform)
+        val rootId = DocumentsContract.getTreeDocumentId(tree)
+        val folder = ConsoleLibrary.folder(slug)
+        val consoleId = children(tree, rootId).firstOrNull { it.directory && it.name.equals(folder, true) }?.id ?: run {
+            val rootUri = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+            val created = DocumentsContract.createDocument(resolver, rootUri, DocumentsContract.Document.MIME_TYPE_DIR, folder) ?: error("Cannot create $folder folder.")
+            DocumentsContract.getDocumentId(created)
+        }
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, consoleId)
-        require(Regex("PH-[a-f0-9]{16}-[0-9]+-[a-f0-9]{12}(?:-[a-f0-9-]{36})?\\.gba").matches(localName))
+        require(Regex("PH-[a-f0-9]{16}-[0-9]+-[a-f0-9]{12}\\.[a-z0-9]{2,4}").matches(localName) && ConsoleLibrary.accepts(slug, localName))
         // A unique staging document has no .gba extension and cannot enter the playable library.
         val stage = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", ".pockethub-${java.util.UUID.randomUUID()}.part") ?: error("Cannot create a download in the GBA folder.")
         var completed = false
@@ -197,18 +218,21 @@ class GbaLibrary(private val context: Context) {
             }
             // Recheck the staged copy before it receives a playable extension.
             val digest = java.security.MessageDigest.getInstance(algorithm)
-            resolver.openInputStream(stage)?.use { input -> val buffer = ByteArray(32768); while (true) { currentCoroutineContext().ensureActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
-                ?: error("Cannot verify the downloaded ROM.")
-            check(digest.digest().joinToString("") { "%02x".format(it) } == expected) { "Copied ROM failed verification." }
+            val coroutine = currentCoroutineContext()
+            val actual = resolver.openInputStream(stage)?.use { input ->
+                if (ConsoleLibrary.extension(localName) == "zip") GbaZip.digest(input, algorithm) { coroutine.ensureActive() }
+                else { val buffer = ByteArray(32768); while (true) { coroutine.ensureActive(); val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }; digest.digest().joinToString("") { "%02x".format(it) } }
+            } ?: error("Cannot verify the downloaded ROM.")
+            check(actual == expected) { "Copied ROM failed verification." }
             val entries = children(tree, consoleId)
             // Never replace a user's ROM. A collision receives a fresh app-owned name.
-            val safeName = if (entries.any { it.name.equals(localName, true) }) localName.dropLast(4) + "-${java.util.UUID.randomUUID()}.gba" else localName
+            val safeName = if (entries.any { it.name.equals(localName, true) }) localName.substringBeforeLast('.') + "-${java.util.UUID.randomUUID()}." + ConsoleLibrary.extension(localName) else localName
             val installed = DocumentsContract.renameDocument(resolver, stage, safeName) ?: error("Cannot finish installing the ROM.")
             completed = true
             val docId = DocumentsContract.getDocumentId(installed)
-            val relative = GbaPaths.rootGameRelative(DocumentsContract.getTreeDocumentId(tree), docId)
+            val relative = ConsoleLibrary.relative(rootId, docId, slug)
             @Suppress("DEPRECATION")
-            GbaGame(docId, GbaPaths.title(safeName), relative.substringAfterLast('/'), File(Environment.getExternalStorageDirectory(), relative).absolutePath, file.length())
+            GbaGame(docId, safeName.substringBeforeLast('.'), relative.substringAfterLast('/'), File(Environment.getExternalStorageDirectory(), relative).absolutePath, file.length(), slug)
         } finally { if (!completed) runCatching { DocumentsContract.deleteDocument(resolver, stage) } }
     }
     suspend fun removeOwned(game: GbaGame, expected: String, algorithm: String) = withContext(Dispatchers.IO) {

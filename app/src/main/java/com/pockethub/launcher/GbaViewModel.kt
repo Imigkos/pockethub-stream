@@ -29,6 +29,11 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     private var operationJob: Job? = null
     private val mutableState = MutableStateFlow(GbaLibraryState())
     val state = mutableState.asStateFlow()
+    private var connectionJob: Job? = null
+    val localView = MutableStateFlow(false)
+    fun localView(value: Boolean) { localView.value = value }
+    fun core(platform: String): String = library.core(platform)
+    fun chooseCore(platform: String, value: String) = operation { library.chooseCore(platform, value); apply(library.read(), mutableServer.value) }
 
     private fun operation(block: suspend () -> Unit) {
         if (mutableState.value.busy) return
@@ -54,7 +59,13 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         // Hide stale entries on permission loss rather than presenting them as playable.
         mutableState.value = mutableState.value.copy(games = emptyList(), recent = emptyList())
         mutableServer.value = mutableServer.value.copy(entries = mutableServer.value.entries.map { it.copy(local = null, owned = false) })
-        apply(library.read())
+        apply(library.read(), mutableServer.value.takeIf { it.address.isNotBlank() && it.address == store.address })
+    }
+    fun refreshLibrary() = operation {
+        val snapshot = library.read()
+        val remote = if (store.address.isBlank()) store.cached() else try { store.sync() }
+            catch (e: Exception) { if (e is CancellationException) throw e; store.cached().copy(online = false, note = "Offline") }
+        apply(snapshot, remote)
     }
     fun chooseFolder(uri: Uri) = operation { apply(library.chooseFolder(uri)) }
     fun chooseEmulator(packageName: String) { library.chooseEmulator(packageName); mutableState.value = mutableState.value.copy(emulatorPackage = packageName) }
@@ -78,6 +89,24 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         try { val remote = store.sync(); apply(library.read(), remote) }
         catch (e: Exception) { mutableServer.value = mutableServer.value.copy(online = false, note = "Server unavailable / cached catalogue"); throw e }
     }
+    /** A lightweight authenticated probe runs only while Emulation is resumed. */
+    fun checkConnection() {
+        if (connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
+        connectionJob = viewModelScope.launch {
+            try {
+                val platforms = store.probe()
+                if (mutableState.value.busy) return@launch
+                if (!mutableServer.value.online || platforms != mutableServer.value.platforms) {
+                    val remote = store.sync()
+                    if (!mutableState.value.busy) apply(library.read(), remote)
+                } else mutableServer.value = mutableServer.value.copy(online = true)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableServer.value = mutableServer.value.copy(online = false, note = "Offline")
+            } finally { if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false) }
+        }
+    }
+    fun stopConnectionChecks() { connectionJob?.cancel() }
     fun disconnectServer() = operation { store.disconnect(); apply(library.read()) }
     fun favorite(entry: GameEntry) = operation { store.favorite(entry); apply(library.read(), mutableServer.value) }
     fun download(entry: GameEntry, playAfter: Boolean) = operation {
@@ -101,5 +130,5 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun cancelDownload() { if (mutableTransfer.value.phase == "Downloading") { operationJob?.cancel(); store.cancelDownload() } }
     fun remove(entry: GameEntry) = operation { store.remove(entry); apply(library.read(), mutableServer.value) }
-    suspend fun cover(game: ServerGame): File? = try { store.cover(game, true) } catch (e: Exception) { if (e is CancellationException) throw e; null }
+    suspend fun cover(game: ServerGame, screenshot: Boolean = false): File? = try { store.cover(game, mutableServer.value.online, screenshot) } catch (e: Exception) { if (e is CancellationException) throw e; null }
 }

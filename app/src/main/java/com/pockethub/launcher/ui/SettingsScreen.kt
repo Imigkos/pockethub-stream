@@ -41,7 +41,7 @@ import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
-private val categories = listOf("Device", "Appearance", "Connection", "Updates", "Advanced", "About")
+private val categories = listOf("Device", "Appearance", "Connection", "Updates", "Emulation", "Advanced", "About")
 
 @Composable
 internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtEntry?, onBack: () -> Unit,
@@ -190,6 +190,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Update service setup", "Server address and read token", { advanced = "Updates" })
                             Text("PocketHub ${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(12.dp))
                         }
+                        "Emulation" -> EmulationSettings(Modifier.focusRequester(contentFocus))
                         "Advanced" -> {
                             SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus))
                             SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" })
@@ -208,7 +209,6 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                 }
             }
         }
-        Text("A  Select     B  Back     L1 / R1  Category     D-pad  Navigate", color = Muted, fontSize = 10.sp)
     }
     if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
     if (checkingConnection) ConnectionCheckDialog(diagnostics, model::runConnectionCheck) { checkingConnection = false; model.cancelConnectionCheck() }

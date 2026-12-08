@@ -75,6 +75,7 @@ fun HubApp(model: HubViewModel) {
         val update by model.update.collectAsStateWithLifecycle()
         var page by rememberSaveable { mutableStateOf("Home") }
         LaunchedEffect(page) { if (page == "GBA") page = "Emulation" }
+        var settingsReturn by rememberSaveable { mutableStateOf("Home") }
         var settingsCategory by rememberSaveable { mutableStateOf("Device") }
         var quick by remember { mutableStateOf(false) }
         var tailscale by remember { mutableStateOf(false) }
@@ -88,7 +89,7 @@ fun HubApp(model: HubViewModel) {
             page = pages[Math.floorMod(pages.indexOf(page) + delta, pages.size)]
         }
         fun showAppActions(component: String) { selected = component; appActions = component }
-        fun settings(category: String = "Device") { model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
+        fun settings(category: String = "Device") { settingsReturn = if (page == "Emulation") "Emulation" else "Home"; model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
         LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
@@ -140,10 +141,10 @@ fun HubApp(model: HubViewModel) {
             }) {
                 ConsoleBackdrop(wallpaper, config.reducedMotion, config.artworkDimPercent)
                 if (page == "Settings") {
-                    SettingsScreen(model, config, game, { page = "Home" }, { picker.launch(arrayOf("*/*")) },
+                    SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ConsoleHeader(page, update.release != null, { page = it }, { quick = true }, { settings() }, { settings("Updates") })
                         if (page == "Home") {
                             Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -164,17 +165,13 @@ fun HubApp(model: HubViewModel) {
                                 }
                             }
                         } else if (page == "Emulation") {
-                            EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth())
+                            EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") })
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
                                 model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
                                 Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (page == "Emulation") "A  Select / Play     B  Back" else if (apps.any { it.component == selected }) "A  Open     B  Back     X  Pin     Select  Actions" else "A  Select     B  Back", color = Muted, fontSize = 10.sp)
-                            Spacer(Modifier.weight(1f)); Text(if (page == "Apps") "L1 / R1  Tabs     L2 / R2  Shelves     Y  Menu     Start  Settings" else "L1 / R1  Tabs     Y  Menu     Start  Settings", color = Muted, fontSize = 10.sp)
-                        }
                     }
                 }
             }

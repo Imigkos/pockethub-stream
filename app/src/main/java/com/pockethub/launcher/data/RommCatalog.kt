@@ -16,23 +16,38 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import com.pockethub.launcher.platform.ConsoleLibrary
+
+data class ServerPlatform(val id: Long, val slug: String, val name: String) {
+    fun json() = JSONObject().put("id", id).put("slug", slug).put("name", name)
+    companion object {
+        fun parse(j: JSONObject): ServerPlatform? = runCatching {
+            val slug = ConsoleLibrary.slug(j.getString("slug"))
+            ServerPlatform(j.getLong("id"), slug, j.optString("name").takeUnless { it.isBlank() || it == "null" }?.take(100) ?: ConsoleLibrary.name(slug))
+        }.getOrNull()?.takeIf { it.id > 0 }
+    }
+}
+data class ServerCatalog(val platforms: List<ServerPlatform>, val games: List<ServerGame>)
 
 data class ServerGame(val id: Long, val fileId: Long, val title: String, val fileName: String, val size: Long,
-    val sha1: String, val md5: String, val summary: String, val genres: String, val cover: String) {
+    val sha1: String, val md5: String, val summary: String, val genres: String, val cover: String,
+    val platformSlug: String = "gba", val platformName: String = "Game Boy Advance", val screenshot: String = "", val year: String = "", val transferSupported: Boolean = true) {
     val hash: String get() = sha1.ifBlank { md5 }
     val algorithm: String get() = if (sha1.isNotBlank()) "SHA-1" else "MD5"
     val key: String get() = "$id-$hash"
-    val canDownload: Boolean get() = hash.isNotBlank()
+    val canDownload: Boolean get() = hash.isNotBlank() && transferSupported && fileId > 0 && size in 1..RommContract.MAX_ROM
     fun json() = JSONObject().put("id", id).put("fileId", fileId).put("title", title).put("fileName", fileName)
         .put("size", size).put("sha1", sha1).put("md5", md5).put("summary", summary).put("genres", genres).put("cover", cover)
+        .put("platformSlug", platformSlug).put("platformName", platformName).put("screenshot", screenshot).put("year", year).put("transferSupported", transferSupported)
     companion object {
         fun cached(j: JSONObject) = ServerGame(j.getLong("id"), j.getLong("fileId"), j.getString("title"), j.getString("fileName"),
-            j.getLong("size"), j.getString("sha1"), j.getString("md5"), j.getString("summary"), j.getString("genres"), j.getString("cover"))
+            j.getLong("size"), j.getString("sha1"), j.getString("md5"), j.getString("summary"), j.getString("genres"), j.getString("cover"),
+            ConsoleLibrary.slug(j.optString("platformSlug", "gba")), j.optString("platformName", "Game Boy Advance"), j.optString("screenshot"), j.optString("year"), j.optBoolean("transferSupported", true))
     }
 }
 
 object RommContract {
-    const val MAX_ROM = 64L * 1024 * 1024
+    const val MAX_ROM = 512L * 1024 * 1024
     fun base(value: String): HttpUrl {
         val uri = PrivateEndpoints.parse(value)
         require(uri.rawPath.isNullOrEmpty() || uri.rawPath == "/") { "Use the RomM server address without a subpath." }
@@ -49,30 +64,38 @@ object RommContract {
     fun download(base: HttpUrl, game: ServerGame): HttpUrl = base.newBuilder().addPathSegments("api/roms").addPathSegment(game.id.toString())
         .addPathSegment("content").addPathSegment(game.fileName).addQueryParameter("file_ids", game.fileId.toString()).build()
     fun parse(j: JSONObject): ServerGame? {
-        if (j.optString("platform_slug") != "gba" || j.optBoolean("has_multiple_files") || j.optBoolean("missing_from_fs")) return null
-        val files = j.optJSONArray("files") ?: return null
+        val slug = runCatching { ConsoleLibrary.slug(j.getString("platform_slug")) }.getOrNull() ?: return null
+        if (j.optBoolean("missing_from_fs")) return null
+        val files = j.optJSONArray("files") ?: JSONArray()
         val candidates = (0 until files.length()).mapNotNull { files.optJSONObject(it) }.filter {
-            it.optString("file_name").endsWith(".gba", true) && !it.optBoolean("missing_from_fs") && it.optString("category", "game") in listOf("game", "null", "")
+            !it.optBoolean("missing_from_fs") && it.optString("category", "game") in listOf("game", "null", "")
         }
-        if (candidates.size != 1) return null
-        val f = candidates.single()
-        val name = f.optString("file_name")
-        val size = f.optLong("file_size_bytes")
-        if (name.length !in 5..200 || name.any { it == '/' || it == '\\' || it.isISOControl() } || name in listOf(".", "..") || size !in 1..MAX_ROM) return null
+        val f = candidates.firstOrNull() ?: JSONObject()
+        val name = f.optString("file_name", j.optString("fs_name"))
+        val size = f.optLong("file_size_bytes", j.optLong("fs_size_bytes"))
+        if (name.length !in 1..200 || name.any { it == '/' || it == '\\' || it.isISOControl() } || name in listOf(".", "..")) return null
         val id = j.optLong("id"); val fileId = f.optLong("id")
-        if (id <= 0 || fileId <= 0) return null
+        if (id <= 0) return null
         fun hash(field: String, length: Int): String {
             val own = f.optString(field).lowercase(java.util.Locale.ROOT)
             val fallback = j.optString(field).lowercase(java.util.Locale.ROOT)
             return listOf(own, fallback).firstOrNull { Regex("[a-f0-9]{$length}").matches(it) }.orEmpty()
         }
-        val title = j.optString("name").takeUnless { it.isBlank() || it == "null" } ?: name.dropLast(4)
-        val genres = j.optJSONObject("metadatum")?.optJSONArray("genres")
+        val title = j.optString("name").takeUnless { it.isBlank() || it == "null" } ?: name.substringBeforeLast('.')
+        val metadata = j.optJSONObject("metadatum")
+        val genres = metadata?.optJSONArray("genres")
+        val year = metadata?.optLong("first_release_date", 0)?.takeIf { it > 0 }?.let { millis ->
+            runCatching { java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).year.toString() }.getOrDefault("")
+        }.orEmpty()
         return ServerGame(id, fileId, title.take(200), name, size, hash("sha1_hash", 40), hash("md5_hash", 32),
             j.optString("summary").takeUnless { it == "null" }.orEmpty().take(4000),
             genres?.let { a -> (0 until minOf(a.length(), 12)).map { a.optString(it).take(60) }.joinToString(" / ") }.orEmpty(),
             j.optString("path_cover_small").takeUnless { it.isBlank() || it == "null" }
-                ?: j.optString("path_cover_large").takeUnless { it == "null" }.orEmpty()).let { game -> game.copy(cover = game.cover.takeIf { it.length <= 1024 }.orEmpty()) }
+                ?: j.optString("path_cover_large").takeUnless { it == "null" }.orEmpty(),
+            platformSlug = slug, platformName = ConsoleLibrary.name(slug),
+            screenshot = j.optJSONArray("merged_screenshots")?.optString(0)?.takeIf { it != "null" && it.length <= 1024 }.orEmpty(), year = year,
+            transferSupported = candidates.size == 1 && !j.optBoolean("has_multiple_files") && ConsoleLibrary.accepts(slug, name)
+        ).let { game -> game.copy(cover = game.cover.takeIf { it.length <= 1024 }.orEmpty()) }
     }
     fun digest(algorithm: String, bytes: ByteArray): String = MessageDigest.getInstance(algorithm).digest(bytes).joinToString("") { "%02x".format(it) }
 }
@@ -88,23 +111,29 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
         val raw = PrivateHttp.text(client, Request.Builder().url(base.newBuilder().addPathSegments("api/client-tokens/exchange").build()).post(body).build(), 16_384)
         JSONObject(raw).getString("raw_token").also { check(RommContract.credential(it)) { "RomM returned an unsupported token." } }
     }
-    suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> = withContext(Dispatchers.IO) {
-        val platforms = JSONArray(PrivateHttp.text(client, request(base.newBuilder().addPathSegment("api").addPathSegment("platforms").build(), token), 1_048_576))
-        val platform = (0 until platforms.length()).map { platforms.getJSONObject(it) }.firstOrNull { it.optString("slug") == "gba" } ?: return@withContext emptyList()
+    suspend fun platforms(base: HttpUrl, token: String): List<ServerPlatform> = withContext(Dispatchers.IO) {
+        val array = JSONArray(PrivateHttp.text(client, request(base.newBuilder().addPathSegments("api/platforms").build(), token), 1_048_576))
+        (0 until minOf(array.length(), 1000)).mapNotNull { ServerPlatform.parse(array.getJSONObject(it)) }.distinctBy { it.slug }
+    }
+    suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> = library(base, token).games
+    suspend fun library(base: HttpUrl, token: String): ServerCatalog = withContext(Dispatchers.IO) {
+        val platforms = platforms(base, token)
         val result = linkedMapOf<Long, ServerGame>()
         var offset = 0
         repeat(50) {
-            val url = base.newBuilder().addPathSegments("api/roms").addQueryParameter("platform_ids", platform.getLong("id").toString())
+            val url = base.newBuilder().addPathSegments("api/roms")
                 .addQueryParameter("limit", "100").addQueryParameter("offset", offset.toString()).addQueryParameter("with_files", "true")
                 .addQueryParameter("with_provider_metadata", "false").addQueryParameter("with_char_index", "false").addQueryParameter("with_rom_id_index", "false").build()
             val response = JSONObject(PrivateHttp.text(client, request(url, token), 4 * 1024 * 1024))
             val page = response.getJSONArray("items")
-            for (i in 0 until page.length()) RommContract.parse(page.getJSONObject(i))?.let { game -> result[game.id] = game }
+            for (i in 0 until page.length()) RommContract.parse(page.getJSONObject(i))?.let { game ->
+                result[game.id] = game.copy(platformName = platforms.firstOrNull { it.slug == game.platformSlug }?.name ?: game.platformName)
+            }
             val total = response.optLong("total", -1)
-            if (page.length() < 100 || (total >= 0 && offset + page.length() >= total)) return@withContext result.values.toList()
+            if (page.length() < 100 || (total >= 0 && offset + page.length() >= total)) return@withContext ServerCatalog(platforms, result.values.toList())
             offset += page.length()
         }
-        error("The GBA catalogue exceeds 5,000 entries. Narrow the server library first.")
+        error("The catalogue exceeds 5,000 entries. Narrow the server library first.")
     }
     suspend fun download(base: HttpUrl, token: String, game: ServerGame, destination: File, progress: (Long) -> Unit): File = withContext(Dispatchers.IO) {
         require(game.canDownload) { "Run a RomM scan with hash calculation before downloading this game." }
@@ -129,7 +158,10 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
                 } }
             }
             check(count == game.size) { "Download was interrupted. Retry when connected." }
-            val actual = hash.digest().joinToString("") { "%02x".format(it) }
+            val coroutine = currentCoroutineContext()
+            // RomM hashes a ZIP's decompressed game, not its compressed transfer bytes.
+            val actual = if (ConsoleLibrary.extension(game.fileName) == "zip") destination.inputStream().use { GbaZip.digest(it, game.algorithm) { coroutine.ensureActive() } }
+                else hash.digest().joinToString("") { "%02x".format(it) }
             check(actual == game.hash) { "ROM checksum failed. No game was installed; refresh and retry." }
             destination
         } catch (e: Exception) { destination.delete(); throw e } finally { activeDownload = null }

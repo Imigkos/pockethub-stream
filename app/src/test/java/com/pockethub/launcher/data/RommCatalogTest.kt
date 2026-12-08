@@ -25,15 +25,21 @@ class RommCatalogTest {
         assertEquals("SHA-1", game.algorithm); assertTrue(game.canDownload)
         assertEquals(game, ServerGame.cached(JSONObject(game.json().toString())))
     }
-    @Test fun excludesUnsupportedConsolesArchivesMultipleFilesMissingAndOversizeGames() {
-        assertNull(RommContract.parse(fixture().put("platform_slug", "snes")))
-        assertNull(RommContract.parse(fixture().put("has_multiple_files", true)))
+    @Test fun retainsEveryConsoleButBlocksUnsafeOrUnsupportedDownloads() {
+        val snes = fixture().put("platform_slug", "snes"); snes.getJSONArray("files").getJSONObject(0).put("file_name", "Adventure.sfc")
+        assertEquals("snes", RommContract.parse(snes)!!.platformSlug)
+        assertTrue(RommContract.parse(snes)!!.canDownload)
+        assertFalse(RommContract.parse(fixture().put("has_multiple_files", true))!!.canDownload)
         assertNull(RommContract.parse(fixture().put("missing_from_fs", true)))
-        listOf("../game.gba", "bad\\game.gba", "game.zip", "bad\ngame.gba").forEach { name ->
+        listOf("../game.gba", "bad\\game.gba", "bad\ngame.gba").forEach { name ->
             val f = fixture(); f.getJSONArray("files").getJSONObject(0).put("file_name", name); assertNull(RommContract.parse(f))
         }
-        val f = fixture(); f.getJSONArray("files").getJSONObject(0).put("file_size_bytes", RommContract.MAX_ROM + 1)
-        assertNull(RommContract.parse(f))
+        val zip = fixture(); zip.getJSONArray("files").getJSONObject(0).put("file_name", "game.7z")
+        assertFalse(RommContract.parse(zip)!!.canDownload)
+        val large = fixture(); large.getJSONArray("files").getJSONObject(0).put("file_size_bytes", RommContract.MAX_ROM + 1)
+        assertFalse(RommContract.parse(large)!!.canDownload)
+        val game = RommContract.parse(fixture().put("merged_screenshots", JSONArray(listOf("/assets/romm/resources/7/screen.png"))))!!
+        assertEquals("/assets/romm/resources/7/screen.png", ServerGame.cached(game.json()).screenshot)
     }
     @Test fun missingHashesStayVisibleButCannotDownloadAndMd5FallbackWorks() {
         val f = fixture(); val file = f.getJSONArray("files").getJSONObject(0)
@@ -63,7 +69,7 @@ class RommCatalogTest {
             assertEquals("/api/platforms", server.takeRequest().path)
             val request = server.takeRequest()
             assertEquals("true", request.requestUrl!!.queryParameter("with_files"))
-            assertEquals("2", request.requestUrl!!.queryParameter("platform_ids"))
+            assertNull(request.requestUrl!!.queryParameter("platform_ids"))
             assertEquals("Bearer $token", request.getHeader("Authorization"))
             assertFalse(request.path!!.contains(token))
         }
