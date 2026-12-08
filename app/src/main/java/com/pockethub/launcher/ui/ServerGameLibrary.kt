@@ -132,6 +132,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, selected: String?, select: (
     val entry = server.entries.firstOrNull { it.key == details }
     if (entry != null && !remove) ConsoleAlertDialog(onDismissRequest = { details = null }, title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            state.error?.let { Text(it, color = Coral, fontSize = 12.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 GameCover(entry, model, Modifier.size(82.dp, 115.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

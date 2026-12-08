@@ -250,6 +250,10 @@ class ConsoleNavigationTest {
         val data = ByteArray(32)
         val digest = com.pockethub.launcher.data.RommContract.digest("SHA-1", data)
         val token = "rmm_" + "a".repeat(64)
+        val art = Bitmap.createBitmap(72, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(54, 91, 135)) }
+        android.graphics.Canvas(art).drawText("GBA", 10f, 60f, android.graphics.Paint().apply { color = android.graphics.Color.YELLOW; textSize = 24f })
+        val coverBytes = java.io.ByteArrayOutputStream().also { art.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        art.recycle()
         val methods = java.util.concurrent.CopyOnWriteArrayList<String>()
         server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
@@ -257,8 +261,9 @@ class ConsoleNavigationTest {
                 if (request.getHeader("Authorization") != "Bearer $token") return okhttp3.mockwebserver.MockResponse().setResponseCode(401)
                 return when (request.requestUrl!!.encodedPath) {
                     "/api/platforms" -> okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]""")
-                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""")
+                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","path_cover_small":"/assets/romm/resources/7/cover.png","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""")
                     "/api/roms/7/content/Server%20Adventure.gba" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(data))
+                    "/assets/romm/resources/7/cover.png" -> okhttp3.mockwebserver.MockResponse().setHeader("Content-Type", "image/png").setBody(okio.Buffer().write(coverBytes))
                     else -> okhttp3.mockwebserver.MockResponse().setResponseCode(404)
                 }
             }
@@ -279,6 +284,7 @@ class ConsoleNavigationTest {
             visible("Server Adventure"); tap("Server Adventure")
             visible("Download & play")
             rule.onNodeWithText("Test catalogue description").assertExists()
+            rule.waitUntil(5_000) { File(rule.activity.filesDir, "emulation-server/covers").listFiles()?.any { it.length() == coverBytes.size.toLong() && !it.name.endsWith(".part") } == true }
             tap("Favorite")
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
             screenshot("romm-details")

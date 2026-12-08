@@ -44,8 +44,8 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             } finally { mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
-    private suspend fun apply(snapshot: GbaLibraryState, server: RommState = store.cached()) {
-        val merged = store.merge(snapshot.games, server)
+    private suspend fun apply(snapshot: GbaLibraryState, server: RommState? = null) {
+        val merged = store.merge(snapshot.games, server ?: store.cached())
         mutableServer.value = merged
         val names = merged.entries.mapNotNull { entry -> entry.local?.let { it.documentId to entry.title } }.toMap()
         mutableState.value = snapshot.copy(busy = true, games = snapshot.games.map { it.copy(title = names[it.documentId] ?: it.title) }, recent = snapshot.recent.map { it.copy(title = names[it.documentId] ?: it.title) })
