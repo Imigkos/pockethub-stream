@@ -72,6 +72,7 @@ jobs:
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/baseline/app-debug.apk" baseline
           bash scripts/Measure-Launcher.sh "$RUNNER_TEMP/current/app-debug.apk" optimized
       - name: Focused production smoke tests
+        timeout-minutes: 4
         shell: bash
         run: |
           set -euo pipefail
@@ -79,7 +80,7 @@ jobs:
           adb install -r "$RUNNER_TEMP/test-apk/app-release-androidTest.apk"
           tests='com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then tests='com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'; fi
-          adb shell am instrument -w -r -e class "$tests" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
+          timeout 180s adb shell am instrument -w -r -e class "$tests" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then grep -q '^OK (18 tests)' "$RUNNER_TEMP/console-tests.log"; else grep -q '^OK (4 tests)' "$RUNNER_TEMP/console-tests.log"; fi
       - name: Save UI evidence
         if: always()
@@ -87,6 +88,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/console-screenshots"
           adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb logcat -d -t 350 > "$RUNNER_TEMP/native-logcat.txt" || true
           python3 - <<'PY'
           import base64, os, re
           from pathlib import Path
@@ -106,4 +108,5 @@ jobs:
             ${{ runner.temp }}/console-screenshots/
             ${{ runner.temp }}/emulator.log
             ${{ runner.temp }}/console-tests.log
+            ${{ runner.temp }}/native-logcat.txt
             ${{ runner.temp }}/footprint-*.txt

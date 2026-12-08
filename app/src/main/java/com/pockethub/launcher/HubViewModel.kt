@@ -163,7 +163,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshDevice()
         if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
     }
-    fun releaseArtwork() = artwork { mutableWallpaper.value = null }
+    fun releaseArtwork() = artwork { if (!foreground.value) mutableWallpaper.value = null }
     fun onBackground() { foreground.value = false; statusMonitor.stop(); cancelConnectionCheck() }
     fun runConnectionCheck() {
         if (diagnosticsJob?.isActive == true || wake.state.value.busy) return
