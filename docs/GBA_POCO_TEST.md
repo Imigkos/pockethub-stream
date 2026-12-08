@@ -1,6 +1,6 @@
-# First GBA iteration: POCO setup and test
+# GBA on POCO: setup and test
 
-This build adds an Emulation tab with console browsing and recently played games. GBA is the first supported console. Choose one main ROM folder; PocketHub automatically creates its GBA subfolder. PocketHub lists local games and asks RetroArch to open them with mGBA. It does not contain an emulator, ROMs, BIOS files or cloud-save synchronization. Optional server catalogue, metadata and downloads are covered in [RomM setup](ROMM_SETUP.md). Saves belong to RetroArch.
+This build adds an Emulation tab with console browsing and recently played games. GBA uses RetroArch/mGBA; the landscape library also discovers other consoles from RomM. Choose one main ROM folder; PocketHub automatically creates its GBA subfolder. PocketHub lists local games and asks RetroArch to open them with mGBA. It does not contain an emulator, ROMs, BIOS files or cloud-save synchronization. Optional server catalogue, metadata and downloads are covered in [RomM setup](ROMM_SETUP.md). Saves belong to RetroArch.
 
 ## Set up the phone
 
@@ -9,12 +9,12 @@ This build adds an Emulation tab with console browsing and recently played games
 3. Open RetroArch once. Allow the game-file/storage access it requests. PocketHub's folder permission does not grant RetroArch access to the same files.
 4. In RetroArch, choose **Main Menu > Online Updater > Core Downloader > Nintendo - Game Boy Advance (mGBA)**. Leave the core directory at its default. If Core Downloader is not shown, use the official website build and check its menu visibility settings.
 5. In your file manager, create **Internal storage/ROMs** if you do not already have a main ROM folder.
-6. Open PocketHub > **Emulation > Choose main folder**. In Android's picker, select **Internal storage > ROMs > Use this folder > Allow**. Select the main folder, not GBA. PocketHub prepares a **GBA** subfolder automatically. Read/write folder access is used to create supported console folders; Existing ROMs and saves stay in place; only PocketHub-owned downloads have a confirmed removal action.
-7. Put one or two of your own extracted .gba files directly in **Internal storage/ROMs/GBA**, then tap **Refresh** in PocketHub. Existing files in GBA are discovered without being copied. ZIPs, nested game folders, SD cards and cloud providers are outside this first adapter.
+6. Open PocketHub > **Settings > Emulation > Choose main folder**. In Android's picker, select **Internal storage > ROMs > Use this folder > Allow**. Select the main folder, not GBA. PocketHub prepares a **GBA** subfolder automatically. Read/write folder access is used to create supported console folders; Existing ROMs and saves stay in place; only PocketHub-owned downloads have a confirmed removal action.
+7. Put one or two of your own .gba files or individual one-game GBA ZIPs directly in **Internal storage/ROMs/GBA**, then tap **Refresh** in PocketHub. Existing files in GBA are discovered without being copied. Each ZIP must contain one .gba game. Collection archives, nested game folders, 7z/RAR, SD cards and cloud providers are not supported.
 8. Test the same file directly inside RetroArch with **Load Core > mGBA**, then **Load Content**. Confirm it runs, then use **Quick Menu > Close Content** and **Main Menu > Quit RetroArch**.
 9. In PocketHub, select **Emulation > Game Boy Advance > your game**. It should open directly in RetroArch with mGBA. On POCO you can use touchscreen controls; configure a controller inside RetroArch when available.
 
-If you selected a GBA folder in 0.4.63, that selection remains usable. In Library setup, choose its parent ROMs folder once to switch to the new layout. Files and saves stay in place.
+If you selected a GBA folder in 0.4.63, that selection remains usable. In Settings > Emulation, choose its parent ROMs folder once to switch to the new layout. Files and saves stay in place.
 
 ## Verify before adding more features
 
@@ -31,8 +31,8 @@ If you selected a GBA folder in 0.4.63, that selection remains usable. In Librar
 
 | Symptom | Check |
 | --- | --- |
-| RetroArch not detected | Install/open the official Android build, return to PocketHub and refresh. If several editions are installed, choose the intended one in Library setup. |
-| No games listed | Extract ZIPs, use `.gba`, put files directly in its GBA subfolder and refresh. Empty files are skipped. |
+| RetroArch not detected | Install/open the official Android build, return to PocketHub and refresh. If several editions are installed, choose the intended one in Settings > Emulation. |
+| No games listed | Choose Local to see on-device games. Put .gba files or one-game GBA ZIPs directly in the GBA subfolder and refresh. Empty files are skipped. |
 | Unsupported folder | Choose the main Internal storage/ROMs folder via Android's External Storage provider. This first adapter intentionally rejects SD/cloud/private Android folders. |
 | Folder access lost | Choose the same main ROM folder again. ROMs and saves are not deleted. |
 | RetroArch opens but the game does not | Test the same file directly inside RetroArch. Confirm mGBA is downloaded, core directory is default, and RetroArch has its own file access. PocketHub cannot inspect its private core directory. |
@@ -47,6 +47,6 @@ Report which test failed, the RetroArch version/package, phone Android version a
 - Only the Android external-storage provider's `primary:` documents are translated to physical paths; path traversal/private directories, sibling-prefix escapes, content outside the supported GBA child folder and nested game content are rejected.
 - Intent uses the documented exported RetroActivityFuture activity with `ROM` and `LIBRETRO`. No custom emulator config, forced quit-on-focus-loss, save manipulation or game success claim is made.
 - Package/core path comes from the chosen installed RetroArch application's data directory. Core existence and access must be verified inside RetroArch; package detection alone is not a readiness check.
-- Automated checks cover path validation, Android intent fields, Library setup navigation, real Android root grants, automatic console-folder creation, scanning/persistence, legacy read-only folder access, recent games and missing-emulator recovery and existing launcher regressions. They do not prove a GBA game runs on the POCO; that is the device test above.
+- Automated checks cover path validation, Android intent fields, Settings > Emulation navigation, real Android root grants, automatic console-folder creation, scanning/persistence, legacy read-only folder access, recent games and missing-emulator recovery and existing launcher regressions. They do not prove a GBA game runs on the POCO; that is the device test above.
 
 References: [RetroArch Android launch contract](https://docs.libretro.com/guides/cli-intro/#on-android), [official Android installation](https://docs.libretro.com/guides/install-android/), [Android document-tree access](https://developer.android.com/training/data-storage/shared/documents-files).

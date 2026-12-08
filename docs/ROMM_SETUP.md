@@ -1,51 +1,52 @@
-# Server GBA library
+# RomM console library
 
-PocketHub uses RomM 5.5.2 for server ROMs, titles, descriptions and covers. GBA runs locally through RetroArch/mGBA after a verified download. This does not change Apollo, Playnite or the APK updater. Save synchronization is not included yet.
+PocketHub uses RomM 5.5.2 for server consoles, titles, descriptions, covers and screenshots. Games download to the phone and run locally in RetroArch. Saves remain in the emulator; cloud synchronization is not included yet. Apollo, Playnite and the APK updater use their existing settings.
 
-First update PocketHub using its existing updater or the signed installable APK from the successful main Actions build. Install over the existing app; do not uninstall. Keep the existing APK updater URL and token unchanged.
+Install new PocketHub builds over the existing app; do not uninstall. Your main folder, tokens, favorites and managed downloads are retained.
 
-## 1. Install on hserver from your Windows PC
+## Existing hserver installation
 
-Keep Tailscale connected. From the updated project folder, run:
+If RomM already works, no server reinstall is needed for the landscape library update. Keep your metadata provider settings, including ScreenScraper, as configured. After adding server games, scan the affected platform with hash calculation enabled and confirm the artwork is present in RomM.
+
+For a fresh server installation, keep Tailscale connected and run from the project folder on the Windows PC:
 
 ```powershell
 & 'C:\Users\ilias\Desktop\COde\pockethub\scripts\Configure-HserverRomm.ps1'
 ```
 
-Enter the server SSH password when prompted. Wait for `VERIFIED: RomM API is responding`. The first image pull may take several minutes. This installs a separate Docker Compose project in `/home/imigkos/pockethub-romm`, binds only `100.96.25.125:8093`, and enables restart after reboot. Reruns preserve credentials, library, metadata and database. Do not delete `.env` or the database volume: they must remain together. Back up the entire installation and Docker volumes, not just ROMs.
+Wait for `VERIFIED: RomM API is responding`. The separate Compose project lives in `/home/imigkos/pockethub-romm` and binds `100.96.25.125:8093`. Reruns preserve credentials, library and database. Back up the entire installation and Docker volumes, not only ROMs. Do not delete `.env` or its database volume independently.
 
-## 2. Add games and metadata
+## Upload games
 
-1. Open [RomM on hserver](http://100.96.25.125:8093) from a Tailscale-connected device. Create the first administrator immediately.
-2. Put extracted `.gba` files under `/home/imigkos/pockethub-romm/library/roms/gba` using your normal file transfer, or upload them through RomM's web interface to the GBA platform. No ZIPs or multi-file games in this iteration.
-3. Run a full library scan with hash calculation enabled. The supplied configuration keeps hash calculation on. Hasheous is enabled without an API key; recognised ROM hashes can supply metadata and artwork. Unmatched games may need manual matching or another provider configured in RomM.
-4. Confirm the games and covers appear in RomM. Scan again after adding or replacing server files.
+1. Open [RomM on hserver](http://100.96.25.125:8093). Add platforms now or later, then upload games into their correct platform. Server folders use RomM platform identifiers under `library/roms`, for example `gba` and `snes`.
+2. GBA accepts an extracted `.gba` or an individual `.zip` containing exactly one `.gba` game. Keep one game per ZIP. No need to unpack an entire collection; whole-collection archives, 7z/RAR and nested ZIPs are outside this update.
+3. Other local console adapters accept extracted single-file ROMs. Multi-disc/multi-file games remain visible in the server browser but cannot be downloaded by this iteration.
+4. Scan with hashes enabled. Configure a metadata provider and match the game if its cover, description or screenshots are missing. Hash identification alone does not guarantee artwork from a provider. PocketHub displays the metadata already present in RomM.
 
-## 3. Pair PocketHub
+## Pair PocketHub
 
-1. In RomM's user settings, find **Client API tokens**, create **PocketHub** and select only `platforms.read` and `roms.read`. Set an expiry that suits your use. If the owner account's permissions change, check the token again.
-2. Copy the `rmm_...` token, or generate its one-time pairing code. Pairing codes expire after five minutes; exchanging one rotates that token's secret. Do not reuse the same client token on another app/device if you plan to rotate it.
-3. In PocketHub open **Emulation > Library setup > RomM connection**.
-4. Set `http://100.96.25.125:8093` and enter the code or token. Choose **Connect & sync**. This token is separate from the APK updater and GitHub tokens. Do not paste credentials into chat.
-5. Choose your main internal-storage ROM folder once, if you have not already. PocketHub creates its GBA child. RetroArch still needs its own file access and installed mGBA core.
-6. Open **Emulation > Game Boy Advance**. A server game opens details with **Download only** and **Download & play**. PocketHub checks free space, exact byte count and SHA-1 (or MD5 when SHA-1 is unavailable), then verifies the copied document before making it playable. Missing hashes block downloads until a server scan supplies them.
+1. In RomM user settings, create a **PocketHub** client API token with `platforms.read` and `roms.read`. Copy its `rmm_...` secret or generate a one-time pairing code. Pairing codes expire after five minutes and exchange rotates the token secret; use a different token for each client.
+2. In PocketHub open **Settings > Emulation > RomM connection**. Enter `http://100.96.25.125:8093` and the code or token, then **Connect & sync**. This credential is separate from updater and GitHub tokens. Do not paste it into chat.
+3. **Choose main folder** once in internal storage, such as `ROMs`. Downloads create their console folder automatically: `ROMs/GBA`, `ROMs/SNES`, and so on. Existing files are kept. A previous direct GBA-folder grant remains readable until you choose its parent.
+4. Install RetroArch, grant it file access, and install the core for each console through **Online Updater > Core Downloader**. GBA defaults to `mgba`, GB/GBC to `gambatte`, NES to `fceumm`, SNES to `snes9x`, and the supported Sega cartridge systems to `genesis_plus_gx`. Each platform's core can be changed in PocketHub **Settings > Emulation**. Keep RetroArch's default core directory.
 
-## Daily use and limits
+## Browse and play
 
-- **A:** play a local game; open details for a server-only game. **Select/Menu or long press:** details. **X:** favorite. Filter All / On device / Server / Favorites.
-- **Sync** refreshes metadata. Previously cached catalogue and viewed artwork remain available offline; unseen covers use placeholders. Downloaded games can play without hserver. PocketHub does not silently download your entire server collection.
-- Downloads use app-owned `PH-...gba` filenames so existing games cannot be replaced. Display titles come from the cached catalogue. Do not rename managed downloads if you want PocketHub to track ownership. A same-name/size local original is adopted only after its checksum matches, and it remains protected from removal.
-- Cancel works during transfer; retry starts again. Temporary bytes never appear as playable games. Installation finishes after verification. A process kill during document installation can leave a hidden `.part` file in GBA; it is ignored by scanning and can be removed with a file manager.
-- Details > **Remove download** confirms deletion of that one app-owned local ROM only. Close the game in RetroArch first. Saves, server originals and artwork are kept. Changed local ROMs are protected from removal. PocketHub does not delete server files or synchronize saves.
-- RetroArch saves may use the ROM basename. Managed names remain stable across removal/re-download when the server address, ROM ID and hash remain unchanged. Moving a ROM between filenames or changing its hash is not a save migration; back up saves separately before doing that.
-- If a downloaded ROM was changed outside PocketHub, move the changed file out of GBA with your file manager, refresh the library, then download a matching copy again. PocketHub keeps changed files rather than overwriting or deleting them.
-- **Emulator settings** opens RetroArch. PocketHub does not change its private configuration. For audio with no picture, close content, try another supported video driver (`gl`/`vulkan`), save the configuration, quit and restart RetroArch, then test the game directly there first. Re-pairing PocketHub will not fix a RetroArch renderer issue.
-- Up to 5,000 catalogue entries, raw `.gba` files up to 64 MiB, internal phone storage, official RetroArch packages and mGBA only. No SD-card launch, archives, resumable transfer, automatic scans or cloud saves yet.
+- **Server** shows games from the reachable server. **Local** shows only ROM files on the device. An authenticated server check runs while the library is visible; a failed check falls back to Local automatically. Cached metadata and previously viewed images remain available for downloaded games. Unseen images use a placeholder. Local scanning completes before background server checks, so an offline server does not block local play.
+- Scroll the horizontal console rail, then press **A** to enter its games. The focused cover updates the right-hand screenshot and metadata panel. **B** returns to the console rail, then Home. Touch is supported too.
+- **A / Play** starts a local game. **Download & play** verifies and installs a server game first. **Select/Menu, long press, or More** opens actions including **Download only** and **Remove download**. **X** toggles a favorite. Recently played appears when games have been launched successfully through PocketHub.
+- **Refresh** rescans local files and refreshes the server catalogue. PocketHub does not silently download the full server collection. Other server consoles are discoverable even if their emulator is not configured; discovery does not install an emulator or guarantee that a RetroArch core exists.
+- Downloads verify size and SHA-1 (or MD5), stage the copy and check it again before giving it a playable extension. For GBA ZIPs the checksum belongs to the inner game, matching RomM's archive hashing; PocketHub streams and validates the archive without extracting it to disk, then passes the ZIP to RetroArch. Limits: one GBA per ZIP, at most 64 entries and 64 MiB total expanded data; normal single-file downloads up to 512 MiB; catalogue up to 5,000 games.
+- Managed files use `PH-...` names with their original playable extension. Existing ROMs are never overwritten. Matching local originals are adopted only after a filename/size/checksum match and remain protected from removal. Do not rename managed downloads if you want ownership tracking to continue.
+- **Remove download** confirms deletion of only the verified managed ROM copy. RetroArch saves, server files and existing local ROMs are kept. Changed or unreadable files are kept. Disconnecting RomM retains downloaded ROMs, titles and removal ownership; the active server metadata cache is cleared.
+- Cancel discards an incomplete transfer. Retry starts again. No SD-card launch, resumable transfer, 7z/RAR, multi-disc installation or cloud saves yet.
 
-Read-only server status from the PC:
+For sound without picture, test the same game directly in RetroArch. Close content, change **Settings > Drivers > Video** between a supported `vulkan` or `gl` driver, save configuration, quit and restart RetroArch. PocketHub does not alter emulator video settings.
+
+Read-only server status from the Windows PC:
 
 ```powershell
 & 'C:\Users\ilias\Desktop\COde\pockethub\scripts\Get-HserverRommStatus.ps1'
 ```
 
-Reference contracts: [RomM 5.5.2](https://github.com/rommapp/romm/releases/tag/5.5.2), [metadata providers](https://docs.romm.app/latest/getting-started/metadata-providers/), and the installed `/openapi.json`. The adapter uses platform slug `gba`, explicit `with_files=true`, file hashes, a single `file_ids` content request and origin-bound resource URLs.
+Reference contracts: [RomM 5.5.2](https://github.com/rommapp/romm/releases/tag/5.5.2), [mGBA](https://docs.libretro.com/library/mgba/), [RetroArch archive loading](https://docs.libretro.com/guides/launch-content/) and the installed `/openapi.json`. The adapter requests all platforms, explicit `with_files=true`, file hashes, a single `file_ids` content request and origin-bound resource URLs. Artwork and screenshots never send the client token to third-party hosts.

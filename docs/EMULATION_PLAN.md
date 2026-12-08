@@ -1,6 +1,6 @@
 # Emulation and server-library integration
 
-Status: local GBA launch works on the POCO after correcting RetroArch video settings. The 0.4 series now adds the RomM server catalogue, cached metadata/art, verified downloads, favorites and protected local removal. Server installation and real-device download/play testing remain pending; save synchronization is future work. See [server setup](ROMM_SETUP.md). See [GBA POCO test guide](GBA_POCO_TEST.md).
+Status: the user confirmed local GBA video/play on POCO and configured RomM metadata on hserver. The 0.5 update rebuilds Emulation for landscape, discovers server consoles, separates Server/Local views, adds cached screenshot/details previews and supports one-game GBA ZIPs. Core presets cover common cartridge consoles; discovery does not guarantee emulator compatibility. Save synchronization remains future work. See [server setup](ROMM_SETUP.md) and [POCO tests](GBA_POCO_TEST.md).
 
 ## Architecture and future save support
 

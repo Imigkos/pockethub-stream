@@ -4,7 +4,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
 
-The Emulation tab supports local GBA games and a [RomM server library](docs/ROMM_SETUP.md), with cached artwork/metadata, verified downloads, favorites and protected download removal. RetroArch/mGBA runs games locally; saves remain in the emulator.
+The landscape Emulation tab discovers consoles from a [RomM server library](docs/ROMM_SETUP.md), with a horizontal console rail, cover browsing and a screenshot/metadata panel. Server and Local views stay separate, with offline fallback to files on the device. Library setup and RetroArch cores live in Settings > Emulation. GBA accepts individual one-game ZIPs as well as .gba files; saves remain in the emulator.
 
 ## Included
 
@@ -24,7 +24,7 @@ The Emulation tab supports local GBA games and a [RomM server library](docs/ROMM
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.4.79 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48113649499/artifacts/16191787065), permanently signed with the original key. JVM tests, Android lint/build/signature/identity checks, 22 service cases in each transport mode, all 16 native controller/touch scenarios and the pinned RomM stack/API checks passed. Install over the existing app to retain settings. See [server setup](docs/ROMM_SETUP.md) and the [verification record](docs/VERIFICATION.md). Hserver installation and physical POCO server-download/play/save testing remain user steps; saves stay in RetroArch.
+**Latest verified build:** [PocketHub 0.5.88 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48145508037/artifacts/16205714819), signed with the original permanent key. JVM tests, lint/build/signature/identity checks, 22 service cases in each transport mode, all 16 native controller/touch scenarios and the pinned RomM API checks passed. Install over the existing app to retain settings. See [library setup](docs/ROMM_SETUP.md) and [verification](docs/VERIFICATION.md). Real-device ZIP launch and save testing remain POCO checks; saves stay in RetroArch.
 
 ## Build and install on the POCO
 
@@ -40,7 +40,7 @@ For a local build instead:
 .\scripts\Build.ps1 -Install
 ```
 
-The script runs the core tests, Android unit tests, lint and debug build before installation. It finds the standard Android Studio Java/SDK locations; otherwise set `JAVA_HOME` and `ANDROID_HOME`. The APK is also copied to `dist/PocketHub-0.3.0.apk`. For multiple connected devices use `-Serial YOUR_DEVICE_SERIAL`.
+The script runs the core tests, Android unit tests, lint and debug build before installation. It finds the standard Android Studio Java/SDK locations; otherwise set `JAVA_HOME` and `ANDROID_HOME`. The APK is also copied to `dist/PocketHub-0.5.0.apk`. For multiple connected devices use `-Serial YOUR_DEVICE_SERIAL`.
 
 Without USB, copy/download the first APK, open it on the phone and allow installation from the browser/file manager when Android asks. Later APKs can come through Pocket Hub itself.
 
@@ -62,10 +62,10 @@ Read [integrations](docs/INTEGRATIONS.md) for the exact upstream contracts and t
 
 The private updater is deployed on hserver at port 8092. PocketHub retains its update URL and read token during normal app updates.
 
-For automatic publishing from successful signed GitHub main builds, follow [the one-time server upgrade](docs/CONSOLE_UPDATE.md). It keeps the currently published APK and prompts privately for a repository-only read token. This upgrade has not yet been confirmed successful on hserver. Once enabled, the server checks every two minutes; the phone shows available updates and release notes.
+Automatic publishing pulls successful signed GitHub main builds after their matching controller checks pass. Setup and diagnostics are in [the server guide](docs/CONSOLE_UPDATE.md). The server checks every two minutes when enabled; the phone shows available updates and release notes.
 
 On the phone: **Settings → Updates → Check for updates → Download update → Install update**. On the first in-app update Android asks you to allow PocketHub to install packages; return and tap Install again. Each installation requires Android confirmation. Connection addresses and read-token setup are under **Advanced → Update service**.
 
 Keep the original signing key private and backed up. Standard local debug builds use `%USERPROFILE%\.android\debug.keystore`; losing/changing it prevents updates over the installed app. Cloud preview builds use temporary keys; cloud installable builds use your configured permanent key. Changing between different keys requires a one-time uninstall and loses that installation's settings. Normal updates using the same key preserve settings.
 
-RomM, save sync, artwork scraping, streaming implementation and automatic default-Home switching are outside this release.
+Metadata matching/scraping belongs to RomM. Cloud save sync, standalone-emulator adapters, SD cards, multi-disc installation and automatic default-Home switching remain outside this release.
