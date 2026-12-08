@@ -274,7 +274,7 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_B)
         key(KeyEvent.KEYCODE_BUTTON_Y)
         rule.onNodeWithText("Controller guide").performScrollTo()
-        tap("Controller guide")
+        rule.onNodeWithText("Controller guide").performClick()
         visible("Controls & controllers")
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Quick menu").assertExists()
