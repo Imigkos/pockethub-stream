@@ -17,9 +17,11 @@ class ArtworkMemory {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
     private val decoding = Mutex()
-    fun clear() { cache.evictAll() }
+    private var generation = 0L
+    fun clear() = synchronized(cache) { generation++; cache.evictAll() }
     fun bytes(): Int = cache.size()
     suspend fun load(file: File, maxEdge: Int): ImageBitmap? = withContext(Dispatchers.IO) {
+        val started = synchronized(cache) { generation }
         decoding.withLock {
             val key = "${file.path}:${file.lastModified()}:${file.length()}:$maxEdge"
             cache.get(key)?.let { return@withLock it.asImageBitmap() }
@@ -31,7 +33,7 @@ class ArtworkMemory {
                 while (bounds.outWidth / inSampleSize > maxEdge || bounds.outHeight / inSampleSize > maxEdge) inSampleSize *= 2
             }
             BitmapFactory.decodeFile(file.path, options)?.let { image ->
-                cache.put(key, image)
+                synchronized(cache) { if (started == generation) cache.put(key, image) }
                 image.asImageBitmap()
             }
         }
