@@ -175,8 +175,11 @@ class ConsoleNavigationTest {
         visible("Demo route · read-only checks")
         rule.onNodeWithText("Demo mode: no PC request sent").assertExists()
         rule.onNodeWithText("Demo mode: no wake request sent").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
         screenshot("connection-check")
         key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Connection check").assertDoesNotExist()
         rule.onNodeWithText("Play location").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()

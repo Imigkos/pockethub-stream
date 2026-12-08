@@ -63,7 +63,19 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
         val view = LocalView.current
         val confirmFocus = remember { FocusRequester() }
         val inputMode = LocalInputModeManager.current
-        LaunchedEffect(Unit) {
+        var windowFocused by remember(view) { mutableStateOf(view.hasWindowFocus()) }
+        DisposableEffect(view) {
+            val observer = view.viewTreeObserver
+            val listener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { windowFocused = it }
+            observer.addOnWindowFocusChangeListener(listener)
+            windowFocused = view.hasWindowFocus()
+            onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
+        }
+        LaunchedEffect(windowFocused) {
+            if (!windowFocused) return@LaunchedEffect
+            // A touch-opened Dialog receives its own window after composition.
+            // Enter keyboard mode only once that window can accept focus.
+            view.requestFocusFromTouch()
             inputMode.requestInputMode(InputMode.Keyboard)
             withFrameNanos { }
             if (initialFocus != null) initialFocus.requestFocus() else if (focusConfirm) confirmFocus.requestFocus()
