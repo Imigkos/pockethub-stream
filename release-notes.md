@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Brightness adjustments keep accurate 5% steps without rounding drift; volume adjustments do less work per press.
+- Device/Connection settings show the current network type and Android VPN presence without requesting location access.
+
 - Touch-opened dialogs gain controller focus when their window is ready, so B closes them reliably.
 
 - Automatic publishing waits for successful controller checks for the same commit, including the latest rerun attempt.

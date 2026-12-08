@@ -5,6 +5,10 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
 
 data class SavedUpdate(val release: ApkRelease, val file: File)
 
@@ -25,7 +29,13 @@ internal class PendingUpdateStore(private val directory: File) {
                 put("size", release.size); put("sha256", release.sha256); put("baseUrl", release.baseUrl)
                 put("changelog", release.changelog.take(4_000))
             }.toString())
-            check(next.renameTo(record)) { "Could not save update recovery information" }
+            try {
+                Files.move(next.toPath(), record.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(next.toPath(), record.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: FileAlreadyExistsException) {
+                Files.move(next.toPath(), record.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
             directory.listFiles()?.filter { it != file && ownedApk(it) }?.forEach { it.delete() }
         } finally { next.delete() }
     }

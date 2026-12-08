@@ -112,7 +112,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Brightness", if (device.canChangeBrightness) "Manual device brightness · left / right to adjust" else "Allow brightness control once in Android", {
                                 if (device.canChangeBrightness) adjusting = "Brightness" else model.action { model.deviceControls.brightnessPermission() }
                             }, value = if (device.canChangeBrightness) "${device.brightness}%" else "Allow", onAdjust = if (device.canChangeBrightness) model::adjustBrightness else null)
-                            SettingsAction("Wi-Fi", "Networks and connection", { model.action { model.deviceControls.wifi() } })
+                            SettingsAction("Wi-Fi", "${device.network} · ${device.vpn}", { model.action { model.deviceControls.wifi() } })
                             SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } })
                             SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } })
                             SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } })
@@ -151,6 +151,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                 onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
                             Text(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Detecting…"} · ${status.detail}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                             SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy)
+                            Text("${device.network} · ${device.vpn}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
                             SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
                                 checkingConnection = true; model.runConnectionCheck()
                             }, enabled = !wake.busy)

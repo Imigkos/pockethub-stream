@@ -10,25 +10,28 @@ import android.os.StatFs
 import android.provider.Settings
 
 data class DeviceState(val volume: Int = 0, val maxVolume: Int = 1, val brightness: Int = 50,
-    val canChangeBrightness: Boolean = false, val storageFree: Long = 0, val storageTotal: Long = 0)
+    val canChangeBrightness: Boolean = false, val storageFree: Long = 0, val storageTotal: Long = 0,
+    val network: String = "Network status unavailable", val vpn: String = "VPN status unavailable")
 
 class DeviceControls(private val context: Context) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     fun read(): DeviceState {
         val storage = StatFs(Environment.getDataDirectory().path)
+        val network = DeviceNetworkState.read(context)
         return DeviceState(audio.getStreamVolume(AudioManager.STREAM_MUSIC), audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
-            (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) * 100 / 255).coerceIn(1, 100),
-            Settings.System.canWrite(context), storage.availableBytes, storage.totalBytes)
+            BrightnessScale.percent(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)),
+            Settings.System.canWrite(context), storage.availableBytes, storage.totalBytes, network.connection, network.vpn)
     }
     fun volume(delta: Int) {
-        val current = read()
-        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (current.volume + delta).coerceIn(0, current.maxVolume), 0)
+        val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume + delta.coerceIn(-1, 1)).coerceIn(0, maximum), 0)
     }
     fun brightness(delta: Int) {
         check(Settings.System.canWrite(context)) { "Allow Pocket Hub to change brightness first" }
-        val percent = (read().brightness + delta * 5).coerceIn(5, 100)
+        val raw = BrightnessScale.step(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128), delta)
         check(Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)) { "Android rejected manual brightness control" }
-        check(Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, percent * 255 / 100)) { "Android rejected the brightness change" }
+        check(Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, raw)) { "Android rejected the brightness change" }
     }
     fun brightnessPermission() = open(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
     fun wifi() = open(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS, fallback = Settings.ACTION_WIFI_SETTINGS)
