@@ -15,6 +15,7 @@ object ConsoleLibrary {
         "gamegear" to Adapter("Game Gear", "genesis_plus_gx", setOf("gg"))
     )
     val rawExtensions = setOf("gba", "gb", "gbc", "nes", "unf", "unif", "sfc", "smc", "swc", "fig", "md", "gen", "bin", "sms", "gg", "n64", "z64", "v64", "nds", "3ds", "chd", "iso", "cso", "pce", "ws", "wsc", "ngp", "ngc", "a26", "a78", "lnx", "vb", "pbp")
+    val localPlatforms: Set<String> get() = adapters.keys
     fun slug(value: String): String = value.lowercase(java.util.Locale.ROOT).also { require(Regex("[a-z0-9][a-z0-9-]{0,63}").matches(it)) { "Invalid console identifier." } }
     fun folder(platform: String): String = slug(platform).uppercase(java.util.Locale.ROOT)
     fun name(slug: String): String = adapters[slug]?.name ?: slug.uppercase(java.util.Locale.ROOT)

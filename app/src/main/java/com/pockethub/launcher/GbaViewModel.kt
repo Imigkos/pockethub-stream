@@ -30,6 +30,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableState = MutableStateFlow(GbaLibraryState())
     val state = mutableState.asStateFlow()
     private var connectionJob: Job? = null
+    private var libraryVisible = false
     val localView = MutableStateFlow(false)
     fun localView(value: Boolean) { localView.value = value }
     fun core(platform: String): String = library.core(platform)
@@ -37,6 +38,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun operation(block: suspend () -> Unit) {
         if (mutableState.value.busy) return
+        connectionJob?.cancel()
         mutableState.value = mutableState.value.copy(busy = true, error = null)
         operationJob = viewModelScope.launch {
             try { block() }
@@ -61,11 +63,15 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         mutableServer.value = mutableServer.value.copy(entries = mutableServer.value.entries.map { it.copy(local = null, owned = false) })
         apply(library.read(), mutableServer.value.takeIf { it.address.isNotBlank() && it.address == store.address })
     }
-    fun refreshLibrary() = operation {
-        val snapshot = library.read()
-        val remote = if (store.address.isBlank()) store.cached() else try { store.sync() }
-            catch (e: Exception) { if (e is CancellationException) throw e; store.cached().copy(online = false, note = "Offline") }
-        apply(snapshot, remote)
+    fun enterLibrary() { libraryVisible = true; refreshLibrary() }
+    fun refreshLibrary() {
+        if (mutableState.value.busy) return
+        refresh()
+        val scan = operationJob
+        viewModelScope.launch {
+            scan?.join()
+            if (operationJob === scan) checkConnection(refreshCatalog = true)
+        }
     }
     fun chooseFolder(uri: Uri) = operation { apply(library.chooseFolder(uri)) }
     fun chooseEmulator(packageName: String) { library.chooseEmulator(packageName); mutableState.value = mutableState.value.copy(emulatorPackage = packageName) }
@@ -90,13 +96,13 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         catch (e: Exception) { mutableServer.value = mutableServer.value.copy(online = false, note = "Server unavailable / cached catalogue"); throw e }
     }
     /** A lightweight authenticated probe runs only while Emulation is resumed. */
-    fun checkConnection() {
-        if (connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
+    fun checkConnection(refreshCatalog: Boolean = false) {
+        if (!libraryVisible || connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
         connectionJob = viewModelScope.launch {
             try {
                 val platforms = store.probe()
                 if (mutableState.value.busy) return@launch
-                if (!mutableServer.value.online || platforms != mutableServer.value.platforms) {
+                if (refreshCatalog || !mutableServer.value.online || platforms != mutableServer.value.platforms) {
                     val remote = store.sync()
                     if (!mutableState.value.busy) apply(library.read(), remote)
                 } else mutableServer.value = mutableServer.value.copy(online = true)
@@ -106,7 +112,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             } finally { if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
-    fun stopConnectionChecks() { connectionJob?.cancel() }
+    fun stopConnectionChecks() { libraryVisible = false; connectionJob?.cancel() }
     fun disconnectServer() = operation { store.disconnect(); apply(library.read()) }
     fun favorite(entry: GameEntry) = operation { store.favorite(entry); apply(library.read(), mutableServer.value) }
     fun download(entry: GameEntry, playAfter: Boolean) = operation {

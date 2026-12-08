@@ -84,9 +84,10 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                 }
             }
             BoxWithConstraints(Modifier.weight(0.46f).fillMaxHeight().testTag("game-preview")) {
+                val previewHeight = (maxHeight * 0.35f).coerceAtMost(138.dp)
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     if (current.remote?.screenshot?.isNotBlank() == true) GameArtwork(current, model,
-                        Modifier.fillMaxWidth().height((maxHeight * 0.35f).coerceAtMost(138.dp)), screenshot = true)
+                        Modifier.fillMaxWidth().height(previewHeight), screenshot = true)
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(current.title, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val subtitle = listOfNotNull(current.remote?.year?.takeIf { it.isNotBlank() }, current.remote?.genres?.takeIf { it.isNotBlank() }).joinToString("  /  ")

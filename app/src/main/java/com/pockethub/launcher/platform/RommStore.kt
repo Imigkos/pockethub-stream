@@ -58,6 +58,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         RommState(address, games, lastSync = j?.optLong("synced") ?: 0, note = if (games.isEmpty()) "Connect and sync RomM" else "Offline", freeBytes = StatFs(context.filesDir.path).availableBytes, platforms = platforms)
     }
     private fun saveCatalog(catalog: ServerCatalog) {
+        library.rememberPlatforms(catalog.platforms.map { it.slug } + catalog.games.map { it.platformSlug })
         val json = JSONObject().put("source", source()).put("synced", System.currentTimeMillis()).put("games", JSONArray(catalog.games.map { it.json() })).put("platforms", JSONArray(catalog.platforms.map { it.json() })).toString().toByteArray()
         val output = cache.startWrite()
         try { output.write(json); cache.finishWrite(output) } catch (e: Exception) { cache.failWrite(output); throw e }

@@ -53,6 +53,11 @@ class GbaLibrary(private val context: Context) {
         preferences.edit().putString("recent", JSONArray(GbaHistory.record(history(), game.documentId)).toString()).apply()
     }
     fun clearRecent() { preferences.edit().remove("recent").apply() }
+    fun rememberPlatforms(slugs: List<String>) {
+        val previous = preferences.getStringSet("platforms", emptySet()).orEmpty()
+        val known = previous + slugs.mapNotNull { runCatching { ConsoleLibrary.slug(it) }.getOrNull() }
+        if (previous != known) preferences.edit().putStringSet("platforms", known).apply()
+    }
 
     private data class Document(val id: String, val name: String, val directory: Boolean, val size: Long?)
     private suspend fun children(tree: Uri, id: String): List<Document> {
@@ -104,7 +109,8 @@ class GbaLibrary(private val context: Context) {
             }
         }
         val games = mutableListOf<GbaGame>()
-        val consoles = if (legacy) listOf(Document(consoleId, "GBA", true, null)) else children(tree, treeId).filter { it.directory && runCatching { ConsoleLibrary.slug(it.name) }.isSuccess }
+        val knownPlatforms = ConsoleLibrary.localPlatforms + preferences.getStringSet("platforms", emptySet()).orEmpty()
+        val consoles = if (legacy) listOf(Document(consoleId, "GBA", true, null)) else children(tree, treeId).filter { it.directory && it.name.lowercase(java.util.Locale.ROOT) in knownPlatforms }
         consoles.forEach { console ->
             val platform = ConsoleLibrary.slug(console.name)
             children(tree, console.id).forEach game@{ document ->

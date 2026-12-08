@@ -50,12 +50,11 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         else -> entries.filter { it.platformSlug == console }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(model) { model.refreshLibrary() }
     LaunchedEffect(lifecycle, model) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // Let the local scan finish before probing; repeat without holding controller input.
-            delay(300)
-            while (true) { model.checkConnection(); delay(20_000) }
+            model.enterLibrary()
+            try { while (true) { delay(20_000); model.checkConnection() } }
+            finally { model.stopConnectionChecks() }
         }
     }
     DisposableEffect(model) { onDispose { model.stopConnectionChecks() } }

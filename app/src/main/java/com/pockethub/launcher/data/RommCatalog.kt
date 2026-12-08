@@ -112,7 +112,8 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
         JSONObject(raw).getString("raw_token").also { check(RommContract.credential(it)) { "RomM returned an unsupported token." } }
     }
     suspend fun platforms(base: HttpUrl, token: String): List<ServerPlatform> = withContext(Dispatchers.IO) {
-        val array = JSONArray(PrivateHttp.text(client, request(base.newBuilder().addPathSegments("api/platforms").build(), token), 1_048_576))
+        val probeClient = client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
+        val array = JSONArray(PrivateHttp.text(probeClient, request(base.newBuilder().addPathSegments("api/platforms").build(), token), 1_048_576))
         (0 until minOf(array.length(), 1000)).mapNotNull { ServerPlatform.parse(array.getJSONObject(it)) }.distinctBy { it.slug }
     }
     suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> = library(base, token).games
