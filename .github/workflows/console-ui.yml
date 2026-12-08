@@ -1,7 +1,7 @@
 name: Console UI checks
 on:
   push:
-    paths: ['app/src/**', 'app/build.gradle.kts', '.github/workflows/console-ui.yml']
+    paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
 permissions:
   contents: read

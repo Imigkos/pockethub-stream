@@ -15,6 +15,9 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 - Configurable UpSnap wake or a fixed-target private bridge. Apollo readiness uses a valid GameStream `/serverinfo` response, not ping.
 - Three isolated demo wake scenarios: already awake, waking then ready, and timeout.
 - In-app APK checking/downloading/install handoff; optional private update/wake service and Windows publishing script.
+- All, Pinned and Recent Android app shelves, with locally saved recent order and a clear-history action.
+- A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
+- Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
 **Verification:** See [the recorded build and test results](docs/VERIFICATION.md). The existing permanently signed 0.1.7 updater installation works on the user’s phone. Updates signed by the same permanent key preserve settings; do not uninstall. The new console controls still require a physical-controller check on the handheld.
 

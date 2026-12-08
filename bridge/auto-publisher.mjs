@@ -89,6 +89,17 @@ export class AutoPublisher {
       for (const run of runs) {
         if (!Number.isSafeInteger(run.id) || !/^[a-f0-9]{40}$/.test(run.head_sha)) continue;
         if (current && run.run_number * 100 + run.run_attempt <= current.versionCode) { this.state.error = null; break; }
+        const checks = await this.request(`actions/runs?head_sha=${run.head_sha}&event=push&per_page=100`);
+        const consoleCheck = (checks.workflow_runs || []).filter(check => check.head_sha === run.head_sha && check.head_branch === this.source.branch &&
+            check.event === 'push' && check.repository?.full_name === this.source.repo && check.head_repository?.full_name === this.source.repo &&
+            check.path?.split('@')[0] === '.github/workflows/console-ui.yml')
+          .sort((a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt)[0];
+        if (!consoleCheck || consoleCheck.status !== 'completed') {
+          this.state.error = 'Waiting for controller checks before publishing this build.'; break;
+        }
+        if (consoleCheck.conclusion !== 'success') {
+          this.state.error = 'Controller checks did not pass. The published APK was kept.'; break;
+        }
         const artifacts = await this.request(`actions/runs/${run.id}/artifacts?name=PocketHub-installable&per_page=20`);
         const artifact = artifacts.artifacts?.find(item => item.name === 'PocketHub-installable' && item.expired === false);
         if (!artifact) continue;

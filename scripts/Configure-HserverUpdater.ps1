@@ -4,6 +4,7 @@ param(
     [string]$ArtifactZip,
     [string]$ReleaseMetadata,
     [switch]$EnableAutoPublish,
+    [switch]$ReplaceGithubToken,
     [switch]$KeepCurrentRelease,
     [switch]$PrepareOnly
 )
@@ -26,7 +27,7 @@ else {
     if ($downloadUri.Scheme -ne 'https' -or $downloadUri.Host -notmatch '^sdmntpr[^.]*\.oaiusercontent\.com$') { throw 'Unexpected APK transfer host' }
     $zipPath = Join-Path $stage 'release.zip'
     try { Invoke-WebRequest -Uri $downloadUri.AbsoluteUri -OutFile $zipPath -MaximumRedirection 0 -TimeoutSec 120 -ErrorAction Stop }
-    catch { throw 'APK download failed or its temporary link expired. Download the 0.1.7 artifact ZIP from GitHub and run again with -ArtifactZip PATH-TO-ZIP. No token or download URL was printed.' }
+    catch { throw "APK download failed or its temporary link expired. Download the verified $($release.version) artifact ZIP from GitHub and run again with -ArtifactZip PATH-TO-ZIP. No token or download URL was printed." }
 }
 if ((Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $release.sha256) { throw 'APK artifact checksum does not match the verified cloud build' }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -57,6 +58,7 @@ foreach ($name in @('server.mjs', 'auto-publisher.mjs', 'artifact.mjs', 'package
     Copy-Item -LiteralPath (Join-Path $projectRoot ('bridge\' + $name)) -Destination (Join-Path $stage $name)
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-HserverUpdater.sh') -Destination (Join-Path $stage 'install.sh')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Check-GitHubAccess.sh') -Destination (Join-Path $stage 'github-check.sh')
 if (-not $KeepCurrentRelease) {
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 [IO.File]::WriteAllText((Join-Path $stage 'seed-release.json'), (@{
@@ -67,7 +69,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 }
 $bundle = Join-Path (Split-Path -Parent $stage) ($setupId + '.tar.gz')
 # Only these reviewed payload files enter the archive. No keys, tokens or local settings.
-$payload = @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh')
+$payload = @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh','github-check.sh')
 if (-not $KeepCurrentRelease) { $payload += @('seed.apk','seed-release.json') }
 & tar.exe -czf $bundle -C $stage @payload
 if ($LASTEXITCODE -ne 0) { throw 'Could not package the updater' }
@@ -80,7 +82,8 @@ $remoteArchive = $setupId + '.tar.gz'
 if ($LASTEXITCODE -ne 0) { throw 'Transfer failed. Nothing was deployed.' }
 # Names contain only generated ASCII letters/digits/hyphens, never user-supplied shell text.
 $remoteCommand = "set -eu; umask 077; mkdir '$setupId'; tar -xzf '$remoteArchive' -C '$setupId'; bash '$setupId/install.sh'"
-if ($EnableAutoPublish) { $remoteCommand += ' auto' }
+if ($ReplaceGithubToken) { $remoteCommand += ' auto-refresh' }
+elseif ($EnableAutoPublish) { $remoteCommand += ' auto' }
 & ssh.exe -t $Server $remoteCommand
 if ($LASTEXITCODE -ne 0) { throw 'Server setup did not finish. Keep the output above; do not enter phone settings until it reports VERIFIED.' }
 Write-Output 'Enter the printed update URL and READ TOKEN in PocketHub Settings, save, then check for updates.'

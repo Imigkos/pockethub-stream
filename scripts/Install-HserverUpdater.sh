@@ -39,14 +39,16 @@ else
     unset READ_TOKEN PUBLISH_TOKEN
 fi
 chmod 600 "$DEST/.env"
-if [[ "${1:-}" == auto ]]; then
+if [[ "${1:-}" == auto || "${1:-}" == auto-refresh ]]; then
+    source "$SOURCE/github-check.sh"
     GITHUB_READ_TOKEN="$(sed -n 's/^GITHUB_READ_TOKEN=//p' "$DEST/.env")"
-    if [[ -z "$GITHUB_READ_TOKEN" ]]; then
+    if [[ -z "$GITHUB_READ_TOKEN" || "${1:-}" == auto-refresh ]]; then
         printf '\nAutomatic updates need a fine-grained GitHub token restricted to Imigkos/pockethub, Actions: read-only.\n'
         read -r -s -p 'GitHub read-only token (hidden input): ' GITHUB_READ_TOKEN < /dev/tty
         printf '\n'
     fi
     [[ "$GITHUB_READ_TOKEN" =~ ^[A-Za-z0-9_]{20,}$ ]] || { printf 'Invalid GitHub token format. Existing update service was not changed.\n' >&2; exit 1; }
+    check_github_read_token "$DEST" "$GITHUB_READ_TOKEN"
     env_next="$(mktemp "$DEST/.env.XXXXXX")"
     awk '!/^(AUTO_PUBLISH_ENABLED|GITHUB_READ_TOKEN|GITHUB_REPOSITORY|GITHUB_BRANCH|AUTO_PUBLISH_INTERVAL)=/' "$DEST/.env" > "$env_next"
     printf 'AUTO_PUBLISH_ENABLED=true\nGITHUB_REPOSITORY=Imigkos/pockethub\nGITHUB_BRANCH=main\nAUTO_PUBLISH_INTERVAL=120\nGITHUB_READ_TOKEN=%s\n' "$GITHUB_READ_TOKEN" >> "$env_next"

@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModelProvider
 import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.SettingsRepository
@@ -37,7 +38,15 @@ class ConsoleNavigationTest {
             AppCatalog(rule.activity).load().take(4).filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
         }
         rule.waitForIdle()
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { model.settings.value == HubSettings(reducedMotion = true) }
         screenshot("initial-home")
+    }
+    private fun savedTheme(expected: ConsoleTheme) {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { model.settings.value.theme == expected }
+        val persisted = runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).settings.first() } }
+        check(persisted.theme == expected) { "Theme did not persist" }
     }
     private fun key(code: Int) {
         rule.waitForIdle()
@@ -118,7 +127,7 @@ class ConsoleNavigationTest {
         visible("Midnight")
         rule.onNodeWithText("Midnight").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_BUTTON_A)
-        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).settings.first { it.theme == ConsoleTheme.GLACIER } } }
+        savedTheme(ConsoleTheme.GLACIER)
         screenshot("settings-glacier")
         key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-glacier")
         rule.onNodeWithText("Playnite").assertExists()
@@ -126,7 +135,7 @@ class ConsoleNavigationTest {
         tap("Appearance")
         tap("Ember")
         rule.waitForIdle()
-        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).settings.first { it.theme == ConsoleTheme.EMBER } } }
+        savedTheme(ConsoleTheme.EMBER)
         key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-ember")
         key(KeyEvent.KEYCODE_BUTTON_START)
         tap("Advanced")
@@ -157,7 +166,9 @@ class ConsoleNavigationTest {
         check(leading.left < following.left || leading.top < following.top) { "Recent app order was lost" }
         screenshot("apps-recent")
         key(KeyEvent.KEYCODE_BUTTON_X)
-        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).favorites.first { last.component !in it } } }
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        rule.waitUntil(5_000) { last.component !in model.favorites.value }
+        check(runBlocking { SettingsRepository(rule.activity).favorites.first() }.contains(last.component).not())
         tap("Pinned")
         rule.onNodeWithTag(tag).assertDoesNotExist()
         rule.onNodeWithTag("app:${first.component}").assertExists()

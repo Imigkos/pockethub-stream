@@ -4,6 +4,8 @@ $tokens = $null
 $errors = $null
 [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Configure-HserverUpdater.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
 if ($errors.Count) { throw ($errors | Out-String) }
+[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Get-HserverUpdaterStatus.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+if ($errors.Count) { throw ($errors | Out-String) }
 $fixture = Join-Path $projectRoot ('.tools/setup-test-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixture -Force | Out-Null
 # Harmless container bytes for packaging only, never published or installed.
@@ -27,7 +29,7 @@ if ($bundleLine.Count -ne 1) { throw 'Missing setup bundle receipt' }
 $bundle = $bundleLine[0].Substring('Prepared bundle: '.Length)
 $entries = @(& tar.exe -tzf $bundle)
 if ($LASTEXITCODE -ne 0) { throw 'Unreadable setup archive' }
-$expected = @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh','seed.apk','seed-release.json')
+$expected = @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh','github-check.sh','seed.apk','seed-release.json')
 if (@(Compare-Object $entries $expected).Count) { throw 'Unexpected bundle contents (possibly private files)' }
 $manifest = ((& tar.exe -xOzf $bundle seed-release.json) -join "`n") | ConvertFrom-Json
 if ($manifest.versionCode -ne 701 -or $manifest.versionName -ne '0.1.7' -or $manifest.sha256 -notmatch '^[a-f0-9]{64}$') { throw 'Seed release metadata differs from verified input' }
@@ -40,5 +42,5 @@ if (-not $rejected) { throw 'An unverified APK artifact was accepted' }
 $upgrade = @(& (Join-Path $PSScriptRoot 'Configure-HserverUpdater.ps1') -KeepCurrentRelease -EnableAutoPublish -PrepareOnly -ReleaseMetadata (Join-Path $fixture 'missing.json'))
 $upgradePath = @($upgrade | Where-Object { $_ -like 'Prepared bundle: *' })[0].Substring('Prepared bundle: '.Length)
 $upgradeEntries = @(& tar.exe -tzf $upgradePath)
-if (@(Compare-Object $upgradeEntries @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh')).Count) { throw 'Service-only upgrade included an APK, token or unexpected file' }
+if (@(Compare-Object $upgradeEntries @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh','github-check.sh')).Count) { throw 'Service-only upgrade included an APK, token or unexpected file' }
 Write-Output 'PASS: syntax, exact payload contents, release metadata and artifact checksum rejection; no SSH or deployment.'

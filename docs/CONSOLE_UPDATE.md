@@ -33,7 +33,17 @@ Run on the Windows PC with Tailscale connected:
 
 This keeps the published APK, private server tokens and phone settings. Enter the SSH password, then a fine-grained GitHub token restricted to Imigkos/pockethub with Actions: read-only at the hidden server prompt. The GitHub token stays in hserver's permission-restricted .env, never in the app, source or transfer archive.
 
+Setup verifies GitHub Actions read access before replacing the saved automatic-publishing configuration. A permission, expiry or connection failure keeps the existing configuration. To replace a saved/revoked GitHub token, run the same helper with `-KeepCurrentRelease -ReplaceGithubToken`; enter its replacement only at the hidden server prompt.
+
+For a status report that does not restart services or print saved tokens:
+
+```powershell
+& "C:\Users\ilias\Desktop\COde\pockethub\scripts\Get-HserverUpdaterStatus.ps1"
+```
+
 hserver checks successful main push builds every two minutes. It verifies GitHub's artifact digest, the release source/version/permanent-certificate metadata and APK hash before publishing through the existing atomic endpoint. CI checks the actual APK signing certificate; Android validates the downloaded APK package/version/signature again. Failed, preview, foreign, corrupt and older builds cannot replace the current APK. GitHub outages or expired credentials leave the existing release available.
+
+The publisher also requires a successful native Console UI workflow for that exact commit/repository. Pending, failed or cancelled controller checks keep the current APK. When a workflow is rerun, its newest attempt decides eligibility. UI checks run for every code push so server/workflow-only commits also receive a complete gate.
 
 The phone can check for updates on foreground (at most once per 30 minutes per app process), shows an update badge and release notes, and reports automatic publisher status under Updates. Android still requires installation confirmation. The service remains bound privately over Tailscale. Existing UpSnap configuration is unchanged.
 

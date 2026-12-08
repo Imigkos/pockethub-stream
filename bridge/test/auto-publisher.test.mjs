@@ -8,6 +8,7 @@ const source = { enabled: true, repo: 'Imigkos/pockethub', branch: 'main', token
 const run = { id: 101, run_number: 13, run_attempt: 1, head_sha: 'a'.repeat(40), event: 'push', status: 'completed', conclusion: 'success', head_branch: 'main',
   repository: { full_name: source.repo }, head_repository: { full_name: source.repo }, path: '.github/workflows/android.yml' };
 const apk = Buffer.from('PK\x03\x04unit-test-only-not-an-Android-APK');
+const consoleCheck = { ...run, id: 202, path: '.github/workflows/console-ui.yml', run_number: 10 };
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const manifest = { schemaVersion: 1, packageId: 'com.pockethub.launcher', permanentlySigned: true, signingCertSha256: SIGNING_CERT,
   repository: source.repo, branch: 'main', commit: run.head_sha, runId: String(run.id), versionCode: 1301, versionName: '0.2.13', size: apk.length, sha256: sha(apk), changelog: 'Console home\nController settings' };
@@ -25,7 +26,7 @@ function zip(entries) {
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, dir, end]);
 }
-function fixture({ candidate = run, release = manifest, current = null, corrupt = false, responseError = false } = {}) {
+function fixture({ candidate = run, release = manifest, current = null, corrupt = false, responseError = false, checks = [consoleCheck] } = {}) {
   const archive = zip([['app-debug.apk', apk], ['release.json', JSON.stringify(release)]]);
   const calls = [], published = [];
   const fetchImpl = async (value, options = {}) => {
@@ -37,6 +38,10 @@ function fixture({ candidate = run, release = manifest, current = null, corrupt 
     }
     assert.equal(url.hostname, 'api.github.com'); assert.equal(options.headers.Authorization, `Bearer ${source.token}`);
     if (url.pathname.endsWith('/actions/workflows/android.yml/runs')) return Response.json({ workflow_runs: [candidate] });
+    if (url.pathname.endsWith('/actions/runs')) {
+      assert.equal(url.searchParams.get('head_sha'), run.head_sha);
+      return Response.json({ workflow_runs: checks });
+    }
     if (url.pathname.endsWith('/actions/runs/101/artifacts')) return Response.json({ artifacts: [{ id: 900, name: 'PocketHub-installable', expired: false, size_in_bytes: archive.length, digest: `sha256:${corrupt ? '0'.repeat(64) : sha(archive)}` }] });
     if (url.pathname.endsWith('/actions/artifacts/900/zip')) return new Response(null, { status: 302, headers: { Location: 'https://test.blob.core.windows.net/signed-artifact' } });
     throw Error('Unexpected request');
@@ -71,6 +76,23 @@ test('private token errors expose a useful message without credentials', async (
 });
 test('overlapping polls do not duplicate a publication', async () => {
   const f = fixture(); await Promise.all([f.publisher.poll(), f.publisher.poll()]); assert.equal(f.published.length, 1);
+});
+test('controller checks must finish successfully for the exact commit and repository', async () => {
+  for (const checks of [[], [{ ...consoleCheck, status: 'in_progress', conclusion: null }], [{ ...consoleCheck, conclusion: 'failure' }],
+    [{ ...consoleCheck, conclusion: 'cancelled' }], [{ ...consoleCheck, head_sha: 'b'.repeat(40) }],
+    [{ ...consoleCheck, head_repository: { full_name: 'someone/fork' } }], [{ ...consoleCheck, event: 'pull_request' }]]) {
+    const f = fixture({ checks }); await f.publisher.poll();
+    assert.equal(f.published.length, 0);
+    assert.ok(f.publisher.status().error);
+    assert.ok(!f.calls.some(call => call.url.pathname.endsWith('/artifacts')));
+  }
+});
+test('the latest controller rerun decides publication even when an older attempt passed', async () => {
+  const failed = { ...consoleCheck, run_attempt: 2, conclusion: 'failure' };
+  const blocked = fixture({ checks: [consoleCheck, failed] }); await blocked.publisher.poll();
+  assert.equal(blocked.published.length, 0);
+  const recovered = fixture({ checks: [failed, { ...consoleCheck, run_attempt: 3 }] }); await recovered.publisher.poll();
+  assert.equal(recovered.published.length, 1);
 });
 test('ZIP bounds, duplicate names and CRC are validated without extracting paths', () => {
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);

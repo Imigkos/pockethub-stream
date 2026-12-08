@@ -1,5 +1,10 @@
 Reliable updates, console home and controller settings
 
+- Touch-opened dialogs gain controller focus when their window is ready, so B closes them reliably.
+
+- Automatic publishing waits for successful controller checks for the same commit, including the latest rerun attempt.
+- Server setup checks GitHub read access before replacing its saved configuration; token replacement uses a hidden prompt.
+
 - Connection checks report Apollo streaming readiness, UpSnap sign-in/power status and updater access separately.
 - Checks show response times and never send a wake command, open a stream or change Tailscale.
 
