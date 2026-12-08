@@ -69,9 +69,10 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(state.games, state.recent, state.busy) {
+    LaunchedEffect(state.games, state.recent, state.busy, server.entries) {
         if (!state.busy) {
-            if (state.games.none { it.documentId == selected }) selected = state.games.firstOrNull()?.documentId
+            if (server.entries.none { it.key == selected || it.local?.documentId == selected })
+                selected = server.entries.firstOrNull()?.let { it.local?.documentId ?: it.key }
             if (state.folder != null && (overviewSelected == null || (overviewSelected!!.startsWith("recent:") && state.recent.none { "recent:${it.documentId}" == overviewSelected }))) overviewSelected = "console:gba"
         }
     }

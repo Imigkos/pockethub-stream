@@ -170,12 +170,12 @@ internal fun ServerGameLibrary(model: GbaViewModel, selected: String?, select: (
 
 @Composable
 private fun GameCover(entry: GameEntry, model: GbaViewModel, modifier: Modifier) {
-    val bitmap by produceState<ImageBitmap?>(null, entry.remote?.cover, entry.remote?.key) {
-        value = null
-        val remote = entry.remote ?: return@produceState
+    var bitmap by remember(entry.remote?.cover, entry.remote?.key) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(entry.remote?.cover, entry.remote?.key) {
+        val remote = entry.remote ?: return@LaunchedEffect
         try {
-            val file = model.cover(remote) ?: return@produceState
-            value = withContext(Dispatchers.IO) {
+            val file = model.cover(remote) ?: return@LaunchedEffect
+            bitmap = withContext(Dispatchers.IO) {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.path, bounds)
                 if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) null

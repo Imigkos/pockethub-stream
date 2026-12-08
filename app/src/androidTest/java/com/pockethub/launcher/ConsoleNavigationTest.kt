@@ -86,6 +86,13 @@ class ConsoleNavigationTest {
     // Use the Android input dispatcher for touch as well as controller keys. Mixing
     // native keys with Compose's local event clock can leave taps in the past.
     private fun tap(text: String) = touch(rule.onNodeWithText(text), 50)
+    private fun dialogTap(text: String) {
+        // A dialog has its own native window. UiAutomator supplies screen coordinates.
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(text)), 5_000)?.click()
+            ?: error("Dialog button not found: $text")
+        rule.waitForIdle()
+    }
     private fun hold(tag: String) = touch(rule.onNodeWithTag(tag), android.view.ViewConfiguration.getLongPressTimeout().toLong() + 150)
     private fun touch(node: SemanticsNodeInteraction, durationMs: Long) {
         rule.waitForIdle()
@@ -282,19 +289,24 @@ class ConsoleNavigationTest {
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 2 }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
             rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
-            visible("Server Adventure"); tap("Server Adventure")
+            visible("Server Adventure")
+            val serverTag = model.server.value.entries.first { it.remote != null }.key
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_X)
+            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
+            key(KeyEvent.KEYCODE_BUTTON_A)
             visible("Download & play")
             rule.onNodeWithText("Test catalogue description").assertExists()
             rule.waitUntil(5_000) { File(rule.activity.filesDir, "emulation-server/covers").listFiles()?.any { it.length() == coverBytes.size.toLong() && !it.name.endsWith(".part") } == true }
-            tap("Favorite")
-            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
             screenshot("romm-details")
-            rule.onNodeWithText("Download only").performScrollTo(); tap("Download only")
+            rule.onNodeWithText("Download only").performScrollTo(); dialogTap("Download only")
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.owned && it.local != null } }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
             downloaded = model.server.value.entries.first { it.owned }.local!!
             check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded!!, "SHA-1") } == digest)
-            tap("Close")
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded!!.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("romm-library")
             server.shutdown()
             rule.activityRule.scenario.recreate()
@@ -305,10 +317,10 @@ class ConsoleNavigationTest {
             rule.runOnIdle { model.disconnectServer() }
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.address.isBlank() }
             check(model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.local != null })
-            rule.onNodeWithText("Remove download").performScrollTo(); tap("Remove download")
+            rule.onNodeWithText("Remove download").performScrollTo(); dialogTap("Remove download")
             visible("Remove downloaded ROM?")
             rule.waitUntil(5_000) { rule.onAllNodes(hasText("Keep game") and isFocused()).fetchSemanticsNodes().size == 1 }
-            tap("Remove ROM")
+            dialogTap("Remove ROM")
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.none { it.owned } }
             check(model.server.value.entries.none { it.title == "Server Adventure" })
             check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Original.gba").trim() == "16")
