@@ -4,6 +4,8 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
 
+The Emulation tab supports local GBA games and a [RomM server library](docs/ROMM_SETUP.md), with cached artwork/metadata, verified downloads, favorites and protected download removal. RetroArch/mGBA runs games locally; saves remain in the emulator.
+
 ## Included
 
 - Playnite-focused home with a large PC launch card, ordered pinned Android apps, and a full All Apps drawer. X toggles pinning; Select/Menu or a long press opens app actions.

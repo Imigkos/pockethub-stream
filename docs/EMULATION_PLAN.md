@@ -1,6 +1,6 @@
 # Future emulation and server-library integration
 
-Status: first local GBA adapter, main-folder setup, console browser and recent-launch shelf implemented in the 0.4 series; real-device POCO verification pending. Server library, metadata, downloads and save synchronization remain future work. See [GBA POCO test guide](GBA_POCO_TEST.md).
+Status: local GBA launch works on the POCO after correcting RetroArch video settings. The 0.4 series now adds the RomM server catalogue, cached metadata/art, verified downloads, favorites and protected local removal. Server installation and real-device download/play testing remain pending; save synchronization is future work. See [server setup](ROMM_SETUP.md). See [GBA POCO test guide](GBA_POCO_TEST.md).
 
 ## Proposed split
 
@@ -10,7 +10,7 @@ Status: first local GBA adapter, main-folder setup, console browser and recent-l
 | Android emulators | Run games on the handheld and write their local saves. |
 | hserver | Store ROMs, metadata/artwork and versioned save assets, with persistent storage/backups and authenticated access. |
 
-Recommended backend to evaluate: RomM in its own Docker Compose project, accessible over the existing LAN/Tailscale network. Its API and metadata providers can supply the server library; PocketHub would remain the native handheld interface. Recheck the installed RomM version's OpenAPI/authentication contracts before implementation.
+Implemented backend: RomM 5.5.2 in its own Docker Compose project, accessible over the existing LAN/Tailscale network. Its API and metadata providers can supply the server library; PocketHub would remain the native handheld interface. Recheck the installed RomM version's OpenAPI/authentication contracts before implementation.
 
 Keep the Playnite entry available and add a dedicated emulation/system-library view. Server emulation is not required for this local-emulator design.
 
@@ -19,7 +19,7 @@ Keep the Playnite entry available and add a dedicated emulation/system-library v
 1. Index the server collection by platform and ROM identity; retain variant/revision information and content hashes.
 2. Obtain metadata/artwork on the server and cache a useful subset on the handheld for offline browsing.
 3. Show Download & Play for server-only entries and Play for verified local copies.
-4. Support resumable/cancellable transfers, free-space checks and checksum verification before launch.
+4. Support cancellable transfers, free-space checks and checksum verification before launch. Retry currently starts from zero; resumable transfers remain future work.
 5. Launch through a tested adapter for the chosen emulator/core. Check package/core availability and its supported path/URI handoff.
 6. Make removing a local download independent of saves, metadata and the server ROM.
 

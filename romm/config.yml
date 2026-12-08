@@ -1,0 +1,3 @@
+filesystem:
+  # PocketHub requires a hash before installing a server ROM.
+  skip_hash_calculation: false

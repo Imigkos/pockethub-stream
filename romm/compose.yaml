@@ -1,0 +1,45 @@
+name: pockethub-romm
+services:
+  romm:
+    image: rommapp/romm:5.5.2
+    restart: unless-stopped
+    environment:
+      DB_HOST: romm-db
+      DB_NAME: romm
+      DB_USER: romm-user
+      DB_PASSWD: ${ROMM_DB_PASSWORD:?Run the installer first}
+      ROMM_AUTH_SECRET_KEY: ${ROMM_AUTH_SECRET_KEY:?Run the installer first}
+      HASHEOUS_API_ENABLED: 'true'
+      SCAN_WORKERS: '2'
+      WEB_SERVER_CONCURRENCY: '2'
+    ports:
+      - '${ROMM_BIND_IP:?Set a private bind address}:8093:8080'
+    volumes:
+      - resources:/romm/resources
+      - redis-data:/redis-data
+      - ./library:/romm/library
+      - ./assets:/romm/assets
+      - ./config:/romm/config
+    depends_on:
+      romm-db:
+        condition: service_healthy
+  romm-db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${ROMM_DB_ROOT_PASSWORD:?Run the installer first}
+      MARIADB_DATABASE: romm
+      MARIADB_USER: romm-user
+      MARIADB_PASSWORD: ${ROMM_DB_PASSWORD:?Run the installer first}
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  database:
+  resources:
+  redis-data:

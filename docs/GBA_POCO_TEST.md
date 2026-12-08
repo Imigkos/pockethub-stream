@@ -1,6 +1,6 @@
 # First GBA iteration: POCO setup and test
 
-This build adds an Emulation tab with console browsing and recently played games. GBA is the first supported console. Choose one main ROM folder; PocketHub automatically creates its GBA subfolder. PocketHub lists local games and asks RetroArch to open them with mGBA. It does not contain an emulator, ROMs, BIOS files, server downloads, metadata scraping or cloud-save synchronization. Saves belong to RetroArch.
+This build adds an Emulation tab with console browsing and recently played games. GBA is the first supported console. Choose one main ROM folder; PocketHub automatically creates its GBA subfolder. PocketHub lists local games and asks RetroArch to open them with mGBA. It does not contain an emulator, ROMs, BIOS files or cloud-save synchronization. Optional server catalogue, metadata and downloads are covered in [RomM setup](ROMM_SETUP.md). Saves belong to RetroArch.
 
 ## Set up the phone
 
@@ -9,7 +9,7 @@ This build adds an Emulation tab with console browsing and recently played games
 3. Open RetroArch once. Allow the game-file/storage access it requests. PocketHub's folder permission does not grant RetroArch access to the same files.
 4. In RetroArch, choose **Main Menu > Online Updater > Core Downloader > Nintendo - Game Boy Advance (mGBA)**. Leave the core directory at its default. If Core Downloader is not shown, use the official website build and check its menu visibility settings.
 5. In your file manager, create **Internal storage/ROMs** if you do not already have a main ROM folder.
-6. Open PocketHub > **Emulation > Choose main folder**. In Android's picker, select **Internal storage > ROMs > Use this folder > Allow**. Select the main folder, not GBA. PocketHub prepares a **GBA** subfolder automatically. Read/write folder access is used to create supported console folders; PocketHub never moves or deletes ROMs or saves.
+6. Open PocketHub > **Emulation > Choose main folder**. In Android's picker, select **Internal storage > ROMs > Use this folder > Allow**. Select the main folder, not GBA. PocketHub prepares a **GBA** subfolder automatically. Read/write folder access is used to create supported console folders; Existing ROMs and saves stay in place; only PocketHub-owned downloads have a confirmed removal action.
 7. Put one or two of your own extracted .gba files directly in **Internal storage/ROMs/GBA**, then tap **Refresh** in PocketHub. Existing files in GBA are discovered without being copied. ZIPs, nested game folders, SD cards and cloud providers are outside this first adapter.
 8. Test the same file directly inside RetroArch with **Load Core > mGBA**, then **Load Content**. Confirm it runs, then use **Quick Menu > Close Content** and **Main Menu > Quit RetroArch**.
 9. In PocketHub, select **Emulation > Game Boy Advance > your game**. It should open directly in RetroArch with mGBA. On POCO you can use touchscreen controls; configure a controller inside RetroArch when available.

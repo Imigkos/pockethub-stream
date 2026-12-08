@@ -16,7 +16,8 @@ Exit: a complete GitHub -> hserver -> phone update succeeds and retains user dat
 ## 0.4.x: first local GBA integration and handheld polish
 
 - First emulation increment: one main ROM folder with automatic GBA child-folder preparation, console browser/recent games, RetroArch/mGBA launch adapter, controller game tiles and POCO setup/test guide. Saves remain local in RetroArch.
-- Verify launch, in-game saving, closing and reopening on the POCO before adding server ROM downloads or save synchronization.
+- Local launch now works on the POCO after fixing RetroArch video settings. Verify the in-game save round trip separately.
+- RomM catalogue, cached metadata/art, verified GBA downloads, favorites and protected local removal are implemented; validate the server installation and real-device download/play flow next. Cloud-save synchronization remains a later milestone.
 
 - Test on the actual MANGMI at its native landscape resolution, alongside the POCO.
 - Fix clipping, focus and system-bar issues across supported densities and font scales.

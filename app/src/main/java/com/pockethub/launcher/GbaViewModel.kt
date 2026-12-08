@@ -7,20 +7,33 @@ import androidx.lifecycle.viewModelScope
 import com.pockethub.launcher.platform.GbaGame
 import com.pockethub.launcher.platform.GbaLibrary
 import com.pockethub.launcher.platform.GbaLibraryState
+import com.pockethub.launcher.platform.GameEntry
+import com.pockethub.launcher.platform.RommStore
+import com.pockethub.launcher.platform.RommState
+import com.pockethub.launcher.platform.RomTransfer
+import com.pockethub.launcher.data.ServerGame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import java.io.File
 
 class GbaViewModel(application: Application) : AndroidViewModel(application) {
     private val library = GbaLibrary(application)
+    private val store = RommStore(application, library)
+    private val mutableServer = MutableStateFlow(RommState())
+    val server = mutableServer.asStateFlow()
+    private val mutableTransfer = MutableStateFlow(RomTransfer())
+    val transfer = mutableTransfer.asStateFlow()
+    private var operationJob: Job? = null
     private val mutableState = MutableStateFlow(GbaLibraryState())
     val state = mutableState.asStateFlow()
 
     private fun operation(block: suspend () -> Unit) {
         if (mutableState.value.busy) return
         mutableState.value = mutableState.value.copy(busy = true, error = null)
-        viewModelScope.launch {
+        operationJob = viewModelScope.launch {
             try { block() }
             catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -31,14 +44,25 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             } finally { mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
+    private suspend fun apply(snapshot: GbaLibraryState, server: RommState = store.cached()) {
+        val merged = store.merge(snapshot.games, server)
+        mutableServer.value = merged
+        val names = merged.entries.mapNotNull { entry -> entry.local?.let { it.documentId to entry.title } }.toMap()
+        mutableState.value = snapshot.copy(busy = true, games = snapshot.games.map { it.copy(title = names[it.documentId] ?: it.title) }, recent = snapshot.recent.map { it.copy(title = names[it.documentId] ?: it.title) })
+    }
     fun refresh() = operation {
         // Hide stale entries on permission loss rather than presenting them as playable.
         mutableState.value = mutableState.value.copy(games = emptyList(), recent = emptyList())
-        mutableState.value = library.read().copy(busy = true)
+        mutableServer.value = mutableServer.value.copy(entries = mutableServer.value.entries.map { it.copy(local = null, owned = false) })
+        apply(library.read())
     }
-    fun chooseFolder(uri: Uri) = operation { mutableState.value = library.chooseFolder(uri).copy(busy = true) }
+    fun chooseFolder(uri: Uri) = operation { apply(library.chooseFolder(uri)) }
     fun chooseEmulator(packageName: String) { library.chooseEmulator(packageName); mutableState.value = mutableState.value.copy(emulatorPackage = packageName) }
     fun play(game: GbaGame) = operation {
+        mutableServer.value.entries.firstOrNull { it.local?.documentId == game.documentId }?.let { store.verify(it) }
+        launch(game)
+    }
+    private suspend fun launch(game: GbaGame) {
         val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and download the mGBA core. Open Library setup for the steps.")
         library.checkGame(game)
         library.launch(game, emulator)
@@ -49,4 +73,33 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         library.openEmulator(mutableState.value.emulatorPackage ?: error("Install RetroArch first. Use the official download link in GBA setup."))
     }
     fun clearRecent() { library.clearRecent(); mutableState.value = mutableState.value.copy(recent = emptyList()) }
+    fun connect(address: String, credential: String) = operation { val remote = store.connect(address, credential); apply(library.read(), remote) }
+    fun syncServer() = operation {
+        try { val remote = store.sync(); apply(library.read(), remote) }
+        catch (e: Exception) { mutableServer.value = mutableServer.value.copy(online = false, note = "Server unavailable / cached catalogue"); throw e }
+    }
+    fun disconnectServer() = operation { store.disconnect(); apply(library.read()) }
+    fun favorite(entry: GameEntry) = operation { store.favorite(entry); apply(library.read(), mutableServer.value) }
+    fun download(entry: GameEntry, playAfter: Boolean) = operation {
+        val game = entry.remote ?: error("This game is already a local ROM.")
+        check(mutableState.value.folder != null && !mutableState.value.legacyFolder) { "Choose the main ROM folder before downloading." }
+        mutableTransfer.value = RomTransfer(entry.key, total = game.size, phase = "Downloading")
+        try {
+            var lastPercent = -1L
+            val installed = store.download(game) { bytes, phase ->
+                val percent = bytes * 100 / game.size
+                if (percent != lastPercent || phase != mutableTransfer.value.phase) {
+                    lastPercent = percent; mutableTransfer.value = RomTransfer(entry.key, bytes, game.size, phase)
+                }
+            }
+            apply(library.read(), mutableServer.value)
+            if (playAfter) launch(installed.copy(title = game.title))
+        } catch (e: CancellationException) {
+            mutableState.value = mutableState.value.copy(error = "Download cancelled. You can retry from the game details.")
+            throw e
+        } finally { mutableTransfer.value = RomTransfer() }
+    }
+    fun cancelDownload() { if (mutableTransfer.value.phase == "Downloading") { operationJob?.cancel(); store.cancelDownload() } }
+    fun remove(entry: GameEntry) = operation { store.remove(entry); apply(library.read(), mutableServer.value) }
+    suspend fun cover(game: ServerGame): File? = try { store.cover(game, true) } catch (e: Exception) { if (e is CancellationException) throw e; null }
 }

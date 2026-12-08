@@ -36,6 +36,9 @@ class ConsoleNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Before fun reset() {
         rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        rule.activity.getSharedPreferences("emulation-server", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        com.pockethub.launcher.data.SecretVault(rule.activity).put("romm-library", "")
+        File(rule.activity.filesDir, "emulation-server").deleteRecursively()
         val requiredPins = runBlocking {
             val repository = SettingsRepository(rule.activity)
             repository.save(HubSettings(reducedMotion = true))
@@ -239,6 +242,97 @@ class ConsoleNavigationTest {
             prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree -> runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } }
             prefs.edit().clear().commit()
             device.executeShellCommand("rmdir /sdcard/ROMs/GBA")
+        }
+    }
+    @Test fun serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves() = evidence("romm-library") {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val server = okhttp3.mockwebserver.MockWebServer()
+        val data = ByteArray(32)
+        val digest = com.pockethub.launcher.data.RommContract.digest("SHA-1", data)
+        val token = "rmm_" + "a".repeat(64)
+        val methods = java.util.concurrent.CopyOnWriteArrayList<String>()
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse {
+                methods += request.method.orEmpty()
+                if (request.getHeader("Authorization") != "Bearer $token") return okhttp3.mockwebserver.MockResponse().setResponseCode(401)
+                return when (request.requestUrl!!.encodedPath) {
+                    "/api/platforms" -> okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]""")
+                    "/api/roms" -> okhttp3.mockwebserver.MockResponse().setBody("""{"items":[{"id":7,"platform_slug":"gba","name":"Server Adventure","summary":"Test catalogue description","files":[{"id":9,"file_name":"Server Adventure.gba","file_size_bytes":32,"sha1_hash":"$digest","category":"game"}]}]}""")
+                    "/api/roms/7/content/Server%20Adventure.gba" -> okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(data))
+                    else -> okhttp3.mockwebserver.MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        device.executeShellCommand("mkdir -p /sdcard/ROMs")
+        var downloaded: com.pockethub.launcher.platform.GbaGame? = null
+        try {
+            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            chooseMainFolderUi()
+            device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Original.gba bs=16 count=1")
+            device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Save.srm bs=8 count=1")
+            var model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+            rule.runOnIdle { model.connect(server.url("/").toString(), token) }
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 2 }
+            check(model.state.value.error == null) { model.state.value.error.orEmpty() }
+            rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
+            visible("Server Adventure"); tap("Server Adventure")
+            visible("Download & play")
+            rule.onNodeWithText("Test catalogue description").assertExists()
+            tap("Favorite")
+            rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
+            screenshot("romm-details")
+            rule.onNodeWithText("Download only").performScrollTo(); tap("Download only")
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.owned && it.local != null } }
+            check(model.state.value.error == null) { model.state.value.error.orEmpty() }
+            downloaded = model.server.value.entries.first { it.owned }.local!!
+            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded!!, "SHA-1") } == digest)
+            tap("Close")
+            screenshot("romm-library")
+            server.shutdown()
+            rule.activityRule.scenario.recreate()
+            model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
+            hold("gba:${downloaded!!.documentId}")
+            visible("Play"); rule.onNodeWithText("Test catalogue description").assertExists()
+            rule.onNodeWithText("Remove download").performScrollTo(); tap("Remove download")
+            visible("Remove downloaded ROM?")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("Keep game") and isFocused()).fetchSemanticsNodes().size == 1 }
+            tap("Remove ROM")
+            rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.none { it.owned } }
+            check(model.server.value.entries.first { it.remote != null }.local == null)
+            check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Original.gba").trim() == "16")
+            check(device.executeShellCommand("stat -c %s /sdcard/ROMs/GBA/Save.srm").trim() == "8")
+            check(methods.all { it == "GET" }) { "Client tried to change server files" }
+        } finally {
+            runCatching { server.shutdown() }
+            downloaded?.let { game ->
+                val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, 0)
+                prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)?.let { tree ->
+                    runCatching { android.provider.DocumentsContract.deleteDocument(rule.activity.contentResolver, android.provider.DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), game.documentId)) }
+                }
+            }
+            device.executeShellCommand("rm -f /sdcard/ROMs/GBA/Original.gba /sdcard/ROMs/GBA/Save.srm")
+        }
+    }
+    @Test fun unverifiedServerDownloadNeverEntersThePlayableFolder() = evidence("romm-checksum") {
+        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        device.executeShellCommand("mkdir -p /sdcard/ROMs")
+        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        chooseMainFolderUi()
+        okhttp3.mockwebserver.MockWebServer().use { server ->
+            val game = com.pockethub.launcher.data.ServerGame(8, 10, "Bad hash", "Bad.gba", 32, "0".repeat(40), "", "", "", "")
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""[{"id":2,"slug":"gba"}]"""))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody("""{"items":[]}"""))
+            val library = com.pockethub.launcher.platform.GbaLibrary(rule.activity)
+            val store = com.pockethub.launcher.platform.RommStore(rule.activity, library)
+            val before = runBlocking { library.read().games.map { it.documentId } }
+            runBlocking { store.connect(server.url("/").toString(), "rmm_" + "a".repeat(64)) }
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(ByteArray(32))))
+            val failure = runCatching { runBlocking { store.download(game) { _, _ -> } } }.exceptionOrNull()
+            check(failure?.message?.contains("checksum") == true)
+            check(runBlocking { library.read().games.map { it.documentId } } == before)
+            check(!File(rule.activity.filesDir, "emulation-server/download.part").exists())
         }
     }
     private fun chooseMainFolderUi() {

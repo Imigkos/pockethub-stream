@@ -1,0 +1,46 @@
+name: RomM server checks
+on:
+  push:
+    paths: ['romm/**', 'scripts/*Romm*', '.github/workflows/romm.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: romm-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check installer packaging
+        shell: pwsh
+        run: ./scripts/Test-RommSetup.ps1
+      - name: Start disposable pinned stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/Install-HserverRomm.sh
+          umask 077
+          mkdir -p romm/library/roms/gba romm/assets romm/config
+          cp romm/config.yml romm/config/config.yml
+          {
+            printf 'ROMM_BIND_IP=127.0.0.1\n'
+            printf 'ROMM_DB_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+            printf 'ROMM_DB_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 32)"
+            printf 'ROMM_AUTH_SECRET_KEY=%s\n' "$(openssl rand -hex 32)"
+          } > romm/.env
+          docker compose -f romm/compose.yaml --env-file romm/.env config --quiet
+          docker compose -f romm/compose.yaml --env-file romm/.env up -d
+          ready=0
+          for n in $(seq 1 90); do
+            if curl --silent --fail --max-time 4 http://127.0.0.1:8093/openapi.json -o /dev/null; then ready=1; break; fi
+            sleep 4
+          done
+          test "$ready" = 1
+      - name: Exercise actual API and restricted client token
+        run: python3 romm/smoke.py
+      - name: Container status
+        if: always()
+        run: docker compose -f romm/compose.yaml --env-file romm/.env ps

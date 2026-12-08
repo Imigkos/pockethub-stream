@@ -44,6 +44,7 @@ import com.pockethub.launcher.platform.GbaLibraryState
 @Composable
 internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewModel = viewModel()) {
     val state by model.state.collectAsStateWithLifecycle()
+    val server by model.server.collectAsStateWithLifecycle()
     var setup by rememberSaveable { mutableStateOf(false) }
     var showGames by rememberSaveable { mutableStateOf(false) }
     var overviewSelected by rememberSaveable { mutableStateOf<String?>(null) }
@@ -91,7 +92,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(if (setup) "Emulation setup" else if (showGames) "Game Boy Advance" else "Emulation", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (setup) "One main folder / console subfolders" else if (!showGames) "Your consoles and recently played games" else "${state.games.size} ${if (state.games.size == 1) "game" else "games"} / local play", color = Muted, fontSize = 11.sp)
+                Text(if (setup) "One main folder / console subfolders" else if (!showGames) "Your consoles and recently played games" else "${server.entries.size} ${if (server.entries.size == 1) "game" else "games"} / local and server", color = Muted, fontSize = 11.sp)
             }
             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Lime, strokeWidth = 2.dp)
             if (showGames && !setup) HubButton("Consoles", { showGames = false })
@@ -135,17 +136,22 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
                     HubButton("Choose main folder", ::chooseFolder, Modifier.focusRequester(folderFocus), enabled = !state.busy)
                     Text(state.folder?.let { "${if (state.legacyFolder) "Previous GBA folder" else "Main folder"}: Internal storage/$it" } ?: "No main folder selected", color = Muted, fontSize = 12.sp)
                 }
+                item { RommSetup(model) }
+                item {
+                    Text("Video troubleshooting", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Sound but no picture? Test the same game directly in RetroArch. Close Content, open Settings > Drivers > Video and try vulkan instead of gl/glcore, or gl if vulkan is already selected. Save Current Configuration, Quit RetroArch, reopen and test again. PocketHub does not change the emulator video driver.", color = Muted, fontSize = 13.sp)
+                }
                 item {
                     Text("4  Test play and saving", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("Open one game directly in RetroArch first. Then return to this library and choose its tile. Use RetroArch's menu to Close Content and Quit RetroArch when finished. On POCO you can use touchscreen controls; configure your gamepad inside RetroArch when connected.", color = Muted, fontSize = 13.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("Saves stay in RetroArch. PocketHub creates console folders but never moves or deletes ROMs or saves. Recently played records launches through PocketHub; cloud saves and server downloads come later.", color = Muted, fontSize = 12.sp)
+                    Text("Saves stay in RetroArch. Recently played records launches through PocketHub. Only confirmed PocketHub downloads can be removed here; existing ROMs and saves are kept. Cloud save sync comes later.", color = Muted, fontSize = 12.sp)
                     HubButton("Done", { setup = false })
                 }
             }
         } else if (!showGames) {
-            EmulationOverview(state, overviewSelected, { overviewSelected = it }, { showGames = true }, ::chooseFolder, model::play, Modifier.weight(1f).fillMaxWidth())
-        } else if (state.games.isEmpty()) {
+            EmulationOverview(state, server.entries.size, overviewSelected, { overviewSelected = it }, { showGames = true }, ::chooseFolder, model::play, Modifier.weight(1f).fillMaxWidth())
+        } else if (state.games.isEmpty() && server.entries.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (state.busy) "Reading GBA games..." else "No GBA games yet", fontSize = 25.sp)
                 Text("Choose the main ROM folder once, then add games to its GBA subfolder.", color = Muted, fontSize = 13.sp)
@@ -156,30 +162,14 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
                 if (state.folder != null) Text("Add .gba files to Internal storage/${state.gameFolder ?: "${state.folder}/GBA"}, then refresh.", color = Muted, fontSize = 12.sp)
             }
         } else {
-            LazyVerticalGrid(columns = GridCells.Adaptive(175.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-                items(state.games, key = { it.documentId }) { game ->
-                    TileFocus(selected == game.documentId, { selected = game.documentId }, Modifier.height(148.dp).testTag("gba:${game.documentId}")) { base, focused ->
-                        Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
-                            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                            .combinedClickable(enabled = !state.busy, onClick = { selected = game.documentId; model.play(game) }).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("GBA", color = Lime, fontSize = 24.sp, fontWeight = FontWeight.Black)
-                                Spacer(Modifier.weight(1f)); Text("LOCAL", color = Muted, fontSize = 9.sp)
-                            }
-                            Text(game.title, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("Play with mGBA", color = Muted, fontSize = 10.sp)
-                        }
-                    }
-                }
-            }
+            ServerGameLibrary(model, selected, { selected = it }, Modifier.weight(1f).fillMaxWidth())
             Text("Saves: local in RetroArch / B returns to consoles", color = Muted, fontSize = 11.sp)
         }
     }
 }
 
 @Composable
-private fun EmulationOverview(state: GbaLibraryState, selected: String?, select: (String) -> Unit, openConsole: () -> Unit,
+private fun EmulationOverview(state: GbaLibraryState, gameCount: Int, selected: String?, select: (String) -> Unit, openConsole: () -> Unit,
     chooseFolder: () -> Unit, play: (GbaGame) -> Unit, modifier: Modifier) {
     LazyColumn(modifier.testTag("emulation-overview"), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
         if (state.folder == null) item {
@@ -222,7 +212,7 @@ private fun EmulationOverview(state: GbaLibraryState, selected: String?, select:
                     .combinedClickable(onClick = { select("console:gba"); openConsole() }).padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
                     Text("GBA", color = Lime, fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black)
                     Text("Game Boy Advance", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
-                    Text("${state.games.size} ${if (state.games.size == 1) "game" else "games"} / RetroArch + mGBA", color = Muted, fontSize = 11.sp, lineHeight = 14.sp)
+                    Text("$gameCount ${if (gameCount == 1) "game" else "games"} / RetroArch + mGBA", color = Muted, fontSize = 11.sp, lineHeight = 14.sp)
                 }
             }
         }
