@@ -51,7 +51,7 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
             AppShelf.entries.forEach { entry -> HubButton(entry.title, { chooseShelf(entry) }, selected = shelf == entry) }
             HubButton("Search", { searching = true }, Modifier.testTag("library-search-button"))
             Spacer(Modifier.weight(1f))
-            Text("${visible.size} apps", color = Muted, fontSize = 11.sp)
+            Text("${visible.size} ${if (visible.size == 1) "app" else "apps"}", color = Muted, fontSize = 11.sp)
             if (shelf == AppShelf.RECENT) HubButton("Clear recent", clearRecent)
         }
         if (query.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

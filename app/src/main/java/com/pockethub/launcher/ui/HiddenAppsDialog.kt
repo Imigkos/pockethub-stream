@@ -15,7 +15,7 @@ import com.pockethub.launcher.platform.InstalledApp
 @Composable
 internal fun HiddenAppsDialog(apps: List<InstalledApp>, hidden: Set<String>, restore: (String) -> Unit, restoreAll: () -> Unit, dismiss: () -> Unit) {
     val installed = apps.filter { it.component in hidden }
-    val first = remember(installed.firstOrNull()?.component) { FocusRequester() }
+    val first = remember(installed.map { it.component }) { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { installed.isNotEmpty() }, focusConfirm = installed.isEmpty(),
         title = { Text("Hidden apps") }, text = {
             Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

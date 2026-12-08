@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,14 +112,14 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
 }
 
 @Composable
-internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean = false) {
+internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, selected: Boolean? = null) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
-        modifier = modifier.heightIn(min = 46.dp).then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(14.dp)) else Modifier),
-        shape = RoundedCornerShape(14.dp), border = if (selected) BorderStroke(1.dp, Lime.copy(alpha = 0.6f)) else null,
+        modifier = modifier.heightIn(min = 46.dp).semantics { selected?.let { this.selected = it } }.then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(14.dp)) else Modifier),
+        shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Lime.copy(alpha = 0.6f)) else null,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Lime else Panel, contentColor = if (selected) Ink else Cream)) {
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected == true) Lime else Panel, contentColor = if (selected == true) Ink else Cream)) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

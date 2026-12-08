@@ -283,6 +283,8 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_R1)
         key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
+        rule.onNodeWithText("Pinned").assertIsSelected()
+        rule.onNodeWithText("All apps").assertIsNotSelected()
         key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.RECENT }
         rule.onNodeWithText("Your next launch starts here").assertExists()
@@ -327,6 +329,28 @@ class ConsoleNavigationTest {
         val unpinned = installed.first { it.component !in restored.favorites.value }
         rule.onNodeWithTag("app:${unpinned.component}").assertDoesNotExist()
         rule.onNodeWithTag(tag).assertExists()
+    }
+    @Test fun restoringANonFirstHiddenAppKeepsControllerFocusAndRestoreAllPreservesPins() = evidence("hidden-focus") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val installed = runBlocking { AppCatalog(rule.activity).load() }.take(2)
+        rule.runOnIdle { installed.forEach { model.hideApp(it.component) } }
+        rule.waitUntil(5_000) { installed.all { it.component in model.hiddenApps.value } }
+        key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithText("Hidden apps").performScrollTo()
+        tap("Hidden apps")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(installed[0].label) and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText(installed[1].label).assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { installed[1].component !in model.hiddenApps.value }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(installed[0].label) and isFocused()).fetchSemanticsNodes().size == 1 }
+        screenshot("hidden-apps-focus")
+        rule.onNodeWithText("Restore all").performClick()
+        rule.waitUntil(5_000) { model.hiddenApps.value.isEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
+        check(installed.all { it.component in model.favorites.value })
+        key(KeyEvent.KEYCODE_BUTTON_B); key(KeyEvent.KEYCODE_BUTTON_B)
+        installed.forEach { rule.onNodeWithTag("app:${it.component}").assertExists() }
     }
     @Test fun controllerGuideScrollsAndReturnsToItsParentMenu() = evidence("guide") {
         key(KeyEvent.KEYCODE_BUTTON_START)
