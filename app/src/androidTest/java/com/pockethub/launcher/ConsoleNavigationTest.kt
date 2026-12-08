@@ -295,6 +295,7 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_X)
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote != null }.favorite }
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_A)
             visible("Download & play")
             rule.onNodeWithText("Test catalogue description").assertExists()

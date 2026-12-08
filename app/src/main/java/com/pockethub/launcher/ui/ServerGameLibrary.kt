@@ -115,7 +115,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, selected: String?, select: (
                                 KeyEvent.KEYCODE_BUTTON_X -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP && !state.busy) model.favorite(entry); true }
                                 else -> false
                             }
-                        }.combinedClickable(enabled = !state.busy, onClick = { if (local != null) model.play(local) else details = entry.key }, onLongClick = { details = entry.key }).padding(12.dp),
+                        }.combinedClickable(onClick = { if (local != null) { if (!state.busy) model.play(local) } else details = entry.key }, onLongClick = { details = entry.key }).padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (entry.remote?.cover?.isNotBlank() == true) GameCover(entry, model, Modifier.width(64.dp).fillMaxHeight())
                         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
