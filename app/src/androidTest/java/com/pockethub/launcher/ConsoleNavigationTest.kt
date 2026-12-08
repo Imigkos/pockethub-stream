@@ -35,6 +35,7 @@ import java.io.File
 class ConsoleNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Before fun reset() {
+        rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE).edit().clear().commit()
         val requiredPins = runBlocking {
             val repository = SettingsRepository(rule.activity)
             repository.save(HubSettings(reducedMotion = true))
@@ -173,6 +174,47 @@ class ConsoleNavigationTest {
         check(intent.getStringExtra("LIBRETRO") == emulator.corePath)
         check(!intent.hasExtra("CONFIGFILE") && !intent.hasExtra("QUITFOCUS"))
         check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
+    @Test fun gbaFolderGrantScansPersistsAndMissingEmulatorIsRecoverable() = evidence("gba-folder") {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = androidx.test.uiautomator.UiDevice.getInstance(instrumentation)
+        val fixture = "/sdcard/ROMs/GBA/PocketHub-test.gba"
+        device.executeShellCommand("mkdir -p /sdcard/ROMs/GBA")
+        // A non-game text fixture exercises file access without distributing a ROM.
+        device.executeShellCommand("echo POCKETHUB_STORAGE_TEST > $fixture")
+        try {
+            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            visible("Game Boy Advance")
+            tap("Choose GBA folder")
+            val select = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Use this folder", java.util.regex.Pattern.CASE_INSENSITIVE))), 10_000)
+                ?: error("Android folder-picker confirmation was not shown")
+            select.click()
+            val allow = device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Allow", java.util.regex.Pattern.CASE_INSENSITIVE))), 5_000)
+            allow?.click()
+            visible("PocketHub-test")
+            val tag = "gba:primary:ROMs/GBA/PocketHub-test.gba"
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            screenshot("gba-library")
+            key(KeyEvent.KEYCODE_BUTTON_A)
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("gba-error").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("gba-error").assertTextContains("Install RetroArch", substring = true)
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            val saved = Uri.parse(prefs.getString("tree", null) ?: error("GBA folder was not saved"))
+            check(rule.activity.contentResolver.persistedUriPermissions.any { it.uri == saved && it.isReadPermission })
+            rule.activityRule.scenario.recreate()
+            visible("PocketHub-test")
+            rule.onNodeWithTag(tag).assertExists()
+            // Removing a file and refreshing must clear its tile, without deleting any save files.
+            device.executeShellCommand("rm $fixture")
+            tap("Refresh")
+            visible("Add your GBA library")
+            rule.onNodeWithTag(tag).assertDoesNotExist()
+        } finally {
+            device.executeShellCommand("rm -f $fixture")
+            val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            prefs.getString("tree", null)?.let { tree -> runCatching { rule.activity.contentResolver.releasePersistableUriPermission(Uri.parse(tree), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            prefs.edit().clear().commit()
+        }
     }
     @Test fun themesPersistAndTechnicalFieldsStayBehindAdvanced() = evidence("themes") {
         screenshot("home-midnight")

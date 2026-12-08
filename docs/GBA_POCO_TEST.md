@@ -43,6 +43,6 @@ Report which test failed, the RetroArch version/package, phone Android version a
 - Only the Android external-storage provider's `primary:` documents are translated to physical paths; path traversal/private directories, sibling-prefix escapes and nested content are rejected.
 - Intent uses the documented exported RetroActivityFuture activity with `ROM` and `LIBRETRO`. No custom emulator config, forced quit-on-focus-loss, save manipulation or game success claim is made.
 - Package/core path comes from the chosen installed RetroArch application's data directory. Core existence and access must be verified inside RetroArch; package detection alone is not a readiness check.
-- Automated checks cover path validation, Android intent fields, GBA setup navigation and existing launcher regressions. They do not prove a GBA game runs on the POCO; that is the device test above.
+- Automated checks cover path validation, Android intent fields, GBA setup navigation, real Android folder grants/scanning/persistence, missing-emulator recovery and existing launcher regressions. They do not prove a GBA game runs on the POCO; that is the device test above.
 
 References: [RetroArch Android launch contract](https://docs.libretro.com/guides/cli-intro/#on-android), [official Android installation](https://docs.libretro.com/guides/install-android/), [Android document-tree access](https://developer.android.com/training/data-storage/shared/documents-files).

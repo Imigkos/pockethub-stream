@@ -61,7 +61,10 @@ internal fun GbaLibraryPane(modifier: Modifier = Modifier, model: GbaViewModel =
         if (!state.busy && state.games.none { it.documentId == selected }) selected = state.games.firstOrNull()?.documentId
     }
     BackHandler(enabled = setup) { setup = false }
-    fun chooseFolder() { runCatching { folderPicker.launch(null) }.onFailure { linkError = "Android could not open the folder picker." } }
+    fun chooseFolder() {
+        val initial = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs/GBA")
+        runCatching { folderPicker.launch(initial) }.onFailure { linkError = "Android could not open the folder picker." }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
