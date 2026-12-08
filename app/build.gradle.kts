@@ -25,6 +25,7 @@ android {
         isMinifyEnabled = true
         isShrinkResources = true
         proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        testProguardFiles("test-proguard-rules.pro")
         // Local previews remain installable; CI replaces this with the permanent key.
         signingConfig = signingConfigs.getByName("debug")
     }
@@ -69,6 +70,5 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    androidTestImplementation("com.google.errorprone:error_prone_annotations:2.28.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
