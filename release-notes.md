@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Arrange pinned Android apps from Appearance. Home and the Pinned shelf share the saved order.
+- Controller left/right or touch arrows move an app; A–Z restores the default order. Removed apps do not disrupt your remaining pins.
+
 - Custom artwork has a saved dimming control, adjustable with the controller or touch.
 - Background load/import/remove operations run in order, so an earlier load cannot restore a removed image.
 

@@ -71,7 +71,7 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
             windowFocused = view.hasWindowFocus()
             onDispose { if (observer.isAlive) observer.removeOnWindowFocusChangeListener(listener) }
         }
-        LaunchedEffect(windowFocused) {
+        LaunchedEffect(windowFocused, initialFocus, focusConfirm) {
             if (!windowFocused) return@LaunchedEffect
             // A touch-opened Dialog receives its own window after composition.
             // Enter keyboard mode only once that window can accept focus.

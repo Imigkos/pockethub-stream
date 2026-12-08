@@ -60,6 +60,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
     val settings = repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, HubSettings())
     val favorites = repository.favorites.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val favoriteOrder = repository.favoriteOrder.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val recentApps = repository.recentApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val vault = SecretVault(application)
     val external = ExternalApps(application)
@@ -219,7 +220,18 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not load installed apps") }
         }
     }
-    fun pin(component: String) { viewModelScope.launch { repository.toggleFavorite(component) } }
+    fun pin(component: String) { viewModelScope.launch {
+        try { repository.toggleFavorite(component, apps.value.map { it.component }) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change pinned apps") }
+    } }
+    fun moveFavorite(component: String, direction: Int) { viewModelScope.launch {
+        try { repository.moveFavorite(component, direction, apps.value.map { it.component }) }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not arrange pinned apps") }
+    } }
+    fun resetFavoriteOrder() { viewModelScope.launch {
+        try { repository.resetFavoriteOrder() }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not reset pinned order") }
+    } }
     fun openApp(component: String) = action {
         wake.cancel(); catalog.launch(component)
         viewModelScope.launch {

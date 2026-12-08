@@ -37,6 +37,7 @@ import com.pockethub.launcher.BuildConfig
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 
@@ -50,6 +51,11 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var tailscale by remember { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf<String?>(null) }
     var checkingConnection by remember { mutableStateOf(false) }
+    var arrangingPins by remember { mutableStateOf(false) }
+    val apps by model.apps.collectAsStateWithLifecycle()
+    val pins by model.favorites.collectAsStateWithLifecycle()
+    val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
+    val pinnedApps = remember(apps, pins, pinOrder) { orderedPinnedApps(apps, pins, pinOrder) }
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val device by model.device.collectAsStateWithLifecycle()
     val background by model.wallpaper.collectAsStateWithLifecycle()
@@ -65,7 +71,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(model) { model.controllerEvents.collect { code ->
-        if (advanced == null && !tailscale && !checkingConnection && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
+        if (advanced == null && !tailscale && !checkingConnection && !arrangingPins && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
             category = categories[(categories.indexOf(category) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else categories.size - 1) % categories.size]
             enterContent = true
         }
@@ -75,7 +81,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
         inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; contentFocus.requestFocus(); enterContent = false
     } }
-    BackHandler(enabled = advanced == null && !tailscale && !checkingConnection && adjusting == null) { onBack() }
+    BackHandler(enabled = advanced == null && !tailscale && !checkingConnection && !arrangingPins && adjusting == null) { onBack() }
     if (advanced != null) {
         AdvancedSettingsScreen(model, config, game, advanced!!, { advanced = null; enterContent = true }, onImport)
         return
@@ -142,6 +148,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                     }
                                 }
                             }
+                            SettingsAction("Arrange pinned apps", "Choose the order on Home and the Pinned shelf", { arrangingPins = true }, enabled = pinnedApps.isNotEmpty())
                             SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper, enabled = !wallpaperBusy)
                             SettingsAction("Artwork dimming", if (background == null) "Choose background artwork first" else "Left / right to keep your artwork readable", { adjusting = "Artwork dimming" },
                                 value = "${config.artworkDimPercent}%", enabled = background != null && !wallpaperBusy, onAdjust = model::adjustArtworkDimming)
@@ -200,6 +207,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     }
     if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
     if (checkingConnection) ConnectionCheckDialog(diagnostics, model::runConnectionCheck) { checkingConnection = false; model.cancelConnectionCheck() }
+    if (arrangingPins) ArrangePinnedAppsDialog(pinnedApps, model::moveFavorite, model::resetFavoriteOrder) { arrangingPins = false }
     adjusting?.let { title ->
         ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {

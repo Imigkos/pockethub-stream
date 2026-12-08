@@ -49,6 +49,7 @@ import com.pockethub.core.WakePhase
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import java.time.LocalTime
@@ -60,6 +61,7 @@ fun HubApp(model: HubViewModel) {
     ConsoleTheme(config.theme, config.reducedMotion) {
         val apps by model.apps.collectAsStateWithLifecycle()
         val pins by model.favorites.collectAsStateWithLifecycle()
+        val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
         val recentApps by model.recentApps.collectAsStateWithLifecycle()
         val game by model.game.collectAsStateWithLifecycle()
         val wake by model.wake.state.collectAsStateWithLifecycle()
@@ -136,7 +138,7 @@ fun HubApp(model: HubViewModel) {
                                 }, Modifier.weight(0.66f).fillMaxHeight())
                                 Column(Modifier.weight(0.34f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("YOUR APPS", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                                    val favorites = apps.filter { it.component in pins }
+                                    val favorites = orderedPinnedApps(apps, pins, pinOrder)
                                     if (favorites.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
                                         Text("Keep your favorites close.", fontSize = 19.sp, fontWeight = FontWeight.Medium)
                                         Spacer(Modifier.height(8.dp)); Text("Open Apps. Hold a tile or press X to pin it here.", color = Muted, fontSize = 12.sp)
@@ -148,7 +150,7 @@ fun HubApp(model: HubViewModel) {
                                 }
                             }
                         } else {
-                            AppLibraryPane(apps, pins, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps,
+                            AppLibraryPane(apps, pins, pinOrder, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps,
                                 Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)

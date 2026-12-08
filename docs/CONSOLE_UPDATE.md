@@ -19,6 +19,8 @@ Appearance includes Midnight, Glacier and Ember, a JPEG/PNG/WebP background pick
 
 ## Automatic Home / Remote
 
+Pinned apps can be arranged under Appearance → Arrange pinned apps. Left/right moves the focused app and A moves it later; touch arrows work too. A–Z resets the order. The same saved order appears on Home and the Pinned shelf, without changing All apps or Recent ordering.
+
 Configure the home PC LAN address and remote PC Tailscale address under Advanced. A bare IP uses port 47989 and /serverinfo; complete URLs keep custom ports. Automatic checks the home streaming service, then an authenticated home UpSnap device record. The latter confirms home connectivity while the PC is asleep. Configure and sign in to the home UpSnap URL for that case.
 
 If the home route cannot be confirmed within two seconds, select Remote. A single configured profile stays selected instead of choosing a blank address. Manual overrides remain available. Detection reads status only; it never toggles Tailscale, wakes or launches. Each wake attempt selects one route and holds it until completion/cancellation. Artemis selects the actual stream address for its paired host; configure both addresses there.

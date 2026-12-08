@@ -27,4 +27,29 @@ class AppShelvesTest {
         assertEquals(listOf("a/.Main"), AppHistory.decode("[\"a/.Main\",\"a/.Main\",\"not-an-app\",\"bad\\n/.Main\"]"))
         assertFailsWith<IllegalArgumentException> { AppHistory.record(emptyList(), "") }
     }
+    @Test fun customPinOrderKeepsExistingPinsAndIgnoresMissingApps() {
+        val pins = setOf("a/.Main", "b/.Main", "c/.Main", "removed/.Main")
+        assertEquals(listOf(apps[2], apps[0], apps[1]), orderedPinnedApps(apps, pins, listOf("removed/.Main", "c/.Main", "a/.Main", "c/.Main")))
+        assertEquals(apps, orderedPinnedApps(apps, pins, emptyList()))
+    }
+    @Test fun movingPinsSkipsHiddenEntriesWithoutLosingTheirSavedPosition() {
+        val pins = setOf("a/.Main", "b/.Main", "removed/.Main")
+        val order = listOf("a/.Main", "removed/.Main", "b/.Main")
+        val moved = PinnedOrder.move(pins, order, listOf("a/.Main", "b/.Main"), "a/.Main", 1)
+        assertEquals(listOf("b/.Main", "removed/.Main", "a/.Main"), moved)
+        assertEquals(order, PinnedOrder.move(pins, moved, listOf("a/.Main", "b/.Main"), "a/.Main", -1))
+    }
+    @Test fun movingAtTheBoundaryOrMovingAnUnknownPinCannotChangeMembership() {
+        val pins = setOf("a/.Main", "b/.Main")
+        val order = listOf("a/.Main", "b/.Main")
+        assertEquals(order, PinnedOrder.move(pins, order, order, "a/.Main", -1))
+        assertEquals(order, PinnedOrder.move(pins, order, order, "b/.Main", 1))
+        assertEquals(order, PinnedOrder.move(pins, order, order, "unknown/.Main", 1))
+        assertTrue(PinnedOrder.move(emptySet(), emptyList(), emptyList(), "a/.Main", 1).isEmpty())
+    }
+    @Test fun damagedPinOrderFallsBackWithoutErasingThePinSet() {
+        val pins = setOf("c/.Main", "a/.Main")
+        assertEquals(listOf(apps[0], apps[2]), orderedPinnedApps(apps, pins, PinnedOrder.decode("{broken")))
+        assertEquals(listOf("a/.Main"), PinnedOrder.decode("[\"a/.Main\",\"a/.Main\",\"not-an-app\"]"))
+    }
 }

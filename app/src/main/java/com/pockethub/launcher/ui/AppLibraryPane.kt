@@ -16,11 +16,11 @@ import com.pockethub.launcher.platform.InstalledApp
 import com.pockethub.launcher.platform.shelfApps
 
 @Composable
-internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, recent: List<String>, selected: String?,
+internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrder: List<String>, recent: List<String>, selected: String?,
     select: (String?) -> Unit, open: (String) -> Unit, pin: (String) -> Unit, clearRecent: () -> Unit, modifier: Modifier = Modifier) {
     var shelf by rememberSaveable { mutableStateOf(AppShelf.ALL) }
-    val visible = remember(apps, pins, recent, shelf) { shelfApps(apps, pins, recent, shelf) }
-    fun choose(next: AppShelf) { shelf = next; select(shelfApps(apps, pins, recent, next).firstOrNull()?.component) }
+    val visible = remember(apps, pins, pinOrder, recent, shelf) { shelfApps(apps, pins, recent, shelf, pinOrder) }
+    fun choose(next: AppShelf) { shelf = next; select(shelfApps(apps, pins, recent, next, pinOrder).firstOrNull()?.component) }
     LaunchedEffect(visible, selected) { if (visible.none { it.component == selected }) select(visible.firstOrNull()?.component) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -32,16 +32,20 @@ import java.io.File
 class ConsoleNavigationTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     @Before fun reset() {
-        runBlocking {
+        val requiredPins = runBlocking {
             val repository = SettingsRepository(rule.activity)
             repository.save(HubSettings(reducedMotion = true))
             repository.clearRecentApps()
             val pinned = repository.favorites.first()
-            AppCatalog(rule.activity).load().take(4).filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
+            val candidates = AppCatalog(rule.activity).load().take(4)
+            candidates.filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
+            repository.resetFavoriteOrder()
+            candidates.map { it.component }.toSet()
         }
         rule.waitForIdle()
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         rule.waitUntil(5_000) { model.settings.value == HubSettings(reducedMotion = true) }
+        rule.waitUntil(5_000) { model.favorites.value.containsAll(requiredPins) && model.favoriteOrder.value.isEmpty() && model.apps.value.map { it.component }.containsAll(requiredPins) }
         rule.runOnIdle { model.clearWallpaper() }
         rule.waitUntil(5_000) { !model.wallpaperBusy.value }
         screenshot("initial-home")
@@ -213,7 +217,7 @@ class ConsoleNavigationTest {
             rule.runOnIdle { model.importWallpaper(Uri.fromFile(source)) }
             rule.waitUntil(5_000) { !model.wallpaperBusy.value && model.wallpaper.value != null }
             key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
-            key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN)
+            key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN)
             rule.onNodeWithText("Artwork dimming").assertIsFocused()
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             rule.waitUntil(5_000) { model.settings.value.artworkDimPercent == 55 }
@@ -222,5 +226,30 @@ class ConsoleNavigationTest {
             key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-artwork")
             rule.onNodeWithText("Playnite").assertExists()
         } finally { source.delete() }
+    }
+    @Test fun pinnedOrderPersistsAndKeepsControllerFocusOnTheMovedApp() = evidence("pin-order") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val installed = runBlocking { AppCatalog(rule.activity).load() }
+        val first = installed[0]; val second = installed[1]
+        key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
+        tap("Arrange pinned apps")
+        val tag = "pin-order:${first.component}"
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.waitUntil(5_000) { model.favoriteOrder.value.take(2) == listOf(second.component, first.component) }
+        rule.onNodeWithTag(tag).assertIsFocused()
+        check(runBlocking { SettingsRepository(rule.activity).favoriteOrder.first() }.take(2) == listOf(second.component, first.component))
+        screenshot("arrange-pins")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        val leading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
+        val following = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
+        check(leading.left < following.left || leading.top < following.top)
+        screenshot("home-pin-order")
+        key(KeyEvent.KEYCODE_BUTTON_R1); tap("Pinned")
+        val shelfLeading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
+        val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
+        check(shelfLeading.left < shelfFollowing.left || shelfLeading.top < shelfFollowing.top)
     }
 }

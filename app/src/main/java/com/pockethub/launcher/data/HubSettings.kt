@@ -19,6 +19,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import com.pockethub.launcher.platform.AppHistory
+import com.pockethub.launcher.platform.PinnedOrder
 
 private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
@@ -92,9 +93,11 @@ class SettingsRepository(context: Context) {
     private val configKey = stringPreferencesKey("config")
     private val pinsKey = stringSetPreferencesKey("pins")
     private val recentKey = stringPreferencesKey("recent_apps")
+    private val pinOrderKey = stringPreferencesKey("pin_order")
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
     val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
+    val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
     suspend fun recordLaunch(component: String) {
         store.edit { prefs -> prefs[recentKey] = org.json.JSONArray(AppHistory.record(AppHistory.decode(prefs[recentKey]), component)).toString() }
     }
@@ -103,9 +106,21 @@ class SettingsRepository(context: Context) {
     suspend fun update(transform: (HubSettings) -> HubSettings) {
         store.edit { prefs -> val next = transform(HubSettings.fromJson(prefs[configKey])); next.validate(); prefs[configKey] = next.json() }
     }
-    suspend fun toggleFavorite(component: String) {
-        store.edit { prefs -> val set = (prefs[pinsKey] ?: emptySet()).toMutableSet(); if (!set.add(component)) set.remove(component); prefs[pinsKey] = set }
+    suspend fun toggleFavorite(component: String, fallback: List<String> = emptyList()) {
+        store.edit { prefs ->
+            val previous = prefs[pinsKey] ?: emptySet()
+            val set = previous.toMutableSet()
+            val order = PinnedOrder.resolve(previous, PinnedOrder.decode(prefs[pinOrderKey]), fallback)
+            val added = set.add(component)
+            if (!added) set.remove(component)
+            prefs[pinsKey] = set
+            prefs[pinOrderKey] = org.json.JSONArray(if (added) order + component else order.filter { it != component }).toString()
+        }
     }
+    suspend fun moveFavorite(component: String, direction: Int, visible: List<String>) {
+        store.edit { prefs -> prefs[pinOrderKey] = org.json.JSONArray(PinnedOrder.move(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), visible, component, direction)).toString() }
+    }
+    suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
 }
 
 /** Tokens are encrypted with an Android Keystore AES key; neither tokens nor passwords enter DataStore. */

@@ -35,10 +35,14 @@ Brightness conversions round to the nearest hardware value, retaining exact five
 Appearance adds saved artwork dimming with controller left/right and touch controls. Old settings retain 50%; invalid future values clamp without erasing connection profiles. Startup loading, import and removal now share one queue/lock, so a clear request cannot be undone by an earlier asynchronous import. The UI shows image work in progress. A native test uses a small private image fixture to verify import/clear ordering, deletion on disk, a second successful import, controller adjustment, persistence and the home render. No user image is exported. Manual-publish metadata can omit a short-lived download link and provide a clear offline ZIP instruction instead. [Signed 0.2.41 build](https://github.com/Imigkos/pockethub/actions/runs/47968013505), [all five native scenarios](https://github.com/Imigkos/pockethub/actions/runs/47968013404) and [updater setup checks](https://github.com/Imigkos/pockethub/actions/runs/47968013591) passed. [APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47968013505/artifacts/16127265731). Final artwork/settings screenshots reviewed.
 
 
-## Final handoff
+## First-session handoff
 
 Six incremental feature releases are verified: 0.2.35, 0.2.36, 0.2.38, 0.2.39, 0.2.40 and 0.2.41. Latest source commit: `97e97d96b5cf066c12257d6b793d4a8f53ea4cc1`; package version code 4101, using the original permanent signing certificate. Final checks: 32 core tests, 25 Android-layer JVM tests, 22 service tests in each transport mode, Android lint/build/signing, five native controller/touch scenarios, and Linux/Windows updater setup checks.
 
 Live hserver automatic publishing has not been confirmed or reconfigured in this session. Existing phone settings and secrets are preserved. To inspect it without exposing tokens, run scripts/Get-HserverUpdaterStatus.ps1. To replace a revoked/expired GitHub token privately, use scripts/Configure-HserverUpdater.ps1 -KeepCurrentRelease -ReplaceGithubToken. The hidden prompt requires a repository-only token with Actions read permission.
 
 Account usage reporting repeatedly failed. The alternative usage-screen lookup hung and was cancelled. No remaining percentage or 10% threshold could be verified; the work stops at this tested checkpoint without claiming the account allowance was exhausted.
+
+## Release 7: arrange pinned apps
+
+Appearance adds a controller/touch arrangement screen. Left/right moves the focused app while retaining focus; arrow buttons provide touch access; A–Z restores the default. Home and the Pinned shelf use the same persistent order. Existing pins retain alphabetical fallback until arranged, missing apps remain hidden without losing their stored position, and fresh pins append without resetting custom order. Four unit cases cover migration/fallback, missing entries, boundaries and malformed saved order. A sixth native scenario verifies saved order, retained focus, Home rendering and Pinned shelf rendering. Results pending.
