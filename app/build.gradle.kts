@@ -45,6 +45,8 @@ android {
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("pocketHub")
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // CI invokes full lintRelease explicitly; avoid a second packaging-time pass.
+    lint { ignoreTestSources = true; checkReleaseBuilds = false }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 }
 dependencies {
