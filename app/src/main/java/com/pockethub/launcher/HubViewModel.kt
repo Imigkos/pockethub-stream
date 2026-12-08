@@ -54,6 +54,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
     val settings = repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, HubSettings())
     val favorites = repository.favorites.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+    val recentApps = repository.recentApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     private val catalog = AppCatalog(application)
@@ -173,7 +174,17 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun pin(component: String) { viewModelScope.launch { repository.toggleFavorite(component) } }
-    fun openApp(component: String) = action { wake.cancel(); catalog.launch(component) }
+    fun openApp(component: String) = action {
+        wake.cancel(); catalog.launch(component)
+        viewModelScope.launch {
+            try { repository.recordLaunch(component) }
+            catch (e: Exception) { if (e is CancellationException) throw e } // Launch succeeded; history is optional.
+        }
+    }
+    fun clearRecentApps() { viewModelScope.launch {
+        try { repository.clearRecentApps() }
+        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not clear recent apps") }
+    } }
     fun importGame(uri: Uri) {
         wake.cancel()
         viewModelScope.launch {

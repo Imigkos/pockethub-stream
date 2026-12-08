@@ -18,6 +18,7 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import com.pockethub.launcher.platform.AppHistory
 
 private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
@@ -86,8 +87,14 @@ class SettingsRepository(context: Context) {
     private val store = context.hubStore
     private val configKey = stringPreferencesKey("config")
     private val pinsKey = stringSetPreferencesKey("pins")
+    private val recentKey = stringPreferencesKey("recent_apps")
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
+    val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
+    suspend fun recordLaunch(component: String) {
+        store.edit { prefs -> prefs[recentKey] = org.json.JSONArray(AppHistory.record(AppHistory.decode(prefs[recentKey]), component)).toString() }
+    }
+    suspend fun clearRecentApps() { store.edit { it.remove(recentKey) } }
     suspend fun save(settings: HubSettings) { settings.validate(); store.edit { it[configKey] = settings.json() } }
     suspend fun update(transform: (HubSettings) -> HubSettings) {
         store.edit { prefs -> val next = transform(HubSettings.fromJson(prefs[configKey])); next.validate(); prefs[configKey] = next.json() }

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.window.Dialog
 import androidx.core.view.ViewCompat
@@ -214,7 +215,7 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
 
 @Composable
 internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false) {
-    TileFocus(selected, onFocus, Modifier.width(126.dp).height(height)) { base, focused ->
+    TileFocus(selected, onFocus, Modifier.width(126.dp).height(height).testTag("app:${app.component}")) { base, focused ->
         Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
             .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Color(0xFF2C3745), RoundedCornerShape(20.dp))
             .onPreviewKeyEvent { key ->

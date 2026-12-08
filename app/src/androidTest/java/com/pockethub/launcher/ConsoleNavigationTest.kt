@@ -32,6 +32,7 @@ class ConsoleNavigationTest {
         runBlocking {
             val repository = SettingsRepository(rule.activity)
             repository.save(HubSettings(reducedMotion = true))
+            repository.clearRecentApps()
             val pinned = repository.favorites.first()
             AppCatalog(rule.activity).load().take(4).filter { it.component !in pinned }.forEach { repository.toggleFavorite(it.component) }
         }
@@ -137,5 +138,34 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_A)
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(1)
         screenshot("address-editor")
+    }
+    @Test fun recentAndPinnedShelvesKeepOrderAndSupportControllerPinning() = evidence("library") {
+        val installed = runBlocking { AppCatalog(rule.activity).load() }
+        assert(installed.size >= 2)
+        val first = installed[0]; val last = installed[1]
+        runBlocking {
+            val repository = SettingsRepository(rule.activity)
+            repository.recordLaunch(first.component); repository.recordLaunch(last.component)
+        }
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        tap("Recent")
+        val tag = "app:${last.component}"
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+        rule.onNodeWithTag(tag).assertIsFocused()
+        val leading = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val following = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
+        check(leading.left < following.left || leading.top < following.top) { "Recent app order was lost" }
+        screenshot("apps-recent")
+        key(KeyEvent.KEYCODE_BUTTON_X)
+        runBlocking { withTimeout(5_000) { SettingsRepository(rule.activity).favorites.first { last.component !in it } } }
+        tap("Pinned")
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        rule.onNodeWithTag("app:${first.component}").assertExists()
+        screenshot("apps-pinned")
+        tap("Recent"); tap("Clear recent")
+        rule.onNodeWithText("Your next launch starts here").assertExists()
+        rule.onNodeWithTag(tag).assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
     }
 }

@@ -60,6 +60,7 @@ fun HubApp(model: HubViewModel) {
     ConsoleTheme(config.theme, config.reducedMotion) {
         val apps by model.apps.collectAsStateWithLifecycle()
         val pins by model.favorites.collectAsStateWithLifecycle()
+        val recentApps by model.recentApps.collectAsStateWithLifecycle()
         val game by model.game.collectAsStateWithLifecycle()
         val wake by model.wake.state.collectAsStateWithLifecycle()
         val status by model.pcStatus.collectAsStateWithLifecycle()
@@ -147,10 +148,8 @@ fun HubApp(model: HubViewModel) {
                                 }
                             }
                         } else {
-                            LazyVerticalGrid(columns = GridCells.Adaptive(126.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-                                contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                items(apps, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { selected = app.component }, { model.openApp(app.component) }, { model.pin(app.component) }) }
-                            }
+                            AppLibraryPane(apps, pins, recentApps, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps,
+                                Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

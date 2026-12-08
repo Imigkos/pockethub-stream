@@ -1,5 +1,9 @@
 Reliable updates, console home and controller settings
 
+- Android Apps now has All apps, Pinned and Recent shelves.
+- Recent apps keep launch order across restarts, with a one-button history clear.
+- Controller X pins/unpins across every shelf; uninstalled apps disappear from the visible recent list.
+
 - Verified APK downloads survive an app restart and are checked again before recovery.
 - Failed update checks and cancellation keep an already verified download available to install.
 - Remove a downloaded APK from Updates to free storage without losing your settings.
