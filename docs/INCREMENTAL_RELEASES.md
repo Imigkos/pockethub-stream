@@ -13,3 +13,9 @@ The requested account usage check repeatedly returned a host-tool error. Remaini
 ## Release 2: Android app shelves
 
 All, Pinned and Recent filters use large controller-focusable buttons. PocketHub records only apps successfully launched from its own UI, keeps at most twelve recent entries, and can clear history. No app-usage permission or background monitoring is added. Recent ordering ignores missing/uninstalled apps and duplicate records. Unit checks cover malformed/bounded history and shelf ordering; a native scenario covers recent order, controller X pinning, shelf filtering, clear and B back.
+
+[Signed 0.2.36 build](https://github.com/Imigkos/pockethub/actions/runs/47955170121) and [all three native UI scenarios](https://github.com/Imigkos/pockethub/actions/runs/47955170264) passed. [APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/47955170121/artifacts/16121515560). Recent/Pinned screenshots reviewed.
+
+## Release 3: read-only connection checks
+
+Connection settings can check the selected route's streaming identity, authenticated UpSnap record and optional update manifest concurrently. Offline/asleep is a valid UpSnap result; sign-in rejection and unavailable services have separate messages. Checks are cancellable, never issue a wake/launch/VPN action, and suppress old results after dismissal or backgrounding. Demo makes no live requests. Five network/domain cases verify GET-only traffic, origin-scoped headers, rejected auth without credential/body echo, missing configuration, demo isolation and wrong-host detection. A native scenario covers opening the report and controller B dismissal.

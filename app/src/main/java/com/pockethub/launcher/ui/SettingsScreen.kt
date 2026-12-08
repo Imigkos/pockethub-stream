@@ -49,6 +49,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var advanced by rememberSaveable { mutableStateOf<String?>(null) }
     var tailscale by remember { mutableStateOf(false) }
     var adjusting by remember { mutableStateOf<String?>(null) }
+    var checkingConnection by remember { mutableStateOf(false) }
+    val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val device by model.device.collectAsStateWithLifecycle()
     val update by model.update.collectAsStateWithLifecycle()
     val publishing by model.publishing.collectAsStateWithLifecycle()
@@ -61,7 +63,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(model) { model.controllerEvents.collect { code ->
-        if (advanced == null && !tailscale && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
+        if (advanced == null && !tailscale && !checkingConnection && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
             category = categories[(categories.indexOf(category) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else categories.size - 1) % categories.size]
             enterContent = true
         }
@@ -71,7 +73,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
         inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; contentFocus.requestFocus(); enterContent = false
     } }
-    BackHandler(enabled = advanced == null && !tailscale && adjusting == null) { onBack() }
+    BackHandler(enabled = advanced == null && !tailscale && !checkingConnection && adjusting == null) { onBack() }
     if (advanced != null) {
         AdvancedSettingsScreen(model, config, game, advanced!!, { advanced = null; enterContent = true }, onImport)
         return
@@ -149,6 +151,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                 onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
                             Text(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Detecting…"} · ${status.detail}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                             SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy)
+                            SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
+                                checkingConnection = true; model.runConnectionCheck()
+                            }, enabled = !wake.busy)
                             SettingsAction("Tailscale", "Connect, disconnect or open Tailscale", { tailscale = true })
                             SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" })
                         }
@@ -189,6 +194,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
         Text("A  Select     B  Back     L1 / R1  Category     D-pad  Navigate", color = Muted, fontSize = 10.sp)
     }
     if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
+    if (checkingConnection) ConnectionCheckDialog(diagnostics, model::runConnectionCheck) { checkingConnection = false; model.cancelConnectionCheck() }
     adjusting?.let { title ->
         ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {

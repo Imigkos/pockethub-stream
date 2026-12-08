@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Connection checks report Apollo streaming readiness, UpSnap sign-in/power status and updater access separately.
+- Checks show response times and never send a wake command, open a stream or change Tailscale.
+
 - Android Apps now has All apps, Pinned and Recent shelves.
 - Recent apps keep launch order across restarts, with a one-button history clear.
 - Controller X pins/unpins across every shelf; uninstalled apps disappear from the visible recent list.

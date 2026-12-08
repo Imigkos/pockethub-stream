@@ -141,7 +141,7 @@ class ConsoleNavigationTest {
     }
     @Test fun recentAndPinnedShelvesKeepOrderAndSupportControllerPinning() = evidence("library") {
         val installed = runBlocking { AppCatalog(rule.activity).load() }
-        assert(installed.size >= 2)
+        check(installed.size >= 2)
         val first = installed[0]; val last = installed[1]
         runBlocking {
             val repository = SettingsRepository(rule.activity)
@@ -165,6 +165,19 @@ class ConsoleNavigationTest {
         tap("Recent"); tap("Clear recent")
         rule.onNodeWithText("Your next launch starts here").assertExists()
         rule.onNodeWithTag(tag).assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+    }
+    @Test fun connectionChecksStayReadOnlyAndCanBeDismissedWithController() = evidence("diagnostics") {
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        tap("Run connection check")
+        visible("Demo route · read-only checks")
+        rule.onNodeWithText("Demo mode: no PC request sent").assertExists()
+        rule.onNodeWithText("Demo mode: no wake request sent").assertExists()
+        screenshot("connection-check")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Play location").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
     }

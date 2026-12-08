@@ -24,6 +24,8 @@ import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.UpSnapDevice
+import com.pockethub.launcher.data.ConnectionDiagnostics
+import com.pockethub.launcher.data.DiagnosticsState
 import com.pockethub.launcher.data.WakeBackend
 import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.ApkUpdates
@@ -82,6 +84,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val mutablePublishing = MutableStateFlow<PublishingInfo?>(null)
     val publishing = mutablePublishing.asStateFlow()
     private val mutableSigningIn = MutableStateFlow(false)
+    private val mutableDiagnostics = MutableStateFlow(DiagnosticsState())
+    val diagnostics = mutableDiagnostics.asStateFlow()
+    private var diagnosticsJob: Job? = null
+    private var diagnosticsGeneration = 0L
     val signingIn = mutableSigningIn.asStateFlow()
     private var updateJob: Job? = null
     private var catalogJob: Job? = null
@@ -138,7 +144,28 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshApps()
         refreshDevice()
     }
-    fun onBackground() { foreground.value = false; statusMonitor.stop() }
+    fun onBackground() { foreground.value = false; statusMonitor.stop(); cancelConnectionCheck() }
+    fun runConnectionCheck() {
+        if (diagnosticsJob?.isActive == true || wake.state.value.busy) return
+        val generation = ++diagnosticsGeneration
+        val runner = ConnectionDiagnostics(settings.value, game.value?.hostUuid, vault::upSnapToken, vault.get("updates"))
+        mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = true, message = "")
+        diagnosticsJob = viewModelScope.launch {
+            try {
+                val report = runner.run()
+                if (generation == diagnosticsGeneration) mutableDiagnostics.value = DiagnosticsState(report = report)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (generation == diagnosticsGeneration) mutableDiagnostics.value = DiagnosticsState(message = "Connection check couldn't finish. Check the network and saved addresses.")
+            } finally {
+                if (generation == diagnosticsGeneration) mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = false)
+            }
+        }
+    }
+    fun cancelConnectionCheck() {
+        diagnosticsGeneration++; diagnosticsJob?.cancel()
+        mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = false)
+    }
     fun selectLocation(location: PlayLocation) {
         if (wake.state.value.busy || location == settings.value.location) return
         viewModelScope.launch {
