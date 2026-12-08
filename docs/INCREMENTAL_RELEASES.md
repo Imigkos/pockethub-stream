@@ -60,3 +60,7 @@ PC status restarts only for its actual route, address, timeout, device, host ide
 Three more feature releases are verified: 0.2.42 (pin arrangement), 0.2.46 (app actions) and 0.2.47 (independent status/update monitoring). The intermediate app-actions candidates were held by failing native checks and were not accepted as verified releases. Latest source is `2c621a030756083644c8a6c734ad73eb2fe74913`, version code 4701, signed with the original key. Local source matches the repository.
 
 Live hserver automatic publishing remains unconfirmed and was not changed. The read-only status/hidden-token setup helpers remain available. Account usage reporting still returns a host-tool error; no remaining percentage or 10% cutoff can be asserted. Work stops at this verified checkpoint.
+
+## Release 10: controller guide and connected devices
+
+Device settings and the quick menu include a D-pad-scrollable guide with live Android game-controller names and basic capabilities. The input-device listener exists only while the guide is collected and is removed when the guide closes or its lifecycle stops. Virtual input devices and ordinary keyboards/mice are excluded. Controls are scoped to PocketHub; no pairing, remapping, permissions or input history are introduced. A native scenario covers both entry points, body focus/scroll and B returning to the correct parent. Physical hot-plug detection still requires hardware verification. Results pending.

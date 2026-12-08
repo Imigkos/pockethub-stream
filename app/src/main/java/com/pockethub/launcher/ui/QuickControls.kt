@@ -35,6 +35,7 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
     val device by model.device.collectAsStateWithLifecycle()
     val wake by model.wake.state.collectAsStateWithLifecycle()
     var adjusting by remember { mutableStateOf<String?>(null) }
+    var controllerGuide by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { model.refreshDevice() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = focus, title = { Text("Quick menu") }, text = {
@@ -49,10 +50,12 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
                 onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
             SettingsAction("Wake PC", "Wake without opening a stream", { dismiss(); model.play(false) }, enabled = !wake.busy)
             SettingsAction("Tailscale", "Connection controls", tailscale)
+            SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true })
             SettingsAction("Open Artemis", "Streaming client", { dismiss(); model.action { model.external.openPackage(ExternalApps.ARTEMIS_PACKAGE) } })
             SettingsAction("Settings", "All console and device options", settings)
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text("B  Back") } })
+    if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
     adjusting?.let { title ->
         ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {

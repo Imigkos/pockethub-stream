@@ -261,6 +261,26 @@ class ConsoleNavigationTest {
         val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(shelfLeading.left < shelfFollowing.left || shelfLeading.top < shelfFollowing.top)
     }
+    @Test fun controllerGuideScrollsAndReturnsToItsParentMenu() = evidence("guide") {
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        rule.onNodeWithText("Controller guide").performScrollTo()
+        tap("Controller guide")
+        visible("Controls & controllers")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("controller-guide") and isFocused()).fetchSemanticsNodes().size == 1 }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        screenshot("controller-guide")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Controls & controllers").assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        key(KeyEvent.KEYCODE_BUTTON_Y)
+        rule.onNodeWithText("Controller guide").performScrollTo()
+        tap("Controller guide")
+        visible("Controls & controllers")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Quick menu").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+    }
     @Test fun appActionsWorkWithSelectAndHoldAndRestoreFocusAfterPinning() = evidence("app-actions") {
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         val app = runBlocking { AppCatalog(rule.activity).load() }.first()

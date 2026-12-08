@@ -52,6 +52,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var adjusting by remember { mutableStateOf<String?>(null) }
     var checkingConnection by remember { mutableStateOf(false) }
     var arrangingPins by remember { mutableStateOf(false) }
+    var controllerGuide by remember { mutableStateOf(false) }
     val apps by model.apps.collectAsStateWithLifecycle()
     val pins by model.favorites.collectAsStateWithLifecycle()
     val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
@@ -71,7 +72,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(model) { model.controllerEvents.collect { code ->
-        if (advanced == null && !tailscale && !checkingConnection && !arrangingPins && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
+        if (advanced == null && !tailscale && !checkingConnection && !arrangingPins && !controllerGuide && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
             category = categories[(categories.indexOf(category) + if (code == KeyEvent.KEYCODE_BUTTON_R1) 1 else categories.size - 1) % categories.size]
             enterContent = true
         }
@@ -81,7 +82,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
         inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; contentFocus.requestFocus(); enterContent = false
     } }
-    BackHandler(enabled = advanced == null && !tailscale && !checkingConnection && !arrangingPins && adjusting == null) { onBack() }
+    BackHandler(enabled = advanced == null && !tailscale && !checkingConnection && !arrangingPins && !controllerGuide && adjusting == null) { onBack() }
     if (advanced != null) {
         AdvancedSettingsScreen(model, config, game, advanced!!, { advanced = null; enterContent = true }, onImport)
         return
@@ -122,6 +123,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             }, value = if (device.canChangeBrightness) "${device.brightness}%" else "Allow", onAdjust = if (device.canChangeBrightness) model::adjustBrightness else null)
                             SettingsAction("Wi-Fi", "${device.network} · ${device.vpn}", { model.action { model.deviceControls.wifi() } })
                             SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } })
+                            SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { controllerGuide = true })
                             SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } })
                             SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } })
                             SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } })
@@ -208,6 +210,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
     if (checkingConnection) ConnectionCheckDialog(diagnostics, model::runConnectionCheck) { checkingConnection = false; model.cancelConnectionCheck() }
     if (arrangingPins) ArrangePinnedAppsDialog(pinnedApps, model::moveFavorite, model::resetFavoriteOrder) { arrangingPins = false }
+    if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
     adjusting?.let { title ->
         ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {

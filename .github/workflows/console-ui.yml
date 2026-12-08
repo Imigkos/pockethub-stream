@@ -63,7 +63,7 @@ jobs:
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell am instrument -w -r -e class com.pockethub.launcher.ConsoleNavigationTest com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/console-tests.log"
-          grep -q '^OK (7 tests)' "$RUNNER_TEMP/console-tests.log"
+          grep -q '^OK (8 tests)' "$RUNNER_TEMP/console-tests.log"
       - name: Save UI evidence
         if: always()
         shell: bash
@@ -73,7 +73,7 @@ jobs:
           if adb exec-out run-as com.pockethub.launcher sh -c 'cd files/screenshots && tar -cf - .' > "$RUNNER_TEMP/screenshots.tar"; then
             tar -xf "$RUNNER_TEMP/screenshots.tar" -C "$RUNNER_TEMP/console-screenshots"
           fi
-          for name in initial-home home-midnight home-glacier home-ember settings-device settings-advanced quick-menu apps-recent apps-pinned connection-check artwork-controls home-artwork arrange-pins home-pin-order app-actions arrange-from-actions failure-controller failure-themes failure-library failure-diagnostics failure-artwork failure-pin-order failure-app-actions; do
+          for name in initial-home home-midnight home-glacier home-ember settings-device settings-advanced quick-menu apps-recent apps-pinned connection-check artwork-controls home-artwork arrange-pins home-pin-order app-actions arrange-from-actions controller-guide failure-guide failure-controller failure-themes failure-library failure-diagnostics failure-artwork failure-pin-order failure-app-actions; do
             file="$RUNNER_TEMP/console-screenshots/$name.png"
             if [ -f "$file" ]; then
               printf '\nPOCKETHUB_SCREENSHOT_%s=' "$name"
