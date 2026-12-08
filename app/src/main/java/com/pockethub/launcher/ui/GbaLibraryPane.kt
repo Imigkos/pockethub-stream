@@ -50,6 +50,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val entryFocus = remember { FocusRequester() }
+    val folderFocus = remember { FocusRequester() }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.chooseFolder(uri)
     }
@@ -70,6 +71,13 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
         }
     }
     BackHandler(enabled = setup || showGames) { if (setup) setup = false else showGames = false }
+    LaunchedEffect(setup, showGames, state.busy) {
+        if (!state.busy) {
+            withFrameNanos { }
+            if (setup) runCatching { entryFocus.requestFocus() }
+            else if (showGames && state.games.isEmpty()) runCatching { folderFocus.requestFocus() }
+        }
+    }
     fun chooseFolder() {
         val initial = android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")
         runCatching { folderPicker.launch(initial) }.onFailure { linkError = "Android could not open the folder picker." }
@@ -118,7 +126,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
                 item {
                     Text("3  Choose your main ROM folder", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("Choose ROMs in internal storage once. PocketHub creates GBA inside it. Put extracted .gba files in that console folder, then refresh. ZIP files, nested game folders and SD cards are not supported yet.", color = Muted, fontSize = 13.sp)
-                    HubButton("Choose main folder", ::chooseFolder, enabled = !state.busy)
+                    HubButton("Choose main folder", ::chooseFolder, Modifier.focusRequester(folderFocus), enabled = !state.busy)
                     Text(state.folder?.let { "${if (state.legacyFolder) "Previous GBA folder" else "Main folder"}: Internal storage/$it" } ?: "No main folder selected", color = Muted, fontSize = 12.sp)
                 }
                 item {
@@ -136,7 +144,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
                 Text(if (state.busy) "Reading GBA games..." else "No GBA games yet", fontSize = 25.sp)
                 Text("Choose the main ROM folder once, then add games to its GBA subfolder.", color = Muted, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HubButton("Choose main folder", ::chooseFolder, enabled = !state.busy)
+                    HubButton("Choose main folder", ::chooseFolder, Modifier.focusRequester(folderFocus), enabled = !state.busy)
                     HubButton("Setup steps", { setup = true })
                 }
                 if (state.folder != null) Text("Add .gba files to Internal storage/${state.gameFolder ?: "${state.folder}/GBA"}, then refresh.", color = Muted, fontSize = 12.sp)

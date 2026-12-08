@@ -164,6 +164,7 @@ class ConsoleNavigationTest {
         rule.onNodeWithTag("console:gba").performScrollTo()
         tap("Game Boy Advance")
         visible("No GBA games yet")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Choose main folder") and isFocused()).fetchSemanticsNodes().size == 1 }
         screenshot("gba-empty")
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Recently played").assertExists()
