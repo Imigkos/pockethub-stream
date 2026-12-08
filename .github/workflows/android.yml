@@ -52,7 +52,7 @@ jobs:
         run: |
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebugAndroidTest \
+          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest \
             -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"; then
             report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
             if [ -f "$report" ]; then cat "$report"; fi
