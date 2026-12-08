@@ -171,7 +171,7 @@ class GbaLibrary(private val context: Context) {
 
     fun launch(game: GbaGame, packageName: String) {
         val emulator = emulators().firstOrNull { it.packageName == packageName }
-            ?: error("RetroArch is not installed. Open GBA setup first.")
+            ?: error("RetroArch is not installed. Open Settings > Emulation first.")
         // Documented RetroArch launcher interface. Its private core is loaded by RetroArch;
         // PocketHub never reads that directory or changes the emulator's configuration/saves.
         val core = core(game.platformSlug)
@@ -211,7 +211,7 @@ class GbaLibrary(private val context: Context) {
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, consoleId)
         require(Regex("PH-[a-f0-9]{16}-[0-9]+-[a-f0-9]{12}\\.[a-z0-9]{2,4}").matches(localName) && ConsoleLibrary.accepts(slug, localName))
         // A unique staging document has no .gba extension and cannot enter the playable library.
-        val stage = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", ".pockethub-${java.util.UUID.randomUUID()}.part") ?: error("Cannot create a download in the GBA folder.")
+        val stage = DocumentsContract.createDocument(resolver, parent, "application/octet-stream", ".pockethub-${java.util.UUID.randomUUID()}.part") ?: error("Cannot create a download in the console folder.")
         var completed = false
         try {
             val descriptor = resolver.openFileDescriptor(stage, "w") ?: error("Cannot write the downloaded ROM.")

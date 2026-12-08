@@ -27,9 +27,9 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) model.chooseFolder(uri) }
     LaunchedEffect(model) { model.refresh() }
     SettingsAction("Choose main folder", state.folder?.let { "Internal storage/$it" } ?: "Select ROMs in internal storage", {
-        runCatching { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")) }
+        if (!state.busy) runCatching { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")) }
             .onFailure { linkError = "Android could not open the folder picker." }
-    }, first, enabled = !state.busy)
+    }, first)
     Text("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted single-file ROMs. SD cards and multi-file games are not supported yet.", color = Muted, fontSize = 12.sp)
     (state.error ?: linkError)?.let { Text(it, color = Coral, fontSize = 12.sp) }
     if (state.legacyFolder) Text("Your previous GBA folder is still readable. Select its parent folder to enable other consoles and downloads.", color = Muted, fontSize = 12.sp)

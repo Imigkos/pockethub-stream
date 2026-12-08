@@ -93,7 +93,6 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                 }
             }
         }
-        Text("A  Edit / select     B  Back     D-pad  Navigate", color = Muted, fontSize = 10.sp)
     }
     if (discardDialog) ConsoleAlertDialog(onDismissRequest = { discardDialog = false }, title = { Text("Save changes?") }, text = { Text("Your setup changes haven't been saved.") },
         confirmButton = { TextButton(onClick = { discardDialog = false; save() }) { Text("Save") } },

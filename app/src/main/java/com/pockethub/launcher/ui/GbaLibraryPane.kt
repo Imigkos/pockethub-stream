@@ -88,7 +88,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         }
         if (games.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (state.busy) "Loading library" else if (local) "No local games" else "No games in this console", fontSize = 22.sp)
-            HubButton("Emulation settings", onSettings, Modifier.testTag("emulation-settings"))
+            TileFocus(consoles.isEmpty(), {}, Modifier.testTag("emulation-settings")) { base, _ -> HubButton("Emulation settings", onSettings, base) }
         } else ServerGameLibrary(model, games, selected, browsing, { selected = it; browsing = true }, onSettings, Modifier.weight(1f).fillMaxWidth())
     }
 }

@@ -46,7 +46,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is CancellationException) throw e
                 mutableState.value = mutableState.value.copy(error = when (e) {
                     is SecurityException -> "Folder access was lost. Choose your main ROM folder again and allow access to prepare console folders. RetroArch needs its own file access too."
-                    else -> e.message ?: "Emulation action could not finish. Open Library setup and check the main folder and mGBA core."
+                    else -> e.message ?: "Open Settings > Emulation and check the main folder and selected core."
                 })
             } finally { mutableState.value = mutableState.value.copy(busy = false) }
         }
@@ -58,10 +58,14 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         mutableState.value = snapshot.copy(busy = true, games = snapshot.games.map { it.copy(title = names[it.documentId] ?: it.title) }, recent = snapshot.recent.map { it.copy(title = names[it.documentId] ?: it.title) })
     }
     fun refresh() = operation {
-        // Hide stale entries on permission loss rather than presenting them as playable.
-        mutableState.value = mutableState.value.copy(games = emptyList(), recent = emptyList())
-        mutableServer.value = mutableServer.value.copy(entries = mutableServer.value.entries.map { it.copy(local = null, owned = false) })
-        apply(library.read(), mutableServer.value.takeIf { it.address.isNotBlank() && it.address == store.address })
+        try { apply(library.read(), mutableServer.value.takeIf { it.address.isNotBlank() && it.address == store.address }) }
+        catch (e: Exception) {
+            if (e is CancellationException) throw e
+            // Permission failure must hide stale playable entries; successful scans keep focus.
+            mutableState.value = mutableState.value.copy(games = emptyList(), recent = emptyList())
+            mutableServer.value = mutableServer.value.copy(entries = mutableServer.value.entries.map { it.copy(local = null, owned = false) })
+            throw e
+        }
     }
     fun enterLibrary() { libraryVisible = true; refreshLibrary() }
     fun refreshLibrary() {
@@ -80,14 +84,14 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         launch(game)
     }
     private suspend fun launch(game: GbaGame) {
-        val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and download the mGBA core. Open Library setup for the steps.")
+        val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and the selected console core in Settings > Emulation.")
         library.checkGame(game)
         library.launch(game, emulator)
         library.recordLaunch(game)
         mutableState.value = mutableState.value.copy(recent = listOf(game) + mutableState.value.recent.filterNot { it.documentId == game.documentId }.take(11))
     }
     fun openEmulator() = operation {
-        library.openEmulator(mutableState.value.emulatorPackage ?: error("Install RetroArch first. Use the official download link in GBA setup."))
+        library.openEmulator(mutableState.value.emulatorPackage ?: error("Install RetroArch first. Use the download link in Settings > Emulation."))
     }
     fun clearRecent() { library.clearRecent(); mutableState.value = mutableState.value.copy(recent = emptyList()) }
     fun connect(address: String, credential: String) = operation { val remote = store.connect(address, credential); apply(library.read(), remote) }

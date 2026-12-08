@@ -257,6 +257,7 @@ class ConsoleNavigationTest {
             }
         }
         server.start()
+        val serverAddress = server.url("/").toString()
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         val downloads = mutableListOf<com.pockethub.launcher.platform.GbaGame>()
         try {
@@ -265,7 +266,7 @@ class ConsoleNavigationTest {
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Original.gba bs=16 count=1")
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Save.srm bs=8 count=1")
             var model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
-            rule.runOnIdle { model.connect(server.url("/").toString(), token) }
+            rule.runOnIdle { model.connect(serverAddress, token) }
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 4 }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
             rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertDoesNotExist()
