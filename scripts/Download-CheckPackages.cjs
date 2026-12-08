@@ -20,9 +20,9 @@ module.exports = async ({github, context, core}) => {
   await download(run.id, 'PocketHub-installable', `${process.env.RUNNER_TEMP}/app.zip`);
   await download(run.id, 'PocketHub-native-tests', `${process.env.RUNNER_TEMP}/tests.zip`);
   // Only collect the one-off comparison when the profiling script changes.
-  const {execFileSync} = require('node:child_process');
-  const changed = execFileSync('git', ['diff', '--name-only', 'HEAD^', 'HEAD'], {encoding: 'utf8'});
-  if (changed.split('\n').includes('scripts/Measure-Launcher.sh')) {
+  const changes = context.ref === 'refs/heads/main' ? [] :
+    (await github.rest.repos.compareCommitsWithBasehead({...ownerRepo, basehead: `main...${context.sha}`})).data.files ?? [];
+  if (changes.some(file => file.filename === 'scripts/Measure-Launcher.sh')) {
     await download(48171270079, 'PocketHub-installable', `${process.env.RUNNER_TEMP}/baseline.zip`);
     core.exportVariable('MEASURE_BASELINE', 'true');
   }
