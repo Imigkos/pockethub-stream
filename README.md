@@ -2,6 +2,8 @@
 
 Native Kotlin/Compose gaming launcher for an Android handheld, also usable on the POCO in landscape. Normal app first; eligible as a Home app only when you choose it in Android Settings.
 
+The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
+
 ## Included
 
 - Playnite-focused home with a large PC launch card, ordered pinned Android apps, and a full All Apps drawer. X toggles pinning; Select/Menu or a long press opens app actions.
