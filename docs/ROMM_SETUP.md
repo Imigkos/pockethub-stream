@@ -41,7 +41,16 @@ Wait for `VERIFIED: RomM API is responding`. The separate Compose project lives 
 - **Remove download** confirms deletion of only the verified managed ROM copy. RetroArch saves, server files and existing local ROMs are kept. Changed or unreadable files are kept. Disconnecting RomM retains downloaded ROMs, titles and removal ownership; the active server metadata cache is cleared.
 - Cancel discards an incomplete transfer. Retry starts again. No SD-card launch, resumable transfer, 7z/RAR, multi-disc installation or cloud saves yet.
 
-For sound without picture, test the same game directly in RetroArch. Close content, change **Settings > Drivers > Video** between a supported `vulkan` or `gl` driver, save configuration, quit and restart RetroArch. PocketHub does not alter emulator video settings.
+If the game works when opened directly in RetroArch but loses video, controls or directory settings when launched through PocketHub:
+
+1. In **Settings > Emulation**, select the same RetroArch installation you normally use. Its package is shown there; different editions have separate configurations.
+2. Fully Quit any running RetroArch session first. Then open that RetroArch normally from Android. Confirm the working video/controls, choose **Main Menu > Configuration File > Save Current Configuration**, then **Quit RetroArch** fully. Returning Home alone can leave the old native session running.
+3. Leave PocketHub **RetroArch configuration** on **Saved config**, then launch the same game again. PocketHub now passes the existing configuration and that installation's own data/APK/storage/input context. It never rewrites the config or chooses a video driver.
+4. If you deliberately keep your config elsewhere, set its existing absolute .cfg path under **Custom**. **Automatic** omits CONFIGFILE for builds that resolve their own default correctly. Quit RetroArch before testing a changed selection.
+
+If video is also black when running the game directly in RetroArch, fix the renderer there first: close content, try a supported `vulkan` or `gl` driver, save configuration, quit and restart RetroArch. Keep the driver that already works; PocketHub does not override it.
+
+The right-hand preview uses a larger screenshot backdrop, title and compact facts. **More > Game details** displays the uncropped image and full description; D-pad up/down scrolls that view and B closes it. Browsing sounds use media volume and can be disabled under **Settings > Appearance > Navigation sounds**. Initial/restored focus and duplicate reports are quiet; no sound plays while PocketHub is in the background.
 
 Read-only server status from the Windows PC:
 

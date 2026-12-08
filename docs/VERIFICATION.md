@@ -1,6 +1,22 @@
 # Verification record
 
-## Latest verified release - 0.5.88 (2026-12-08)
+## Latest verified release - 0.5.90 (2026-12-09, Europe/Athens)
+
+[Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48171270079) from source commit `695d9c0eb506a6492432ea59e4f1312acd7a54db` passed with **0.5.90**, code **9001**, and the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48171270079/artifacts/16223760049). ZIP SHA-256: `059c9d69f60d031ba1a04b1edc9a2967d1f0da3c93e9256f5e4dd536ed138be8`.
+
+JVM checks, Android lint/build, signing, actual package/version verification and all 22 private-service cases in each transport mode passed. [Main native checks](https://github.com/Imigkos/pockethub/actions/runs/48171270484) passed all **16 scenarios**; [main RomM checks](https://github.com/Imigkos/pockethub/actions/runs/48171270517) passed. The same source first passed [branch Android](https://github.com/Imigkos/pockethub/actions/runs/48169589831), [branch native](https://github.com/Imigkos/pockethub/actions/runs/48169589751) and [branch RomM](https://github.com/Imigkos/pockethub/actions/runs/48169589868). The revised preview and full-details screenshots were reviewed. This subsequent documentation commit changes no app/server code.
+
+The RetroArch handoff now explicitly supplies the selected installation's existing CONFIGFILE and its own DATADIR, APK, SDCARD, EXTERNAL and system IME alongside ROM and the absolute core path. The default saved configuration follows the Android external-files path used by [RetroArch 1.21's own launcher](https://github.com/libretro/RetroArch/blob/v1.21.0/pkg/android/phoenix/src/com/retroarch/browser/mainmenu/MainMenuActivity.java) and [UserPreferences](https://github.com/libretro/RetroArch/blob/v1.21.0/pkg/android/phoenix-common/src/com/retroarch/browser/preferences/util/UserPreferences.java). Automatic config selection and a validated custom existing path are available. PocketHub does not read or rewrite RetroArch's configuration, force a driver, quit on focus loss or modify saves.
+
+The Android intent regression covers all three supported packages, Android-user-specific data/storage paths, APK and keyboard context, normal/custom/automatic configuration selection, and absence of forced video/quit overrides. Pure path tests reject unsupported packages, relative/traversing/control-bearing paths and non-CFG files. These checks verify the launch contract; they do not prove the user's installed RetroArch engine renders correctly.
+
+Navigation audio uses one small generated PCM effect with a lifecycle-managed SoundPool and media volume. Focus policy cases cover silent initial focus, repeated reports, rapid changes, mute, background and resume. Settings migration/round-trip retains the new preference without erasing connection values. The native theme/settings scenario toggles the sound setting and checks persistence. The generated mono PCM16/22050-Hz asset's header and length were checked; audible level still needs the actual device.
+
+The server-library scenario exercises the redesigned screenshot/title/facts panel, opens full details through the menu, scrolls with D-pad and returns with B while retaining game focus. Existing ZIP/checksum, cross-console installation, offline metadata, managed removal/save preservation and other launcher cases remain covered.
+
+Device follow-up: fully Quit any old RetroArch session, open the correct installation normally, confirm its working settings, Save Current Configuration, Quit again and launch the same game from PocketHub. The user's direct RetroArch playback already works; launch video, directory warnings and audible cue level need POCO confirmation. See [configuration steps](ROMM_SETUP.md). No live hserver deployment or configuration change was performed for this app update.
+
+## Historical release - 0.5.88 (2026-12-08)
 
 [Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48145508037) from source commit `60546426026bb79b98cf6b06322931588d2d2795` passed with version **0.5.88**, code **8801** and the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48145508037/artifacts/16205714819). ZIP SHA-256: `99ebdf331e0e6e0d87d3d180faa53bc8dc8dfa4421034b2d6b33a0a2700a8fa5`.
 

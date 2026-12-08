@@ -45,8 +45,10 @@ Report which test failed, the RetroArch version/package, phone Android version a
 
 - Local storage enumeration uses Android's persisted document-tree grant (read/write for supported console-folder creation). No broad PocketHub storage permission is added.
 - Only the Android external-storage provider's `primary:` documents are translated to physical paths; path traversal/private directories, sibling-prefix escapes, content outside the supported GBA child folder and nested game content are rejected.
-- Intent uses the documented exported RetroActivityFuture activity with `ROM` and `LIBRETRO`. No custom emulator config, forced quit-on-focus-loss, save manipulation or game success claim is made.
+- Intent uses the exported RetroActivityFuture activity with ROM, absolute LIBRETRO core, the selected existing CONFIGFILE and the chosen installation's DATADIR/APK/SDCARD/EXTERNAL/IME context. Saved config is the default; automatic and custom existing paths are available. PocketHub never generates or rewrites RetroArch configuration, forces a video driver or quit-on-focus-loss, or manipulates saves. Quit an old RetroArch session once after updating before testing the new handoff.
 - Package/core path comes from the chosen installed RetroArch application's data directory. Core existence and access must be verified inside RetroArch; package detection alone is not a readiness check.
 - Automated checks cover path validation, Android intent fields, Settings > Emulation navigation, real Android root grants, automatic console-folder creation, scanning/persistence, legacy read-only folder access, recent games and missing-emulator recovery and existing launcher regressions. They do not prove a GBA game runs on the POCO; that is the device test above.
+
+For direct-only video/configuration problems, follow the [saved configuration steps](ROMM_SETUP.md). Audio and the actual RetroArch engine need a physical-device test; CI verifies focus/mute policy, saved preferences and launch fields across package/user paths.
 
 References: [RetroArch Android launch contract](https://docs.libretro.com/guides/cli-intro/#on-android), [official Android installation](https://docs.libretro.com/guides/install-android/), [Android document-tree access](https://developer.android.com/training/data-storage/shared/documents-files).

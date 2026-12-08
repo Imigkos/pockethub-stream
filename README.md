@@ -12,7 +12,7 @@ The landscape Emulation tab discovers consoles from a [RomM server library](docs
 - Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
 - Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
 - Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
-- Midnight, Glacier and Ember themes, optional background artwork with adjustable dimming, and reduced motion.
+- Midnight, Glacier and Ember themes, optional background artwork with adjustable dimming, reduced motion and quiet navigation sounds with an Appearance mute switch.
 - Device controls for media volume, optional brightness, keep awake and shortcuts to Android network/display/audio/power/storage settings. URLs and credentials live under Advanced.
 - One imported `.art` game, an Artemis fallback, and a cancellable Wake & Play state machine.
 - Tailscale connect/disconnect requests plus Open Tailscale. No claim that a request proves VPN connectivity.
@@ -24,7 +24,7 @@ The landscape Emulation tab discovers consoles from a [RomM server library](docs
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.5.88 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48145508037/artifacts/16205714819), signed with the original permanent key. JVM tests, lint/build/signature/identity checks, 22 service cases in each transport mode, all 16 native controller/touch scenarios and the pinned RomM API checks passed. Install over the existing app to retain settings. See [library setup](docs/ROMM_SETUP.md) and [verification](docs/VERIFICATION.md). Real-device ZIP launch and save testing remain POCO checks; saves stay in RetroArch.
+**Latest verified build:** [PocketHub 0.5.90 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48171270079/artifacts/16223760049), signed with the original permanent key. Build/lint/identity, domain/service checks, all 16 native scenarios and the pinned RomM checks passed. Adds quiet navigation audio, the refined details panel/full view and explicit RetroArch saved-configuration launch context. Install over the existing app. Follow [configuration setup](docs/ROMM_SETUP.md) and [verification](docs/VERIFICATION.md); fully Quit RetroArch once before testing the new handoff on POCO.
 
 ## Build and install on the POCO
 
