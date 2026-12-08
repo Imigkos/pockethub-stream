@@ -27,6 +27,8 @@ class CuratedLibraryTest {
         assertEquals(listOf(apps[2].component, apps[1].component, apps[0].component), moved)
         assertEquals(listOf(apps[2], apps[0]), orderedPinnedApps(curatedApps(apps, setOf(apps[1].component)), pins, moved))
         assertEquals(apps.reversed(), orderedPinnedApps(apps, pins, moved))
+        // Legacy installations have pins but no explicit order yet.
+        assertEquals(order, PinnedOrder.moveVisible(pins, emptyList(), order, setOf(apps[0].component), apps[1].component, -1))
     }
     @Test fun searchPreservesShelfOrderAndCannotResurrectFilteredApps() {
         assertEquals(apps.reversed(), searchApps(apps.reversed(), " "))

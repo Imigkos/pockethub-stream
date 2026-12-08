@@ -234,7 +234,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change pinned apps") }
     } }
     fun moveFavorite(component: String, direction: Int) { viewModelScope.launch {
-        try { repository.moveFavorite(component, direction, apps.value.filterNot { it.component in hiddenApps.value }.map { it.component }) }
+        try { repository.moveFavorite(component, direction, apps.value.map { it.component }, hiddenApps.value) }
         catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not arrange pinned apps") }
     } }
     fun resetFavoriteOrder() { viewModelScope.launch {

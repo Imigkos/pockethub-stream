@@ -46,6 +46,8 @@ internal object PinnedOrder {
     }.getOrDefault(emptyList())
     fun resolve(pins: Set<String>, saved: List<String>, fallback: List<String>): List<String> =
         (saved + fallback + pins.sorted()).filter { it in pins && validComponent(it) }.distinct()
+    fun moveVisible(pins: Set<String>, saved: List<String>, all: List<String>, hidden: Set<String>, component: String, direction: Int): List<String> =
+        move(pins, resolve(pins, saved, all), all.filterNot { it in hidden }, component, direction)
     fun move(pins: Set<String>, saved: List<String>, visible: List<String>, component: String, direction: Int): List<String> {
         val order = resolve(pins, saved, visible).toMutableList()
         val visibleSet = visible.toSet()

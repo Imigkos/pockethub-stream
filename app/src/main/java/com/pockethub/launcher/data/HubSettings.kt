@@ -132,8 +132,8 @@ class SettingsRepository(context: Context) {
             prefs[pinOrderKey] = org.json.JSONArray(if (added) order + component else order.filter { it != component }).toString()
         }
     }
-    suspend fun moveFavorite(component: String, direction: Int, visible: List<String>) {
-        store.edit { prefs -> prefs[pinOrderKey] = org.json.JSONArray(PinnedOrder.move(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), visible, component, direction)).toString() }
+    suspend fun moveFavorite(component: String, direction: Int, all: List<String>, hidden: Set<String>) {
+        store.edit { prefs -> prefs[pinOrderKey] = org.json.JSONArray(PinnedOrder.moveVisible(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), all, hidden, component, direction)).toString() }
     }
     suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
 }
