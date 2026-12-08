@@ -52,6 +52,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var checkingConnection by remember { mutableStateOf(false) }
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val device by model.device.collectAsStateWithLifecycle()
+    val background by model.wallpaper.collectAsStateWithLifecycle()
+    val wallpaperBusy by model.wallpaperBusy.collectAsStateWithLifecycle()
     val update by model.update.collectAsStateWithLifecycle()
     val publishing by model.publishing.collectAsStateWithLifecycle()
     val status by model.pcStatus.collectAsStateWithLifecycle()
@@ -140,8 +142,10 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                     }
                                 }
                             }
-                            SettingsAction("Background artwork", "Choose a photo or illustration from this device", onWallpaper)
-                            SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper)
+                            SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper, enabled = !wallpaperBusy)
+                            SettingsAction("Artwork dimming", if (background == null) "Choose background artwork first" else "Left / right to keep your artwork readable", { adjusting = "Artwork dimming" },
+                                value = "${config.artworkDimPercent}%", enabled = background != null && !wallpaperBusy, onAdjust = model::adjustArtworkDimming)
+                            SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null)
                             SettingsAction("Reduced motion", "Quiet transitions and a still background", { model.preferences { it.copy(reducedMotion = !it.reducedMotion) } }, value = if (config.reducedMotion) "On" else "Off")
                         }
                         "Connection" -> {
@@ -199,9 +203,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     adjusting?.let { title ->
         ConsoleAlertDialog(onDismissRequest = { adjusting = null }, title = { Text(title) }, text = {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                HubButton("−", { if (title == "Volume") model.adjustVolume(-1) else model.adjustBrightness(-1) })
-                Text(if (title == "Volume") "${device.volume * 100 / device.maxVolume}%" else "${device.brightness}%", fontSize = 26.sp)
-                HubButton("+", { if (title == "Volume") model.adjustVolume(1) else model.adjustBrightness(1) })
+                HubButton("−", { when (title) { "Volume" -> model.adjustVolume(-1); "Artwork dimming" -> model.adjustArtworkDimming(-1); else -> model.adjustBrightness(-1) } })
+                Text(when (title) { "Volume" -> "${device.volume * 100 / device.maxVolume}%"; "Artwork dimming" -> "${config.artworkDimPercent}%"; else -> "${device.brightness}%" }, fontSize = 26.sp)
+                HubButton("+", { when (title) { "Volume" -> model.adjustVolume(1); "Artwork dimming" -> model.adjustArtworkDimming(1); else -> model.adjustBrightness(1) } })
             }
         }, confirmButton = { TextButton(onClick = { adjusting = null }) { Text("Done") } })
     }

@@ -22,7 +22,10 @@ class WallpaperStore(private val context: Context) {
         check(temp.renameTo(file)) { "Could not save background" }
         image
     }
-    fun clear() { file.delete() }
+    fun clear() {
+        check(!file.exists() || file.delete()) { "Could not remove the background image" }
+        File(file.parentFile, "import.tmp").delete()
+    }
     private fun decode(bytes: ByteArray): ImageBitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)

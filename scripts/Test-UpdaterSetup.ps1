@@ -23,6 +23,10 @@ $meta | ConvertTo-Json | Set-Content -LiteralPath $metaPath -Encoding utf8
 if ($PSVersionTable.Platform -eq 'Unix') {
     foreach ($name in @('tar','ssh','scp')) { Set-Alias -Name ($name + '.exe') -Value $name -Scope Global }
 }
+$missingLinkRejected = $false
+try { & (Join-Path $PSScriptRoot 'Configure-HserverUpdater.ps1') -ReleaseMetadata $metaPath -PrepareOnly }
+catch { if ($_.Exception.Message -like '*No direct APK transfer link*') { $missingLinkRejected = $true } else { throw } }
+if (-not $missingLinkRejected) { throw 'Missing direct transfer metadata did not provide an offline ZIP instruction' }
 $output = @(& (Join-Path $PSScriptRoot 'Configure-HserverUpdater.ps1') -ArtifactZip $zipPath -ReleaseMetadata $metaPath -PrepareOnly)
 $bundleLine = @($output | Where-Object { $_ -like 'Prepared bundle: *' })
 if ($bundleLine.Count -ne 1) { throw 'Missing setup bundle receipt' }

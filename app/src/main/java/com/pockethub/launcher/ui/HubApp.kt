@@ -122,7 +122,7 @@ fun HubApp(model: HubViewModel) {
                     true
                 } else false
             }) {
-                ConsoleBackdrop(wallpaper, config.reducedMotion)
+                ConsoleBackdrop(wallpaper, config.reducedMotion, config.artworkDimPercent)
                 if (page == "Settings") {
                     SettingsScreen(model, config, game, { page = "Home" }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
@@ -167,7 +167,7 @@ fun HubApp(model: HubViewModel) {
 }
 
 @Composable
-private fun ConsoleBackdrop(wallpaper: ImageBitmap?, reducedMotion: Boolean) {
+private fun ConsoleBackdrop(wallpaper: ImageBitmap?, reducedMotion: Boolean, artworkDimPercent: Int) {
     val p = LocalConsolePalette.current
     val glow = if (reducedMotion) 0.16f else {
         val transition = rememberInfiniteTransition(label = "ambient")
@@ -179,7 +179,7 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, reducedMotion: Boolean) {
             drawCircle(p.glow.copy(alpha = glow), size.width * 0.5f, Offset(size.width * 0.70f, size.height * 0.4f))
             drawCircle(p.accent.copy(alpha = 0.035f), size.width * 0.28f, Offset(size.width * 0.80f, size.height * 0.80f))
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = if (wallpaper == null) 0.1f else 0.5f), p.background.copy(alpha = 0.92f)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = if (wallpaper == null) 0.1f else artworkDimPercent / 100f), p.background.copy(alpha = 0.92f)))))
     }
 }
 

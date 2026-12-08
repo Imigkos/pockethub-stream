@@ -10,7 +10,7 @@ import kotlin.test.*
 class ProfilesAndStatusTest {
     @Test fun consolePreferencesRoundTripAndUnknownThemesDoNotEraseConnections() {
         val original = HubSettings(demo = false, deviceId = "apollo1", readinessUrl = "http://100.83.184.83:47989/serverinfo",
-            connectionMode = ConnectionMode.HOME, theme = ConsoleTheme.EMBER, keepAwake = true, reducedMotion = true, checkUpdatesOnStart = false)
+            connectionMode = ConnectionMode.HOME, theme = ConsoleTheme.EMBER, keepAwake = true, reducedMotion = true, checkUpdatesOnStart = false, artworkDimPercent = 35)
         assertEquals(original, HubSettings.fromJson(original.json()))
         val future = HubSettings.fromJson(original.json().replace("EMBER", "A_FUTURE_THEME"))
         assertEquals(ConsoleTheme.MIDNIGHT, future.theme)
@@ -23,6 +23,17 @@ class ProfilesAndStatusTest {
         assertEquals("http://100.83.184.83:47989/serverinfo", settings.activeReadinessUrl)
         assertEquals("apollo1", settings.deviceId)
         assertEquals("", settings.copy(location = PlayLocation.HOME).activeReadinessUrl)
+        assertEquals(50, settings.artworkDimPercent)
+    }
+    @Test fun invalidArtworkDimmingClampsWithoutErasingTheConnection() {
+        val source = HubSettings(demo = false, readinessUrl = "http://100.83.184.83:47989/serverinfo", deviceId = "apollo1")
+        for ((value, expected) in listOf(-999 to 20, 999 to 85)) {
+            val restored = HubSettings.fromJson(org.json.JSONObject(source.json()).put("artworkDimPercent", value).toString())
+            assertEquals(expected, restored.artworkDimPercent)
+            assertEquals(source.readinessUrl, restored.readinessUrl)
+            assertEquals(source.deviceId, restored.deviceId)
+            assertFalse(restored.demo)
+        }
     }
     @Test fun profileRoundTripSwitchesBothPcAndWakeServiceWithoutLosingOtherSettings() {
         val original = HubSettings(demo = false, deviceId = "apollo1", readinessUrl = "http://100.83.184.83:47989/serverinfo",

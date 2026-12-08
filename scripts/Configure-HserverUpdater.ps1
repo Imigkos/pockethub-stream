@@ -16,13 +16,16 @@ $stage = Join-Path $projectRoot ('.tools\' + $setupId)
 New-Item -ItemType Directory -Path $stage | Out-Null
 if (-not $KeepCurrentRelease) {
 if (-not $ReleaseMetadata) { $ReleaseMetadata = Join-Path $projectRoot '.tools\updater-release.json' }
-if (-not (Test-Path -LiteralPath $ReleaseMetadata -PathType Leaf)) { throw 'Release metadata is missing. Ask for the current updater setup metadata.' }
+if (-not (Test-Path -LiteralPath $ReleaseMetadata -PathType Leaf)) { throw 'Release metadata is missing. Use -KeepCurrentRelease for a service-only upgrade; manual APK publication needs metadata from a verified build.' }
 $release = Get-Content -LiteralPath $ReleaseMetadata -Raw | ConvertFrom-Json
 if ($release.version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -or $release.sha256 -notmatch '^[a-f0-9]{64}$' -or
     ($release.version_code -isnot [long] -and $release.version_code -isnot [int])) { throw 'Invalid release metadata' }
 if ($release.version_code -lt 1 -or $release.version_code -gt 2100000000) { throw 'Invalid APK version code' }
 if ($ArtifactZip) { $zipPath = (Resolve-Path -LiteralPath $ArtifactZip).Path }
 else {
+    if ([string]::IsNullOrWhiteSpace([string]$release.download_url)) {
+        throw "Download the verified $($release.version) PocketHub-installable artifact ZIP from GitHub Actions, then run again with -ArtifactZip PATH-TO-ZIP. No direct APK transfer link is available."
+    }
     $downloadUri = [Uri]$release.download_url
     if ($downloadUri.Scheme -ne 'https' -or $downloadUri.Host -notmatch '^sdmntpr[^.]*\.oaiusercontent\.com$') { throw 'Unexpected APK transfer host' }
     $zipPath = Join-Path $stage 'release.zip'

@@ -17,6 +17,8 @@ import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.platform.AppCatalog
+import com.pockethub.launcher.platform.WallpaperStore
+import android.net.Uri
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -40,6 +42,8 @@ class ConsoleNavigationTest {
         rule.waitForIdle()
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         rule.waitUntil(5_000) { model.settings.value == HubSettings(reducedMotion = true) }
+        rule.runOnIdle { model.clearWallpaper() }
+        rule.waitUntil(5_000) { !model.wallpaperBusy.value }
         screenshot("initial-home")
     }
     private fun savedTheme(expected: ConsoleTheme) {
@@ -194,5 +198,29 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Play location").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
+    }
+    @Test fun backgroundArtworkCanBeDimmedAndAClearWinsAgainstAnImport() = evidence("artwork") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val image = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(50, 90, 150)) }
+        val source = File(rule.activity.cacheDir, "wallpaper-fixture.png")
+        source.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        image.recycle()
+        try {
+            rule.runOnIdle { model.importWallpaper(Uri.fromFile(source)); model.clearWallpaper() }
+            rule.waitUntil(5_000) { !model.wallpaperBusy.value }
+            check(model.wallpaper.value == null) { "An earlier import restored a cleared background" }
+            check(runBlocking { WallpaperStore(rule.activity).load() } == null) { "Cleared artwork remained on disk" }
+            rule.runOnIdle { model.importWallpaper(Uri.fromFile(source)) }
+            rule.waitUntil(5_000) { !model.wallpaperBusy.value && model.wallpaper.value != null }
+            key(KeyEvent.KEYCODE_BUTTON_START); key(KeyEvent.KEYCODE_BUTTON_R1)
+            key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_DPAD_DOWN)
+            rule.onNodeWithText("Artwork dimming").assertIsFocused()
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.waitUntil(5_000) { model.settings.value.artworkDimPercent == 55 }
+            check(runBlocking { SettingsRepository(rule.activity).settings.first() }.artworkDimPercent == 55)
+            screenshot("artwork-controls")
+            key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-artwork")
+            rule.onNodeWithText("Playnite").assertExists()
+        } finally { source.delete() }
     }
 }

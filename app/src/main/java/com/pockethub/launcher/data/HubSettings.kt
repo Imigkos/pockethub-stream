@@ -44,7 +44,8 @@ data class HubSettings(
     val theme: ConsoleTheme = ConsoleTheme.MIDNIGHT,
     val keepAwake: Boolean = false,
     val reducedMotion: Boolean = false,
-    val checkUpdatesOnStart: Boolean = true
+    val checkUpdatesOnStart: Boolean = true,
+    val artworkDimPercent: Int = 50
 ) {
     val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
     val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
@@ -56,6 +57,7 @@ data class HubSettings(
         require(timeoutSeconds in 5..300) { "Timeout must be 5–300 seconds" }
         require(pollSeconds in 1..10) { "Poll interval must be 1–10 seconds" }
         require(requestSeconds in 1..15) { "Request timeout must be 1–15 seconds" }
+        require(artworkDimPercent in 20..85) { "Artwork dimming must be 20–85 percent" }
         require(deviceId.isBlank() || Regex("[a-zA-Z0-9_-]{1,80}").matches(deviceId)) { "Invalid UpSnap device ID" }
     }
     fun json() = JSONObject().apply {
@@ -66,6 +68,7 @@ data class HubSettings(
         put("location", location.name); put("homeReadinessUrl", homeReadinessUrl); put("homeUpsnapUrl", homeUpsnapUrl)
         put("connectionMode", connectionMode.name); put("theme", theme.name); put("keepAwake", keepAwake)
         put("reducedMotion", reducedMotion); put("checkUpdatesOnStart", checkUpdatesOnStart)
+        put("artworkDimPercent", artworkDimPercent)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -79,7 +82,8 @@ data class HubSettings(
                 PlayLocation.valueOf(j.optString("location", "REMOTE")), j.optString("homeReadinessUrl"), j.optString("homeUpsnapUrl"),
                 runCatching { ConnectionMode.valueOf(j.optString("connectionMode", "AUTO")) }.getOrDefault(ConnectionMode.AUTO),
                 runCatching { ConsoleTheme.valueOf(j.optString("theme", "MIDNIGHT")) }.getOrDefault(ConsoleTheme.MIDNIGHT),
-                j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true))
+                j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true),
+                j.optInt("artworkDimPercent", 50).coerceIn(20, 85))
         }.getOrDefault(HubSettings())
     }
 }

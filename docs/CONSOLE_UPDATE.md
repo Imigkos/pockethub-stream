@@ -15,7 +15,7 @@
 
 Device includes volume, optional global brightness, Wi-Fi, Bluetooth, display/refresh rate, sound, battery saver and storage. Brightness needs a one-time Android special-access grant. Controls reserved by Android open the corresponding system screen. No root or accessibility service is used.
 
-Appearance includes Midnight, Glacier and Ember, a JPEG/PNG/WebP background picker (8 MiB maximum), and reduced motion. URLs, accounts, Playnite launcher and tokens are under Advanced. Upgrades keep the existing imported .art launcher and update read token; do not uninstall.
+Appearance includes Midnight, Glacier and Ember, a JPEG/PNG/WebP background picker (8 MiB maximum), saved artwork dimming (20–85%, left/right in five-percent steps or A for touch buttons), and reduced motion. Image changes are serialized so the latest requested action remains effective on disk and after restart. URLs, accounts, Playnite launcher and tokens are under Advanced. Upgrades keep the existing imported .art launcher and update read token; do not uninstall.
 
 ## Automatic Home / Remote
 

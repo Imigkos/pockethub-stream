@@ -49,6 +49,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
@@ -66,6 +70,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val wallpaperStore = WallpaperStore(application)
     private val mutableWallpaper = MutableStateFlow<ImageBitmap?>(null)
     val wallpaper = mutableWallpaper.asStateFlow()
+    private val wallpaperMutex = Mutex()
+    private var wallpaperOperations = 0
+    private val mutableWallpaperBusy = MutableStateFlow(false)
+    val wallpaperBusy = mutableWallpaperBusy.asStateFlow()
     private val mutableDevice = MutableStateFlow(DeviceState())
     val device = mutableDevice.asStateFlow()
     private val mutableRoute = MutableStateFlow<PlayLocation?>(null)
@@ -107,7 +115,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 if (updateJob?.isActive != true) mutableUpdate.value = UpdateState(message = "Version ${saved.release.versionName} is ready to install", release = saved.release, apk = saved.file)
             }
         }
-        viewModelScope.launch { mutableWallpaper.value = wallpaperStore.load() }
+        artwork { mutableWallpaper.value = wallpaperStore.load() }
         viewModelScope.launch {
             combine(settings, game, foreground, authRevision) { config, entry, visible, _ ->
                 Triple(config, entry, visible)
@@ -184,11 +192,22 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshDevice() = action { mutableDevice.value = deviceControls.read() }
     fun adjustVolume(delta: Int) = action { deviceControls.volume(delta); refreshDevice() }
     fun adjustBrightness(delta: Int) = action { deviceControls.brightness(delta); refreshDevice() }
-    fun importWallpaper(uri: Uri) { viewModelScope.launch {
-        try { mutableWallpaper.value = wallpaperStore.import(uri) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not import background") }
-    } }
-    fun clearWallpaper() = action { wallpaperStore.clear(); mutableWallpaper.value = null }
+    private fun artwork(block: suspend () -> Unit) {
+        wallpaperOperations++; mutableWallpaperBusy.value = true
+        viewModelScope.launch {
+            try { wallpaperMutex.withLock { block() } }
+            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not change background") }
+            finally { wallpaperOperations--; mutableWallpaperBusy.value = wallpaperOperations > 0 }
+        }
+    }
+    fun importWallpaper(uri: Uri) = artwork { mutableWallpaper.value = wallpaperStore.import(uri) }
+    fun clearWallpaper() = artwork {
+        withContext(Dispatchers.IO) { wallpaperStore.clear() }
+        mutableWallpaper.value = null
+    }
+    fun adjustArtworkDimming(delta: Int) = preferences {
+        it.copy(artworkDimPercent = (it.artworkDimPercent + delta.coerceIn(-1, 1) * 5).coerceIn(20, 85))
+    }
 
     fun notify(message: String) { mutableMessage.value = message }
     fun dismissMessage() { mutableMessage.value = null }

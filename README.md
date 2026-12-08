@@ -8,7 +8,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 - Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
 - Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
 - Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
-- Midnight, Glacier and Ember themes, optional background artwork and reduced motion.
+- Midnight, Glacier and Ember themes, optional background artwork with adjustable dimming, and reduced motion.
 - Device controls for media volume, optional brightness, keep awake and shortcuts to Android network/display/audio/power/storage settings. URLs and credentials live under Advanced.
 - One imported `.art` game, an Artemis fallback, and a cancellable Wake & Play state machine.
 - Tailscale connect/disconnect requests plus Open Tailscale. No claim that a request proves VPN connectivity.

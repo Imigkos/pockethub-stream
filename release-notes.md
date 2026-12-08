@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Custom artwork has a saved dimming control, adjustable with the controller or touch.
+- Background load/import/remove operations run in order, so an earlier load cannot restore a removed image.
+
 - Brightness adjustments keep accurate 5% steps without rounding drift; volume adjustments do less work per press.
 - Device/Connection settings show the current network type and Android VPN presence without requesting location access.
 
