@@ -27,6 +27,9 @@ import com.pockethub.launcher.data.UpSnapDevice
 import com.pockethub.launcher.data.ConnectionDiagnostics
 import com.pockethub.launcher.data.DiagnosticsState
 import com.pockethub.launcher.data.WakeBackend
+import com.pockethub.launcher.data.AutoUpdateGate
+import com.pockethub.launcher.data.autoUpdateSettings
+import com.pockethub.launcher.data.pcStatusSettings
 import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppCatalog
@@ -44,6 +47,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -101,7 +106,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var updateJob: Job? = null
     private var catalogJob: Job? = null
     private var lastPlay = true
-    private var lastAutoUpdateCheck = Long.MIN_VALUE
+    private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
+    private val updateAuthRevision = MutableStateFlow(0)
     private val foreground = MutableStateFlow(false)
     private val authRevision = MutableStateFlow(0)
     private val statusMonitor = PcStatusMonitor(viewModelScope)
@@ -118,31 +124,31 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
         artwork { mutableWallpaper.value = wallpaperStore.load() }
         viewModelScope.launch {
-            combine(settings, game, foreground, authRevision) { config, entry, visible, _ ->
-                Triple(config, entry, visible)
-            }.collect { (config, entry, visible) ->
+            combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(), foreground, authRevision) { config, hostUuid, visible, _ ->
+                Triple(config, hostUuid, visible)
+            }.collect { (config, hostUuid, visible) ->
                 if (!visible) statusMonitor.stop()
                 else if (config.demo) { mutableRoute.value = null; statusMonitor.start { PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks") } }
                 else {
                     mutableRoute.value = null
-                    val resolver = LiveRouteResolver(config, vault::upSnapToken, entry?.hostUuid)
+                    val resolver = LiveRouteResolver(config, vault::upSnapToken, hostUuid)
                     val sources = PlayLocation.entries.associateWith { target ->
                         val active = config.activeProfile(target)
-                        LivePcStatus(active, vault.upSnapToken(active.upsnapUrl), entry?.hostUuid)
+                        LivePcStatus(active, vault.upSnapToken(active.upsnapUrl), hostUuid)
                     }
                     statusMonitor.start {
                         val target = if (wake.state.value.busy) mutableRoute.value ?: resolver.resolve() else resolver.resolve()
                         if (!wake.state.value.busy || mutableRoute.value == null) mutableRoute.value = target
                         sources.getValue(mutableRoute.value ?: target).observe()
                     }
-                    val now = android.os.SystemClock.elapsedRealtime()
-                    if (config.checkUpdatesOnStart && config.updateUrl.isNotBlank() &&
-                        (lastAutoUpdateCheck == Long.MIN_VALUE || now - lastAutoUpdateCheck >= 30 * 60_000)) {
-                        lastAutoUpdateCheck = now
-                        checkUpdates()
-                    }
                 }
             }
+        }
+        viewModelScope.launch {
+            combine(settings.autoUpdateSettings(), foreground, updateAuthRevision) { input, visible, _ -> input to visible }
+                .collect { (input, visible) ->
+                    if (autoUpdateGate.shouldCheck(input, visible, updateJob?.isActive == true)) checkUpdates()
+                }
         }
     }
 
@@ -256,8 +262,16 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 config.validate()
+                val sameUpdateSource = config.updateUrl == settings.value.updateUrl
+                val updateTokenChanged = updateToken.trim() != vault.get("updates")
                 vault.put("bridge", bridgeToken.trim()); vault.put("updates", updateToken.trim())
                 repository.save(config)
+                // A new URL has its own gate. For a replacement credential on the same
+                // source, allow an immediate check without restarting PC monitoring.
+                if (sameUpdateSource && updateTokenChanged) {
+                    autoUpdateGate.invalidate()
+                    if (config.checkUpdatesOnStart && !config.demo) updateAuthRevision.value++
+                }
                 wake.reset()
                 onSaved()
                 notify("Settings saved")

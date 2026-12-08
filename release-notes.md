@@ -1,5 +1,8 @@
 Reliable updates, console home and controller settings
 
+- Changing themes, artwork dimming or update preferences no longer restarts PC status monitoring.
+- Automatic update checks observe their own settings, retry when the read token is replaced, and check a new update source immediately.
+
 - Select/Menu or a long press on an Android app opens its action menu: Open, Pin/Unpin, pinned position and Android app settings.
 - Closing an app menu restores controller focus to the same tile. X remains the quick pin shortcut.
 
