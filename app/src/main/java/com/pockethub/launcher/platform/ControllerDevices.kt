@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
+import android.os.Build
 import android.view.InputDevice
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
@@ -16,7 +17,7 @@ class ControllerDevices(context: Context) {
     private val manager = context.getSystemService(Context.INPUT_SERVICE) as InputManager
     private fun snapshot(): List<ControllerDevice> = manager.inputDeviceIds.map { manager.getInputDevice(it) }.filterNotNull()
         .filter { !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK)) }
-        .map { ControllerDevice(it.id, it.name.take(100), it.supportsSource(InputDevice.SOURCE_JOYSTICK), it.isExternal) }
+        .map { ControllerDevice(it.id, it.name.take(100), it.supportsSource(InputDevice.SOURCE_JOYSTICK), Build.VERSION.SDK_INT >= 29 && it.isExternal) }
         .sortedWith(compareBy({ it.name }, { it.id }))
 
     val devices = callbackFlow<List<ControllerDevice>> {

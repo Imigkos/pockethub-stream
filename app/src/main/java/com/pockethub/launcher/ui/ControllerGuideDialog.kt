@@ -47,7 +47,7 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
                 if (controllers.isEmpty()) Text("No Android game controller detected. Touch and keyboard navigation remain available.", color = Muted, fontSize = 13.sp)
                 controllers.forEach { device ->
                     Text(device.name, fontSize = 15.sp)
-                    Text("${if (device.external) "External" else "Built-in"} · ${if (device.analog) "Stick navigation available" else "Button navigation"}", color = Muted, fontSize = 12.sp)
+                    Text("${if (android.os.Build.VERSION.SDK_INT < 29) "Controller" else if (device.external) "External" else "Built-in"} · ${if (device.analog) "Stick navigation available" else "Button navigation"}", color = Muted, fontSize = 12.sp)
                 }
                 Text("POCKETHUB BUTTONS", color = Lime, fontSize = 11.sp)
                 Text("D-pad / left stick   Navigate\nA / Enter   Select or open\nB / Back   Close or return; hide the keyboard first\nX   Pin or unpin an Android app\nSelect / Menu   App actions on a focused tile\nY   Quick menu\nStart   Settings\nL1 / R1   Home / Apps; settings categories", fontSize = 13.sp, lineHeight = 24.sp)
