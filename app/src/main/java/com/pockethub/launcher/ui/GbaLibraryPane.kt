@@ -91,6 +91,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), color = Lime, strokeWidth = 2.dp)
             if (showGames && !setup) HubButton("Consoles", { showGames = false })
             HubButton(if (setup) "Back to library" else "Library setup", { setup = !setup }, Modifier.focusRequester(entryFocus).testTag("emulation-setup"))
+            if (!setup && !showGames && state.recent.isNotEmpty()) HubButton("Clear recent", model::clearRecent)
             HubButton("Refresh", model::refresh, enabled = !state.busy)
         }
         val error = state.error ?: linkError
@@ -138,7 +139,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
                 }
             }
         } else if (!showGames) {
-            EmulationOverview(state, overviewSelected, { overviewSelected = it }, { showGames = true }, ::chooseFolder, model::play, model::clearRecent, Modifier.weight(1f).fillMaxWidth())
+            EmulationOverview(state, overviewSelected, { overviewSelected = it }, { showGames = true }, ::chooseFolder, model::play, Modifier.weight(1f).fillMaxWidth())
         } else if (state.games.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(if (state.busy) "Reading GBA games..." else "No GBA games yet", fontSize = 25.sp)
@@ -174,8 +175,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, model: GbaViewM
 
 @Composable
 private fun EmulationOverview(state: GbaLibraryState, selected: String?, select: (String) -> Unit, openConsole: () -> Unit,
-    chooseFolder: () -> Unit, play: (GbaGame) -> Unit, clearRecent: () -> Unit, modifier: Modifier) {
-    LazyColumn(modifier.testTag("emulation-overview"), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+    chooseFolder: () -> Unit, play: (GbaGame) -> Unit, modifier: Modifier) {
+    LazyColumn(modifier.testTag("emulation-overview"), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(6.dp)) {
         if (state.folder == null) item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -189,21 +190,20 @@ private fun EmulationOverview(state: GbaLibraryState, selected: String?, select:
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recently played", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
-                if (state.recent.isNotEmpty()) HubButton("Clear recent", clearRecent)
             }
             if (state.recent.isEmpty()) Text("Games opened through PocketHub appear here.", color = Muted, fontSize = 12.sp)
         }
         if (state.recent.isNotEmpty()) item {
-            LazyRow(Modifier.fillMaxWidth().height(136.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+            LazyRow(Modifier.fillMaxWidth().height(100.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
                 items(state.recent, key = { it.documentId }) { game ->
                     val key = "recent:${game.documentId}"
                     TileFocus(selected == key, { select(key) }, Modifier.width(190.dp).fillMaxHeight().testTag(key)) { base, focused ->
                         Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
                             .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
-                            .combinedClickable(enabled = !state.busy, onClick = { select(key); play(game) }).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Text("GBA", color = Lime, fontSize = 21.sp, fontWeight = FontWeight.Black)
-                            Text(game.title, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("Play locally", color = Muted, fontSize = 10.sp)
+                            .combinedClickable(enabled = !state.busy, onClick = { select(key); play(game) }).padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                            Text("GBA", color = Lime, fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.Black)
+                            Text(game.title, fontSize = 14.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Play locally", color = Muted, fontSize = 10.sp, lineHeight = 12.sp)
                         }
                     }
                 }
@@ -211,16 +211,16 @@ private fun EmulationOverview(state: GbaLibraryState, selected: String?, select:
         }
         item { Text("Consoles", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
         item {
-            TileFocus(selected == "console:gba", { select("console:gba") }, Modifier.width(265.dp).height(140.dp).testTag("console:gba")) { base, focused ->
+            TileFocus(selected == "console:gba", { select("console:gba") }, Modifier.width(265.dp).height(if (state.recent.isEmpty()) 140.dp else 110.dp).testTag("console:gba")) { base, focused ->
                 Column(base.clip(RoundedCornerShape(22.dp)).background(Panel)
                     .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.25f), RoundedCornerShape(22.dp))
-                    .combinedClickable(onClick = { select("console:gba"); openConsole() }).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                    Text("GBA", color = Lime, fontSize = 30.sp, fontWeight = FontWeight.Black)
-                    Text("Game Boy Advance", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    Text("${state.games.size} ${if (state.games.size == 1) "game" else "games"} / RetroArch + mGBA", color = Muted, fontSize = 11.sp)
+                    .combinedClickable(onClick = { select("console:gba"); openConsole() }).padding(12.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    Text("GBA", color = Lime, fontSize = 24.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black)
+                    Text("Game Boy Advance", fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+                    Text("${state.games.size} ${if (state.games.size == 1) "game" else "games"} / RetroArch + mGBA", color = Muted, fontSize = 11.sp, lineHeight = 14.sp)
                 }
             }
         }
-        item { Text("More consoles will appear as support is added.", color = Muted, fontSize = 11.sp) }
+        if (state.recent.isEmpty()) item { Text("More consoles will appear as support is added.", color = Muted, fontSize = 11.sp) }
     }
 }
