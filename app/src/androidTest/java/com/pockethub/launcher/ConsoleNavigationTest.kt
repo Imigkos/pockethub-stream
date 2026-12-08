@@ -363,11 +363,12 @@ class ConsoleNavigationTest {
     }
     private fun chooseMainFolderUi() {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
+        rule.waitUntil(5_000) { !model.state.value.busy && rule.onAllNodes(hasTestTag("emulation-setup") and isFocused()).fetchSemanticsNodes().size == 1 }
         tap("Choose main folder")
         device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Use this folder", java.util.regex.Pattern.CASE_INSENSITIVE))), 10_000)
             ?.click() ?: error("Android folder-picker confirmation was not shown")
         device.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("Allow", java.util.regex.Pattern.CASE_INSENSITIVE))), 5_000)?.click()
-        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
         rule.waitUntil(5_000) { !model.state.value.busy && (model.state.value.folder != null || model.state.value.error != null) }
         check(model.state.value.error == null) { model.state.value.error.orEmpty() }
     }
