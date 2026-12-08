@@ -23,6 +23,12 @@ data class ApkRelease(val versionCode: Long, val versionName: String, val size: 
 data class PublishingInfo(val enabled: Boolean, val error: String?, val lastChecked: String?)
 
 class ApkUpdates(private val context: Context) {
+    private val saved = PendingUpdateStore(File(context.filesDir, "updates"))
+    suspend fun restore(): SavedUpdate? = withContext(Dispatchers.IO) {
+        val coroutine = currentCoroutineContext()
+        saved.restore(installedVersion(), ::validateSignature) { coroutine.ensureActive() }
+    }
+    suspend fun discard() = withContext(Dispatchers.IO) { saved.clear() }
     suspend fun publishingInfo(baseUrl: String, token: String): PublishingInfo? = withContext(Dispatchers.IO) {
         try {
             val raw = PrivateHttp.text(PrivateHttp.client(5), Request.Builder().url(baseUrl.trimEnd('/') + "/v1/publishing").header("Authorization", "Bearer $token").build(), 8192)
@@ -52,7 +58,7 @@ class ApkUpdates(private val context: Context) {
     suspend fun download(release: ApkRelease, token: String, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "updates").apply { mkdirs() }
         val temporary = File(folder, "download.part")
-        val destination = File(folder, "pocket-hub-${release.versionCode}.apk")
+        val destination = saved.apk(release.versionCode)
         try {
             val request = Request.Builder().url(release.baseUrl.trimEnd('/') + "/v1/apk/latest.apk")
                 .header("Authorization", "Bearer $token").header("If-Match", "\"${release.sha256}\"").build()
@@ -83,7 +89,7 @@ class ApkUpdates(private val context: Context) {
             currentCoroutineContext().ensureActive()
             validateSignature(temporary, release.versionCode)
             check(temporary.renameTo(destination)) { "Could not save the verified APK" }
-            folder.listFiles()?.filter { it != destination }?.forEach { it.delete() }
+            saved.save(release, destination)
             destination
         } finally { temporary.delete() }
     }

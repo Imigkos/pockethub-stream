@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import java.io.File
 
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
@@ -57,6 +58,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val external = ExternalApps(application)
     private val catalog = AppCatalog(application)
     private val updater = ApkUpdates(application)
+    private val restoredUpdate = viewModelScope.async { updater.restore() }
     val deviceControls = DeviceControls(application)
     private val wallpaperStore = WallpaperStore(application)
     private val mutableWallpaper = MutableStateFlow<ImageBitmap?>(null)
@@ -93,6 +95,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun controllerShortcut(key: Int) { mutableController.tryEmit(key) }
 
     init {
+        viewModelScope.launch {
+            restoredUpdate.await()?.let { saved ->
+                if (updateJob?.isActive != true) mutableUpdate.value = UpdateState(message = "Version ${saved.release.versionName} is ready to install", release = saved.release, apk = saved.file)
+            }
+        }
         viewModelScope.launch { mutableWallpaper.value = wallpaperStore.load() }
         viewModelScope.launch {
             combine(settings, game, foreground, authRevision) { config, entry, visible, _ ->
@@ -244,16 +251,23 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun checkUpdates() {
         if (updateJob?.isActive == true) return
         val config = settings.value
-        mutableUpdate.value = UpdateState(true, "Checking for updates…")
+        val previous = update.value
+        mutableUpdate.value = previous.copy(busy = true, message = "Checking for updates…")
         updateJob = viewModelScope.launch {
+            val recovered = restoredUpdate.await()
+            val pending = if (previous.apk?.isFile == true) previous else recovered?.takeIf { it.file.isFile }?.let {
+                UpdateState(release = it.release, apk = it.file)
+            } ?: previous.copy(apk = null)
             try {
                 require(config.updateUrl.isNotBlank()) { "Configure the private update service URL and read token in Settings" }
                 val release = updater.check(config.updateUrl, vault.get("updates"))
                 mutablePublishing.value = updater.publishingInfo(config.updateUrl, vault.get("updates"))
-                mutableUpdate.value = UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)
+                mutableUpdate.value = if (pending.apk?.isFile == true && (release == null || pending.release!!.versionCode >= release.versionCode))
+                    pending.copy(busy = false, message = "Version ${pending.release!!.versionName} is ready to install")
+                else UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                mutableUpdate.value = UpdateState(message = e.message ?: "Update check failed")
+                mutableUpdate.value = pending.copy(busy = false, message = (e.message ?: "Update check failed") + if (pending.apk != null) ". Downloaded update is still ready to install." else "")
             }
         }
     }
@@ -271,7 +285,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    fun cancelUpdate() { updateJob?.cancel(); mutableUpdate.value = UpdateState(message = "Update cancelled") }
+    fun cancelUpdate() { updateJob?.cancel(); mutableUpdate.value = update.value.copy(busy = false, message = "Update cancelled") }
+    fun discardUpdate() {
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            restoredUpdate.await()
+            updater.discard()
+            mutableUpdate.value = update.value.copy(busy = false, apk = null, message = "Downloaded update removed")
+        }
+    }
     fun installUpdate() = action {
         val file = update.value.apk ?: return@action
         if (!updater.install(file)) notify("Allow Pocket Hub to install updates, then return and press Install again")

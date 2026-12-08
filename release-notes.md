@@ -1,4 +1,8 @@
-Console home and controller settings
+Reliable updates, console home and controller settings
+
+- Verified APK downloads survive an app restart and are checked again before recovery.
+- Failed update checks and cancellation keep an already verified download available to install.
+- Remove a downloaded APK from Updates to free storage without losing your settings.
 
 - New Playnite home with background artwork, ambient lighting and clear controller focus.
 - Midnight, Glacier and Ember themes, plus a custom background picker.

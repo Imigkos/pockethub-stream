@@ -156,6 +156,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus))
                             if (update.release != null && update.apk == null) SettingsAction("Download update", "Version ${update.release?.versionName}", model::downloadUpdate, enabled = !update.busy)
                             if (update.apk != null) SettingsAction("Install update", "Android will ask you to confirm", model::installUpdate)
+                            if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate)
                             if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate)
                             SettingsAction("Check when PocketHub opens", "Show an update badge when a new release is available", { model.preferences { it.copy(checkUpdatesOnStart = !it.checkUpdatesOnStart) } }, value = if (config.checkUpdatesOnStart) "On" else "Off")
                             publishing?.let { info ->
