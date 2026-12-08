@@ -84,6 +84,12 @@ Release when:
 - Offline/server-unavailable states remain clear and local Android apps remain accessible.
 - The real-device beta, security review and documented recovery paths are complete.
 
+## Future track: emulation and server library
+
+Add native-emulator launching, a server ROM/metadata library, offline downloads and optional local/server save synchronization. Evaluate RomM as the backend and integrate emulators one at a time, with verified Android file access and save lifecycle handling.
+
+Delivery order: local launch prototype -> server catalogue/downloads -> manual save backup -> conflict-safe synchronization -> additional emulator adapters. Release placement remains open while the launcher milestones progress. See the [emulation integration plan](EMULATION_PLAN.md) for architecture, compatibility constraints and acceptance checks.
+
 ## Integration and release rules
 
 - Verify Apollo/Artemis capabilities before integrating new launch/session/streaming controls. Streaming presets belong on the roadmap only when a supported client interface is confirmed.
