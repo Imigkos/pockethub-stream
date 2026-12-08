@@ -1,6 +1,6 @@
 # Future emulation and server-library integration
 
-Status: requested future capability; design proposal, with release placement to be decided. No emulator integration or server deployment is performed by this document.
+Status: first local GBA adapter implemented in the 0.4 series; real-device POCO verification pending. Server library, metadata, downloads and save synchronization remain future work. See [GBA POCO test guide](GBA_POCO_TEST.md).
 
 ## Proposed split
 

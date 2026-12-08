@@ -50,9 +50,9 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
                     Text("${if (android.os.Build.VERSION.SDK_INT < 29) "Controller" else if (device.external) "External" else "Built-in"} · ${if (device.analog) "Stick navigation available" else "Button navigation"}", color = Muted, fontSize = 12.sp)
                 }
                 Text("POCKETHUB BUTTONS", color = Lime, fontSize = 11.sp)
-                Text("D-pad / left stick   Navigate\nA / Enter   Select or open\nB / Back   Close or return; hide the keyboard first\nX   Pin or unpin an Android app\nSelect / Menu   App actions on a focused tile\nY   Quick menu\nStart   Settings\nL1 / R1   Home / Apps; settings categories\nL2 / R2   Switch app shelves", fontSize = 13.sp, lineHeight = 24.sp)
+                Text("D-pad / left stick   Navigate\nA / Enter   Select or open\nB / Back   Close or return; hide the keyboard first\nX   Pin or unpin an Android app\nSelect / Menu   App actions on a focused tile\nY   Quick menu\nStart   Settings\nL1 / R1   Home / Apps / GBA; settings categories\nL2 / R2   Switch app shelves", fontSize = 13.sp, lineHeight = 24.sp)
                 Text("In settings, left / right adjusts the focused volume, brightness or play-location row. A touch long press opens app actions.", color = Muted, fontSize = 13.sp)
-                Text("These shortcuts apply inside PocketHub. Artemis and games use their own controls. Controller names update as devices connect or disconnect.", color = Muted, fontSize = 12.sp)
+                Text("These shortcuts apply inside PocketHub. RetroArch, Artemis and games use their own controls. Controller names update as devices connect or disconnect.", color = Muted, fontSize = 12.sp)
             }
         }, confirmButton = { TextButton(onClick = dismiss) { Text("B  Back") } })
 }

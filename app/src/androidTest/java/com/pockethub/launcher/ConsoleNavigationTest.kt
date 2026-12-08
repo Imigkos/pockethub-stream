@@ -147,6 +147,33 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
     }
+    @Test fun gbaTabAndSetupSupportControllerAndBack() = evidence("gba") {
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        visible("Game Boy Advance")
+        rule.onNodeWithText("Add your GBA library").assertExists()
+        screenshot("gba-empty")
+        rule.onNodeWithText("GBA setup").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.onNodeWithText("One-time emulator setup").assertExists()
+        rule.onNodeWithText("1  Install RetroArch").assertExists()
+        screenshot("gba-setup")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Add your GBA library").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithText("Playnite").assertExists()
+    }
+    @Test fun gbaHandoffUsesTheDocumentedRetroArchContract() {
+        val game = com.pockethub.launcher.platform.GbaGame("primary:ROMs/GBA/Test Game.gba", "Test Game", "Test Game.gba", "/storage/emulated/0/ROMs/GBA/Test Game.gba")
+        val emulator = com.pockethub.launcher.platform.GbaEmulator("com.retroarch.aarch64", "/data/user/0/com.retroarch.aarch64/cores/mgba_libretro_android.so")
+        val intent = com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator)
+        check(intent.component?.packageName == emulator.packageName)
+        check(intent.component?.className == com.pockethub.launcher.platform.GbaLibrary.RETRO_ACTIVITY)
+        check(intent.getStringExtra("ROM") == game.path)
+        check(intent.getStringExtra("LIBRETRO") == emulator.corePath)
+        check(!intent.hasExtra("CONFIGFILE") && !intent.hasExtra("QUITFOCUS"))
+        check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    }
     @Test fun themesPersistAndTechnicalFieldsStayBehindAdvanced() = evidence("themes") {
         screenshot("home-midnight")
         key(KeyEvent.KEYCODE_BUTTON_START)

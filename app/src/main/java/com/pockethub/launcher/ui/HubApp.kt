@@ -82,14 +82,18 @@ fun HubApp(model: HubViewModel) {
         var selected by rememberSaveable { mutableStateOf<String?>("pc-game") }
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
         val actionApp = apps.firstOrNull { it.component == appActions }
+        fun stepPage(delta: Int) {
+            val pages = listOf("Home", "Apps", "GBA")
+            page = pages[Math.floorMod(pages.indexOf(page) + delta, pages.size)]
+        }
         fun showAppActions(component: String) { selected = component; appActions = component }
         fun settings(category: String = "Device") { model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
         LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
                 if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null) when (code) {
-                    KeyEvent.KEYCODE_BUTTON_L1 -> page = "Home"
-                    KeyEvent.KEYCODE_BUTTON_R1 -> page = "Apps"
+                    KeyEvent.KEYCODE_BUTTON_L1 -> stepPage(-1)
+                    KeyEvent.KEYCODE_BUTTON_R1 -> stepPage(1)
                     KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                     KeyEvent.KEYCODE_BUTTON_START -> settings()
                 }
@@ -125,8 +129,8 @@ fun HubApp(model: HubViewModel) {
                 val code = key.nativeKeyEvent.keyCode
                 if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) when (code) {
-                        KeyEvent.KEYCODE_BUTTON_L1 -> page = "Home"
-                        KeyEvent.KEYCODE_BUTTON_R1 -> page = "Apps"
+                        KeyEvent.KEYCODE_BUTTON_L1 -> stepPage(-1)
+                        KeyEvent.KEYCODE_BUTTON_R1 -> stepPage(1)
                         KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                         KeyEvent.KEYCODE_BUTTON_START -> settings()
                     }
@@ -158,6 +162,8 @@ fun HubApp(model: HubViewModel) {
                                     }
                                 }
                             }
+                        } else if (page == "GBA") {
+                            GbaLibraryPane(Modifier.weight(1f).fillMaxWidth())
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
                                 model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
@@ -205,12 +211,13 @@ private fun ConsoleHeader(page: String, hasUpdate: Boolean, navigate: (String) -
     var time by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) { while (true) { time = LocalTime.now(); delay(15_000) } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 760.dp
+        val compact = maxWidth < 920.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(28.dp).background(Lime, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Text("P", color = Ink, fontWeight = FontWeight.Black, fontSize = 20.sp) }
             if (!compact) { Text("pocket hub", fontWeight = FontWeight.SemiBold, fontSize = 19.sp); Spacer(Modifier.width(10.dp)) }
             HubButton("Home", { navigate("Home") }, selected = page == "Home")
             HubButton("Apps", { navigate("Apps") }, selected = page == "Apps")
+            HubButton("GBA", { navigate("GBA") }, selected = page == "GBA")
             Spacer(Modifier.weight(1f))
             BatteryIndicator()
             if (!compact) Text(time.format(DateTimeFormatter.ofPattern("HH:mm")), color = Cream, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 7.dp))

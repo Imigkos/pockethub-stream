@@ -13,7 +13,10 @@ Advance by passing each milestone's exit checks. Deliver its work in smaller bui
 
 Exit: a complete GitHub -> hserver -> phone update succeeds and retains user data. The permission change has been reported; the resulting successful sync still needs status output.
 
-## 0.4.x: handheld and controller polish
+## 0.4.x: first local GBA integration and handheld polish
+
+- First emulation increment: internal-storage GBA folder, RetroArch/mGBA launch adapter, controller game tiles and POCO setup/test guide. Saves remain local in RetroArch.
+- Verify launch, in-game saving, closing and reopening on the POCO before adding server ROM downloads or save synchronization.
 
 - Test on the actual MANGMI at its native landscape resolution, alongside the POCO.
 - Fix clipping, focus and system-bar issues across supported densities and font scales.
