@@ -1,102 +1,80 @@
 # PocketHub roadmap to 1.0
 
-Starting point: verified 0.3.59. PocketHub centres on one Playnite launch card, a curated Android app library, and controller navigation on the MANGMI Pocket Max, with the POCO as a second supported device.
+Updated after verified 0.5.101 (2026-12-09). These are proposed milestone scopes, not dates. Ship each as small, useful updates; avoid making one release depend on every feature in a milestone.
 
-Advance by passing each milestone's exit checks. Deliver its work in smaller builds rather than holding all changes for one large release.
+## Shipped baseline
 
-## Finish 0.3.x: verify delivery
+- Playnite-focused Home, curated Android apps, controller navigation, device shortcuts, three themes, wallpaper and navigation sounds.
+- Home/Remote routing, live foreground PC status, separate wake progress, Artemis handoff and signed in-app updates through hserver.
+- Landscape Emulation with server-discovered consoles, separate Server/Local views, recent games, favorites, metadata/artwork and verified offline downloads.
+- Local GBA launching, individual one-game GBA ZIP support, and RetroArch configuration/launch context. Additional core presets exist; catalogue discovery and a preset do not establish tested console compatibility.
+- Optimized release APK, static backdrop, shared 8 MiB decoded artwork cache, reused icons/catalogues and reduced polling. Emulator measurements improved; establish physical-device budgets on POCO and MANGMI separately.
 
-- Confirm hserver can read the private repository after the Actions permission correction.
-- Confirm it publishes a successful signed main build and the phone downloads/installs it through PocketHub.
-- Validate the current server publisher against the controller-check gate; update its software if necessary.
-- Preserve the existing phone update URL/read token, imported Playnite launcher and settings.
+## Version plan
 
-Exit: a complete GitHub -> hserver -> phone update succeeds and retains user data. The permission change has been reported; the resulting successful sync still needs status output.
+| Milestone | Main outcome | Ready when |
+| --- | --- | --- |
+| Remaining 0.5.x | Fix reported regressions and protect the performance gain. | Current launch, return, download and update flows stay reliable; no unnecessary UI churn or background polling. |
+| 0.6.x | Finish the landscape console UI and controller experience. | Browsing, details, menus and return focus feel consistent on POCO and MANGMI; short landscape screens remain readable without a permanent footer. |
+| 0.7.x | Make emulation and offline libraries dependable. | Each advertised adapter is tested for launch/return and ROM access; queued downloads, storage management and failure recovery preserve files and saves. |
+| 0.8.x | Save protection, device migration and remaining PC controls. | Supported saves can be backed up/restored safely, settings move between devices, and configured PC actions have deliberate confirmation and observed outcomes. |
+| 0.9.x | Daily-use beta and release candidates. | Repeated real-device use, upgrades, offline operation, network changes and controller reconnects pass with no critical blockers. |
+| 1.0 | Stable daily launcher for remote play and supported local emulation. | Main controller flows, updates, recovery and supported save handling work on both target devices with documented limits. |
 
-## 0.4.x: first local GBA integration and handheld polish
+## 0.6.x: console UI and handheld polish
 
-- First emulation increment: one main ROM folder with automatic GBA child-folder preparation, console browser/recent games, RetroArch/mGBA launch adapter, controller game tiles and POCO setup/test guide. Saves remain local in RetroArch.
-- Local launch now works on the POCO after fixing RetroArch video settings. Verify the in-game save round trip separately.
-- RomM catalogue, cached metadata/art, verified GBA downloads, favorites and protected local removal are implemented; validate the server installation and real-device download/play flow next. Cloud-save synchronization remains a later milestone.
+Prioritize these four UI changes:
 
-- Test on the actual MANGMI at its native landscape resolution, alongside the POCO.
-- Fix clipping, focus and system-bar issues across supported densities and font scales.
-- Make stick dead zone/repeat speed configurable with safe defaults and a reset action.
-- Add button-label layout choices and verify consistent A/B behaviour across screens, dialogs and text entry.
-- Cover controller connection/disconnection and returning from Android panels/Artemis.
-- Measure startup time, frame pacing, memory and idle power use; establish device-specific budgets.
+1. **Rebuild the right-hand game preview.** Keep the screenshot's original aspect ratio, place a readable title below it, use one compact facts row and a short description excerpt. Reserve a stable action row. Full descriptions/screenshots stay in the existing expanded details view; avoid nested scrolling in the browser preview.
+2. **Reduce header and console-rail height.** Use a thin tab strip, compact battery/connection indicators and touch-accessible menu/settings controls. Consolidate redundant connection/source labels. Keep detailed wake progress visible during a wake attempt and retain the footer-free layout.
+3. **Make covers the main browsing content.** Use consistent artwork frames without stretching, stable two-line title slots and compact favorite/downloaded badges. Move repeated source/technical text to the selected game's details. Tune sizing and spacing for short landscape displays.
+4. **Finish controller library navigation.** Add game search and Favorites/Downloaded filters, contextual L2/R2 console switching, held-direction scrolling and reliable focus/scroll restoration after menus, downloads and emulator return. Keep A/B/X/Y meanings consistent; Y remains the quick menu.
 
-Exit: the primary flows work with a controller end to end; touch remains a recovery path. Record real-device results separately from emulator tests.
+Then address remaining clipping/font-scale issues, controller disconnect/reconnect, configurable stick dead zone/repeat speed with reset, and button-label layout choices. Optional OLED black and a restrained artwork-accent theme can follow; keep animation brief and selection-driven, with static backgrounds as the default. Do not add a permanent bottom button bar or fill Home with dashboards.
 
-## 0.5.x: setup and device migration
+Home should retain one dominant Playnite action and a tidy favorites area. Show accurate PC readiness/connection information; do not infer a live stream or current PC game merely because Artemis opened. Custom Playnite hero artwork is useful without requiring a new streaming API.
 
-- Add a controller-friendly first-run setup for Playnite import, Home/Remote addresses, UpSnap account and update service.
-- Show a short setup checklist with a read-only connection test and a clear next action for each failure.
-- Export/import preferences, pins/order, hidden apps and supported launcher/artwork files with an import preview.
-- Exclude credentials from ordinary exports; request fresh sign-in/read-token entry on the destination device.
-- Keep setup available later under Advanced.
+## 0.7.x: emulation and offline library
 
-Exit: move a configured POCO installation to the MANGMI without rebuilding its library/preferences by hand. Invalid imports leave the existing setup usable.
+- Maintain an explicit console/emulator/core compatibility matrix. Verify additional cartridge-console adapters individually before calling them supported.
+- Add emulator/core profiles per console, with configuration and setup guidance that use signals Android actually exposes.
+- Queue downloads, allow browsing during transfers, and provide cancel/retry and per-console storage views. Resume transfers only after server range support and identity/checksum handling are verified.
+- Keep downloaded-ROM removal separate from saves and server originals. Make downloaded, server-only and setup-needed states clear.
+- Improve large-library search/filtering and ROM-variant details without crowding every tile.
+- Preserve main-folder selection with console subfolders. Treat larger archives, disc images, multi-file games and additional standalone emulators as individually tested increments.
 
-## 0.6.x: dependable remote-play automation
+Exit: GBA has a verified real-device server -> download -> local play -> return -> offline play loop, and every additional advertised adapter has its own recorded checks. A server-discovered platform may remain browsing-only.
 
-- Refresh connectivity promptly when Wi-Fi/VPN/network availability changes.
-- Improve Home/Remote selection stability and retain a fixed route throughout each wake attempt.
-- Request Tailscale connection during remote launch when configured; verify service reachability and surface any Android/user action needed.
-- Provide clear reconnect, timeout and retry paths after interrupted launches or network loss.
-- Show whether PC status is current, checking or stale, with the last successful observation.
+## 0.8.x: save protection, migration and PC control
 
-Exit: exercise home Wi-Fi, remote access, an asleep PC, unavailable services, network changes and return from Artemis. Status observations remain read-only; a client launch alone never proves an active stream.
+Deliver in this order rather than as one large update:
 
-## 0.7.x: PC power controls
+1. **Manual GBA save backup/restore.** Verify an accessible save folder for the selected emulator, map saves to ROM identity and keep versioned server backups. Start with normal in-game saves; save states require matching emulator/core versions.
+2. **Device migration.** Controller-friendly setup plus export/import of preferences, pins/order, hidden apps and supported launcher/artwork files. Preview imports; exclude credentials and ask for fresh sign-in on the destination device.
+3. **Optional save synchronization.** Add Local only / Local + server choices for verified integrations, offline pending uploads, hashes/revisions, history and explicit conflict resolution. Preserve both changed copies. Returning to PocketHub does not prove that the emulator closed or flushed its save. Defer unsupported private-folder integrations instead of claiming universal sync.
+4. **Remote-play recovery and PC actions.** React to network/VPN changes, stabilize route selection during wake, and report stale status/retry paths clearly. Add Sleep/Restart/Shut down only through verified fixed-target commands or an authenticated helper, with confirmation and command acceptance distinct from observed PC state.
 
-- Add configured Sleep, Restart and Shut down actions with deliberate confirmation.
-- Enable actions through verified UpSnap command support or a small authenticated Windows helper.
-- Bind actions to the configured Apollo host and fixed operations.
-- Show supported/available actions and report command acceptance separately from the observed power state.
-- Verify sleep -> wake -> Playnite recovery and interruption handling.
+Exit: perform a POCO -> server -> MANGMI save round trip for a supported setup, restore an older revision, exercise offline/conflict cases, migrate preferences, and verify any advertised PC sleep/wake/power actions on Apollo. See [the emulation integration plan](EMULATION_PLAN.md) for access and save lifecycle constraints.
 
-Exit: supported operations work on the real host, accidental activation is prevented, and unsupported operations remain unavailable. Wake & Play stays the primary home action.
+## 0.9.x: daily-use beta
 
-## 0.8.x: finish the daily console experience
+- Freeze new features and fix reproducible bugs on the actual MANGMI and POCO.
+- Exercise controller-only operation, reconnects, external Android panels, repeated Artemis/emulator return, Home/Remote changes and sleep/wake cycles.
+- Validate fresh install, upgrades from supported builds, interrupted downloads/updates and lost folder permissions.
+- Measure startup/return latency, frame pacing, memory with real artwork/catalogues, and idle power. Keep cache limits and performance regressions visible.
+- Audit permissions, storage cleanup, timeouts and redacted diagnostic exports; finish recovery/setup documentation.
 
-- Add useful home options: app-tile sizing/density, hero artwork and quick-menu ordering.
-- Add an OLED-oriented black theme and refine contrast/readability.
-- Improve update/download progress and actionable recovery messages.
-- Add an optional diagnostic export with tokens, passwords and credential-bearing URLs removed.
-- Finish offline guidance, empty states and accessibility feedback.
+## 1.0 release criteria
 
-Exit: personalization stays consistent across restarts/upgrades, diagnostic exports are checked for secret leakage, and the launcher remains usable with the PC/server offline.
+- Playnite/Artemis and supported local emulation work end to end with a controller.
+- PC status stays honest, wake progress stays useful and network failures have clear recovery.
+- Updates and migration preserve settings, pins, imported launchers, ROMs and supported save data.
+- Local apps and downloaded games remain usable offline.
+- Supported save backup/restore works; optional sync has a safe, documented close/conflict workflow.
+- No known critical data-loss issue, unintended wake/launch, focus dead end or sustained performance regression in primary flows.
 
-## 0.9.x: daily-use beta and release candidates
+Additional emulator adapters, advanced multi-file/disc workflows, universal cross-emulator saves, PC-side emulation streaming and rich live Playnite session metadata remain optional expansion work. Verify integration capabilities before promising them; do not hold a stable launcher release for an inaccessible emulator's saves.
 
-- Freeze the feature list and concentrate on reproducible bugs, performance and migration.
-- Run a daily-use beta on the MANGMI and POCO; include repeated launch/return, sleep/wake, controller reconnect and update cycles.
-- Audit permissions, network timeouts, lifecycle behaviour, storage cleanup and redacted errors.
-- Exercise fresh installation and upgrades from older supported builds, including interrupted updates and settings migration.
-- Finish recovery/setup documentation and record remaining hardware limitations.
+## Delivery policy
 
-Exit: the beta has no known critical blockers, data-loss regressions, unintended launches/wakes or focus dead ends in primary flows. Performance meets the budgets established on the target devices.
-
-## 1.0: stable daily launcher
-
-Release when:
-
-- Wake -> Playnite/Artemis -> return works reliably on Home and Remote routes.
-- Primary flows work with the handheld controller and recover cleanly from external Android screens.
-- Signed in-app updates and migration preserve settings, pins, launcher imports and artwork.
-- Offline/server-unavailable states remain clear and local Android apps remain accessible.
-- The real-device beta, security review and documented recovery paths are complete.
-
-## Future track: emulation and server library
-
-Add native-emulator launching, a server ROM/metadata library, offline downloads and optional local/server save synchronization. Evaluate RomM as the backend and integrate emulators one at a time, with verified Android file access and save lifecycle handling.
-
-Delivery order: local launch prototype -> server catalogue/downloads -> manual save backup -> conflict-safe synchronization -> additional emulator adapters. Release placement remains open while the launcher milestones progress. See the [emulation integration plan](EMULATION_PLAN.md) for architecture, compatibility constraints and acceptance checks.
-
-## Integration and release rules
-
-- Verify Apollo/Artemis capabilities before integrating new launch/session/streaming controls. Streaming presets belong on the roadmap only when a supported client interface is confirmed.
-- Keep status monitoring independent of wake commands and appearance preferences.
-- Validate source on a branch before promoting main, retain the original signing key and increasing version codes, and require matching main controller checks before automatic publication.
-- Follow the existing [verification record](VERIFICATION.md) and [test guide](TESTING.md). Track shipped work in [incremental releases](INCREMENTAL_RELEASES.md).
+Keep Playnite central, preserve controller/touch recovery and the recent performance gain. Keep monitoring read-only and separate from wake/power actions. Use the original signing key and increasing version codes. Test what a change affects: normal app changes use unit checks, launcher lint, release navigation and four focused functional checks; full native coverage is manual, server checks run for server-side changes, and documentation-only changes do not need a new APK. Follow [verification](VERIFICATION.md), [performance behavior](PERFORMANCE.md) and [incremental releases](INCREMENTAL_RELEASES.md).
