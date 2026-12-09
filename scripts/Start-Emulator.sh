@@ -3,6 +3,7 @@
 # `ready` waits for boot and applies the console's landscape settings.
 set -euo pipefail
 export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+image="${EMULATOR_IMAGE:-system-images;android-30;default;x86_64}"
 log="$RUNNER_TEMP/emulator.log"
 emulator=("$ANDROID_HOME/emulator/emulator" -avd PocketHub -cores 2 -memory 2048 -no-window -no-audio -no-boot-anim
   -gpu swiftshader_indirect -camera-back none -no-snapshot-save)
@@ -37,7 +38,7 @@ case "${1:-}" in
   prepare)
     sudo chmod 666 /dev/kvm
     mkdir -p "$ANDROID_AVD_HOME"
-    echo no | avdmanager create avd -n PocketHub -d pixel_2 -p "$ANDROID_AVD_HOME/PocketHub.avd" -k 'system-images;android-30;default;x86_64' --force
+    echo no | avdmanager create avd -n PocketHub -d pixel_2 -p "$ANDROID_AVD_HOME/PocketHub.avd" -k "$image" --force
     printf 'avd.ini.encoding=UTF-8\npath=%s/PocketHub.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/PocketHub.ini"
     "${emulator[@]}" -no-snapshot-load > "$log" 2>&1 &
     boot_wait
