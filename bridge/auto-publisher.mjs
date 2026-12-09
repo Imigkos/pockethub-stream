@@ -80,7 +80,8 @@ export class AutoPublisher {
     if (!this.source.enabled || this.running || this.controller.signal.aborted) return;
     this.running = true;
     try {
-      const feed = await this.request(`actions/workflows/android.yml/runs?branch=${encodeURIComponent(this.source.branch)}&event=push&status=success&per_page=5`);
+      // GitHub's status=success filter can lag finished runs by many minutes, so filter here instead.
+      const feed = await this.request(`actions/workflows/android.yml/runs?branch=${encodeURIComponent(this.source.branch)}&event=push&per_page=10`);
       const runs = (feed.workflow_runs || []).filter(run => run.event === 'push' && run.status === 'completed' && run.conclusion === 'success' && run.head_branch === this.source.branch &&
           run.repository?.full_name === this.source.repo && run.head_repository?.full_name === this.source.repo && run.path?.split('@')[0] === '.github/workflows/android.yml')
         .sort((a, b) => b.run_number - a.run_number || b.run_attempt - a.run_attempt);
