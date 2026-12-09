@@ -76,17 +76,16 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     /**
-     * Home's Continue tile needs the recent games. Scan the local folder once, quietly: no server traffic,
-     * no busy flag, and a real operation started meanwhile wins.
+     * Home's Continue tile only needs the recent games. Read them once, quietly: no busy flag, no server state,
+     * and no scan timestamp, so the first visit to Emulation still runs its full refresh. Any real operation wins.
      */
     fun warm() {
-        if (lastLocalRead != 0L || mutableState.value.busy) return
+        if (lastLocalRead != 0L || mutableState.value.busy || mutableState.value.recent.isNotEmpty()) return
         viewModelScope.launch {
             try {
-                val snapshot = library.read()
+                val recent = library.read().recent
                 if (mutableState.value.busy || lastLocalRead != 0L) return@launch
-                apply(snapshot)
-                if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false)
+                mutableState.value = mutableState.value.copy(recent = recent)
             } catch (e: Exception) { if (e is CancellationException) throw e } // Emulation reports folder problems itself.
         }
     }
