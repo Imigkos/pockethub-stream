@@ -21,6 +21,14 @@ class ProtocolTest {
             assertFailsWith<IllegalArgumentException> { ArtEntry.parse(bad) }
         }
     }
+    @Test fun buildsLaunchFileForAnotherAppOnTheSameHost() {
+        val imported = ArtEntry.parse(syntheticArt)
+        val game = imported.forApp("0f8fad5b-d9cb-469f-a165-70867728950e", "  Hades\tII ")
+        assertEquals(ArtEntry(host, "Test PC", "0F8FAD5B-D9CB-469F-A165-70867728950E", null, "Hades II"), game)
+        assertEquals(game, ArtEntry.parse(game.toArt()))
+        assertFailsWith<IllegalArgumentException> { imported.forApp("not-a-uuid", "Game") }
+        assertFailsWith<IllegalArgumentException> { imported.forApp("0f8fad5b-d9cb-469f-a165-70867728950e", " ") }
+    }
     @Test fun permitsNameOnlyExportsSupportedByUpstream() {
         assertEquals("Game", ArtEntry.parse("[host_name] PC\n[app_name] Game").title)
     }

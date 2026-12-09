@@ -91,7 +91,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                 "Playnite" -> {
                     SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Artemis .art export", onImport, Modifier.focusRequester(first))
                     if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame)
-                    Text("One launcher opens your Playnite library. Artemis must already be paired with the PC.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    Text("One launcher opens your Playnite library. Artemis must already be paired with the PC. With the Playnite add-on syncing to your update service, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                 }
                 "Updates" -> {
                     TextSetting("Update service URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")

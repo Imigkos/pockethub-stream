@@ -27,6 +27,9 @@ import com.pockethub.launcher.data.UpSnapDevice
 import com.pockethub.launcher.data.ConnectionDiagnostics
 import com.pockethub.launcher.data.DiagnosticsState
 import com.pockethub.launcher.data.WakeBackend
+import com.pockethub.launcher.data.PcGame
+import com.pockethub.launcher.data.PcLibrary
+import com.pockethub.launcher.data.PcLibraryStore
 import com.pockethub.launcher.data.AutoUpdateGate
 import com.pockethub.launcher.data.autoUpdateSettings
 import com.pockethub.launcher.data.pcStatusSettings
@@ -64,6 +67,8 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 data class Toast(val text: String, val id: Long)
+/** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
+data class PcLibraryState(val library: PcLibrary? = null, val syncing: Boolean = false, val error: String? = null)
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
 class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
@@ -114,6 +119,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var updateJob: Job? = null
     private var catalogJob: Job? = null
     private var lastPlay = true
+    private var lastTarget: ArtEntry? = null
+    private val pcStore = PcLibraryStore(File(application.filesDir, "pc-library"))
+    private val mutablePcLibrary = MutableStateFlow(PcLibraryState())
+    val pcLibrary = mutablePcLibrary.asStateFlow()
+    /** Decoded Playnite artwork, shared by the Home card and the game list. */
+    val pcArtwork = com.pockethub.launcher.platform.ArtworkMemory()
+    private var pcLibraryJob: Job? = null
     private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
     private val updateAuthRevision = MutableStateFlow(0)
     private val foreground = MutableStateFlow(false)
@@ -139,6 +151,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         artwork { mutableWallpaper.value = wallpaperStore.load() }
+        viewModelScope.launch {
+            val cached = withContext(Dispatchers.IO) { pcStore.cached() }
+            if (mutablePcLibrary.value.library == null) mutablePcLibrary.value = mutablePcLibrary.value.copy(library = cached)
+        }
         viewModelScope.launch {
             combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(),
                 combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision) { config, hostUuid, visible, _ ->
@@ -179,6 +195,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         authRevision.value++
         refreshApps()
         refreshDevice()
+        refreshPcLibrary(quiet = true)
         if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
     }
     fun releaseArtwork() = artwork { if (!foreground.value) mutableWallpaper.value = null }
@@ -316,13 +333,14 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             finally { mutableSigningIn.value = false }
         }
     }
-    fun play(play: Boolean = true) {
+    fun play(play: Boolean = true, target: ArtEntry? = null) {
         if (wake.state.value.busy) return
         val config = settings.value
         lastPlay = play
+        lastTarget = target
         if (config.demo) {
             wake.start(DemoEnvironment(config.scenario), WakeTiming(if (config.scenario == DemoScenario.TIMEOUT) 6_000 else 12_000, 1_000),
-                if (play) ({ "Demo complete · would launch ${game.value?.title ?: "your PC game"}. No real request was sent." }) else null)
+                if (play) ({ "Demo complete · would launch ${target?.title ?: game.value?.title ?: "your PC game"}. No real request was sent." }) else null)
             return
         }
         action {
@@ -344,10 +362,42 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 override suspend fun wake() { checkNotNull(chosen) { "No connection route was selected" }.wake() }
             }
             wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L),
-                if (play) ({ external.launchGame() }) else null)
+                if (play) ({ external.launchGame(target) }) else null)
         }
     }
-    fun retry() = play(lastPlay)
+    fun retry() = play(lastPlay, lastTarget)
+
+    fun pcImage(hash: String?): File? = pcStore.image(hash)
+    /** Fetches the Playnite list from the bridge if it changed. [quiet] skips the request when nothing is set up yet. */
+    fun refreshPcLibrary(quiet: Boolean = false) {
+        if (pcLibraryJob?.isActive == true) return
+        val config = settings.value
+        if (config.demo) return
+        if (config.updateUrl.isBlank()) {
+            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Set the update service address and read token in Settings > Advanced first.")
+            return
+        }
+        mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = true)
+        pcLibraryJob = viewModelScope.launch {
+            try {
+                val library = pcStore.sync(config.updateUrl, vault.get("updates"))
+                mutablePcLibrary.value = PcLibraryState(library)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = false, error = e.message ?: "Couldn't refresh your PC games")
+            }
+        }
+    }
+    /** Wakes the PC if needed and starts this one game through Apollo. */
+    fun playPcGame(pcGame: PcGame) {
+        val config = settings.value
+        if (!config.demo && !pcGame.playable) { notify("${pcGame.name} isn't in Apollo yet. Add it with ApolloSync in Playnite on your PC, then sync again."); return }
+        val host = game.value
+        if (!config.demo && host == null) { notify("Import your Apollo .art export in Settings > Advanced first. PocketHub uses it to find your PC in Artemis."); return }
+        val target = runCatching { host?.forApp(pcGame.apolloUuid ?: pcGame.id, pcGame.name) }.getOrNull()
+            ?: if (config.demo) ArtEntry(null, "Demo PC", null, null, pcGame.name) else { notify("Couldn't prepare ${pcGame.name} for Artemis"); return }
+        play(true, target)
+    }
     fun tailscale(connect: Boolean) = action {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
         wake.cancel()

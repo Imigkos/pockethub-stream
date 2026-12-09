@@ -2,6 +2,10 @@
 package com.pockethub.launcher.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,19 +34,26 @@ import com.pockethub.core.PcStatus
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.platform.ArtworkMemory
 import com.pockethub.launcher.platform.ConsoleLibrary
 import com.pockethub.launcher.platform.GbaGame
 
 /** What the Playnite card's main action does right now. */
 internal enum class HeroAction(val label: String) {
     PREPARING("Preparing…"), SET_UP_PLAYNITE("Set up Playnite"), SET_UP_CONNECTION("Set up connection"),
-    CONNECT_TAILSCALE("Connect Tailscale"), PLAY("Play now"), WAKE("Wake & Play")
+    CONNECT_TAILSCALE("Connect Tailscale"), PLAY("Play now"), WAKE("Wake & Play"), BROWSE("Choose a game")
 }
 
-internal fun heroAction(status: PcStatus, config: HubSettings, route: PlayLocation?, busy: Boolean, configured: Boolean, vpnActive: Boolean?) = when {
+/** What the Playnite card shows once the PC has synced its library: the last game played and how many there are. */
+internal data class PcHero(val title: String, val detail: String, val count: Int, val art: java.io.File?)
+
+internal fun heroAction(status: PcStatus, config: HubSettings, route: PlayLocation?, busy: Boolean, configured: Boolean, vpnActive: Boolean?,
+    library: Boolean = false) = when {
     busy -> HeroAction.PREPARING
     !configured && !config.demo -> HeroAction.SET_UP_PLAYNITE
     status.power == PcPower.NOT_CONFIGURED -> HeroAction.SET_UP_CONNECTION
+    // With a synced library the card opens the game list; each game handles wake and Tailscale itself.
+    library -> HeroAction.BROWSE
     // Away from home with no VPN, a wake cannot reach the PC: offer the fix instead of a failing wake.
     !config.demo && route == PlayLocation.REMOTE && vpnActive == false && !status.streamReady -> HeroAction.CONNECT_TAILSCALE
     status.streamReady -> HeroAction.PLAY
@@ -55,10 +66,10 @@ internal enum class HomeFocus { PLAYNITE, CONTINUE, APPS, EMULATION }
 @Composable
 internal fun HomeScreen(gba: GbaViewModel, status: PcStatus, config: HubSettings, route: PlayLocation?, action: HeroAction, focus: HomeFocus,
     onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onContinue: (GbaGame) -> Unit,
-    onApps: () -> Unit, onEmulation: () -> Unit, modifier: Modifier = Modifier) {
+    onApps: () -> Unit, onEmulation: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null) {
     Row(modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         PlayniteHero(status, config, route, action, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero,
-            Modifier.weight(0.54f).fillMaxHeight())
+            Modifier.weight(0.54f).fillMaxHeight(), pc, artwork)
         Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ContinueTile(gba, focus == HomeFocus.CONTINUE, { onFocus(HomeFocus.CONTINUE) }, onContinue, onEmulation,
                 Modifier.weight(1f).fillMaxWidth())
@@ -108,7 +119,7 @@ private fun ContinueTile(gba: GbaViewModel, selected: Boolean, onFocus: () -> Un
 
 @Composable
 private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocation?, action: HeroAction,
-    selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null) {
     val p = LocalConsolePalette.current
     val color = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
     val label = when (status.power) {
@@ -120,7 +131,15 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
             .border(if (focused) 2.dp else 1.dp, if (focused) p.accent else p.foreground.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
             .combinedClickable(enabled = action != HeroAction.PREPARING, onClick = onClick)) {
             val compact = maxHeight < 210.dp
-            Canvas(Modifier.fillMaxSize()) {
+            var art by remember(pc?.art?.path) { mutableStateOf<ImageBitmap?>(null) }
+            LaunchedEffect(pc?.art?.path, artwork) {
+                art = try { pc?.art?.let { file -> artwork?.load(file, 960) } } catch (e: Exception) { if (e is CancellationException) throw e; null }
+            }
+            art?.let { image ->
+                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.35f), p.background.copy(alpha = 0.9f)))))
+            }
+            if (art == null) Canvas(Modifier.fillMaxSize()) {
                 val center = Offset(size.width * 0.85f, size.height * 0.5f)
                 drawCircle(p.secondary.copy(alpha = 0.05f), size.height * 0.7f, center)
                 drawCircle(p.secondary.copy(alpha = 0.08f), size.height * 0.48f, center)
@@ -139,10 +158,17 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
                     Text(where, color = p.muted, fontSize = 11.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
-                    if (!compact) Text("Your PC library", color = p.muted, fontSize = 12.sp)
-                    Text("Playnite", color = p.foreground, fontSize = if (compact) 34.sp else 48.sp, fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-1.6).sp, maxLines = 1)
-                    if (!compact) Text("Pick up where you left off.", color = p.muted, fontSize = 13.sp)
+                    if (pc == null) {
+                        if (!compact) Text("Your PC library", color = p.muted, fontSize = 12.sp)
+                        Text("Playnite", color = p.foreground, fontSize = if (compact) 34.sp else 48.sp, fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-1.6).sp, maxLines = 1)
+                        if (!compact) Text("Pick up where you left off.", color = p.muted, fontSize = 13.sp)
+                    } else {
+                        Text("Playnite · ${pc.count} ${if (pc.count == 1) "game" else "games"}", color = p.muted, fontSize = 12.sp)
+                        Text(pc.title, color = p.foreground, fontSize = if (compact) 26.sp else 34.sp, fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 30.sp else 38.sp)
+                        if (!compact) Text(pc.detail, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.background(p.accent, RoundedCornerShape(12.dp))
