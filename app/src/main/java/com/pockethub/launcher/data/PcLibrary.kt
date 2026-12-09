@@ -15,15 +15,19 @@ import java.time.Instant
 
 /** One Playnite game, as the gaming PC last synced it to the bridge. */
 data class PcGame(val id: String, val name: String, val apolloUuid: String?, val cover: String?, val background: String?,
-    val platform: String?, val source: String?, val lastPlayed: Long?, val playtimeMinutes: Long, val favorite: Boolean, val installed: Boolean) {
-    /** Only games that ApolloSync put into Apollo can be started from the handheld. */
-    val playable: Boolean get() = apolloUuid != null
+    val platform: String?, val source: String?, val lastPlayed: Long?, val playtimeMinutes: Long, val favorite: Boolean, val installed: Boolean, val added: Long? = null,
+    val desktop: Boolean = false) {
+    /** Only games that ApolloSync put into Apollo can be started from the handheld, plus Apollo's own Desktop app. */
+    val playable: Boolean get() = apolloUuid != null || desktop
     val playtime: String get() = when {
         playtimeMinutes <= 0 -> "Not played yet"
         playtimeMinutes < 60 -> "$playtimeMinutes min played"
         else -> "${playtimeMinutes / 60} h played"
     }
 }
+
+/** Apollo's built-in Desktop app: streams the whole Windows desktop. Not a Playnite game, so it has no artwork or playtime. */
+val DesktopApp = PcGame("desktop", "Desktop", null, null, null, "Windows", "Apollo", null, 0, false, true, desktop = true)
 
 data class PcLibrary(val revision: String, val updatedAt: Long?, val games: List<PcGame>) {
     val images: Set<String> get() = games.flatMap { listOfNotNull(it.cover, it.background) }.toSet()
@@ -54,7 +58,7 @@ object PcLibraryContract {
             PcGame(id.lowercase(), name, g.optString("apolloUuid").takeIf { !g.isNull("apolloUuid") && guid.matches(it) }?.uppercase(),
                 g.optString("cover").takeIf { !g.isNull("cover") && sha.matches(it) }, g.optString("background").takeIf { !g.isNull("background") && sha.matches(it) },
                 g.text("platform", 80), g.text("source", 80), g.time("lastPlayed"), g.optLong("playtimeMinutes").coerceIn(0L, 100_000_000L),
-                g.optBoolean("favorite"), g.optBoolean("installed"))
+                g.optBoolean("favorite"), g.optBoolean("installed"), g.time("added"))
         }.distinctBy { it.id }
         return PcLibrary(revision, json.time("updatedAt"), sort(games))
     }
