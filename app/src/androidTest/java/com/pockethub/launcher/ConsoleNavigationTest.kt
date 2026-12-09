@@ -83,6 +83,7 @@ class ConsoleNavigationTest {
     private fun openApps() = touch(rule.onNodeWithTag("home-apps"), 50)
     private fun openConsole(slug: String) {
         if (rule.onAllNodesWithTag("console-picker").fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("console-rail").performScrollToKey(slug)
         rule.onNodeWithTag("console:$slug").performScrollTo()
         touch(rule.onNodeWithTag("console:$slug"), 50)
     }
@@ -338,7 +339,9 @@ class ConsoleNavigationTest {
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.size == 4 }
             check(model.state.value.error == null) { model.state.value.error.orEmpty() }
             rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertDoesNotExist()
+            rule.onNodeWithTag("console-rail").performScrollToKey("snes")
             rule.onNodeWithTag("console:snes").assertExists()
+            rule.onNodeWithTag("console-rail").performScrollToKey("ps2")
             rule.onNodeWithTag("console:ps2").assertExists()
             screenshot("console-picker-server")
             tap("Local")
