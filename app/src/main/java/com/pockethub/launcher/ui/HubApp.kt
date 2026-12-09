@@ -136,7 +136,7 @@ fun HubApp(model: HubViewModel) {
                 } else {
                     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (page != "Emulation") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            ConsoleHeader(update.release != null, { quick = true }, { settings() }, { settings("Updates") })
+                            ConsoleHeader(update.release != null, { quick = true }, { settings() })
                         }
                         if (page == "Home") {
                             Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -168,7 +168,7 @@ fun HubApp(model: HubViewModel) {
                             pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") },
                                     events = model.controllerEvents, shortcutsEnabled = !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
-                                    chrome = { ConsoleHeader(update.release != null, { quick = true }, { settings() }, { settings("Updates") }) })
+                                    chrome = { ConsoleHeader(update.release != null, { quick = true }, { settings() }) })
                             }
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
@@ -207,12 +207,11 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
 }
 
 @Composable
-private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () -> Unit, updates: () -> Unit) {
+private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         BatteryIndicator()
-        if (hasUpdate) ChromeButton("update", "Update available", updates)
         ChromeButton("menu", "Quick menu", quick)
-        ChromeButton("settings", "Settings", settings)
+        ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
     }
 }
 

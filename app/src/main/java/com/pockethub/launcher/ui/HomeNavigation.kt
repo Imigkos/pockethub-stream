@@ -27,7 +27,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun ChromeButton(kind: String, description: String, click: () -> Unit) {
+internal fun ChromeButton(kind: String, description: String, click: () -> Unit, badge: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     FocusSound(focused)
@@ -35,7 +35,10 @@ internal fun ChromeButton(kind: String, description: String, click: () -> Unit) 
         .border(if (focused) 2.dp else 0.dp, if (focused) Lime else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
         .semantics { contentDescription = description }
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click)
-        .padding(9.dp)) { NavigationGlyph(kind, Modifier.fillMaxSize()) }
+        .padding(9.dp)) {
+        NavigationGlyph(kind, Modifier.fillMaxSize())
+        if (badge) Box(Modifier.align(Alignment.TopEnd).size(5.dp).background(Lime, RoundedCornerShape(3.dp)))
+    }
 }
 
 @Composable
