@@ -228,7 +228,7 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
         Page.HOME -> "A  Open      Y  Quick menu      Start  Settings"
         Page.APPS -> "X  Pin      Select  Actions      L1 / R1  Jump by letter      L2 / R2  Shelf"
         Page.EMULATION -> "X  Favorite      Select  Actions      L2 / R2  Console"
-        Page.PC_GAMES -> "A  Play      B  Back      Y  Quick menu"
+        Page.PC_GAMES -> "A  Details      B  Back      Y  Quick menu"
         Page.SETTINGS -> ""
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {

@@ -13,7 +13,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,14 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
     val current = games.firstOrNull { it.id == selected } ?: games.firstOrNull()
     LaunchedEffect(games, selected) { if (games.isNotEmpty() && games.none { it.id == selected }) select(games.first().id) }
     LaunchedEffect(Unit) { refresh() }
+    // A opens a game's page first; Play there starts it. B returns to the grid on the same tile.
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val openGame = games.firstOrNull { it.id == opened }
+    BackHandler(enabled = openGame != null) { opened = null }
+    if (openGame != null) {
+        GamePage(openGame, status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, modifier)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("PC games", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -67,12 +81,12 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
             Text(state.error ?: "Your Playnite library appears here once the add-on on your PC has synced it.", color = Muted, fontSize = 13.sp)
             HubButton("Open settings", openSettings)
         } else Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (current != null) GameDetails(current, status, action, image, artwork, Modifier.weight(0.38f).fillMaxHeight())
+            if (current != null) GameDetails(current, image, artwork, Modifier.weight(0.38f).fillMaxHeight())
             val grid = rememberLazyGridState()
             LazyVerticalGrid(columns = GridCells.Adaptive(118.dp), state = grid, modifier = Modifier.weight(0.62f).fillMaxHeight(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
                 items(games, key = { it.id }) { game ->
-                    GameTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { play(game) })
+                    GameTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { select(game.id); opened = game.id })
                 }
             }
         }
@@ -124,7 +138,7 @@ private fun GameTile(game: PcGame, cover: File?, artwork: ArtworkMemory, selecte
 }
 
 @Composable
-private fun GameDetails(game: PcGame, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtworkMemory, modifier: Modifier) {
+private fun GameDetails(game: PcGame, image: (String?) -> File?, artwork: ArtworkMemory, modifier: Modifier) {
     val p = LocalConsolePalette.current
     Box(modifier.clip(RoundedCornerShape(24.dp)).background(p.surface.copy(alpha = 0.55f))) {
         val art = rememberArtwork(image(game.background) ?: image(game.cover), artwork, 960)
@@ -138,15 +152,79 @@ private fun GameDetails(game: PcGame, status: PcStatus, action: HeroAction, imag
             val played = game.lastPlayed?.let { "Last played ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }
             Text(listOfNotNull(game.playtime, played).joinToString(" · "), color = p.muted, fontSize = 12.sp, maxLines = 2)
             Spacer(Modifier.height(4.dp))
-            val label = when {
-                !game.playable -> "Add it with ApolloSync to play"
-                action == HeroAction.CONNECT_TAILSCALE -> "Connect Tailscale first"
-                action == HeroAction.PREPARING -> "Starting…"
-                status.streamReady -> "A  Play now"
-                else -> "A  Wake & Play"
-            }
-            Text(label, color = if (game.playable) p.background else p.foreground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(if (game.playable) p.accent else p.surface).padding(horizontal = 14.dp, vertical = 9.dp))
+            if (!game.playable) Text("Not in Apollo yet", color = p.warning, fontSize = 12.sp)
+            Text("A  Details", color = p.background, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 14.dp, vertical = 9.dp))
         }
+    }
+}
+
+/** One game's page: artwork, what Playnite knows about it, and Play. Opened with A from the grid. */
+@Composable
+private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtworkMemory,
+    play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier) {
+    val p = LocalConsolePalette.current
+    val playFocus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    LaunchedEffect(game.id) {
+        inputMode.requestInputMode(InputMode.Keyboard)
+        withFrameNanos { }
+        runCatching { playFocus.requestFocus() }
+    }
+    Box(modifier.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.55f)).testTag("pc-game-page")) {
+        val background = rememberArtwork(image(game.background), artwork, 1280)
+        if (background != null) Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(p.background.copy(alpha = 0.95f), p.background.copy(alpha = 0.55f)))))
+        Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.fillMaxHeight(0.92f).aspectRatio(0.75f).clip(RoundedCornerShape(18.dp)).background(Panel)) {
+                val cover = rememberArtwork(image(game.cover), artwork, 720)
+                if (cover != null) Image(cover, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.16f), Panel))))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
+                listOfNotNull(game.platform, game.source).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
+                    Text(it, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(game.name, color = p.foreground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
+                    overflow = TextOverflow.Ellipsis, lineHeight = 36.sp, letterSpacing = (-0.6).sp)
+                val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Fact("Playtime", if (game.playtimeMinutes <= 0) "Not played yet" else if (game.playtimeMinutes < 60) "${game.playtimeMinutes} min"
+                        else "${game.playtimeMinutes / 60} h ${game.playtimeMinutes % 60} min")
+                    Fact("Last played", game.lastPlayed?.let { date.format(Date(it)) } ?: "Never")
+                    game.added?.let { Fact("Added", date.format(Date(it))) }
+                    Fact("On the PC", if (game.installed) "Installed" else "Not installed")
+                    if (game.favorite) Fact("Favourite", "★")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PowerChip(status)
+                    Text(when {
+                        !game.playable -> "Not in Apollo yet. Add it with ApolloSync in Playnite."
+                        action == HeroAction.CONNECT_TAILSCALE -> "You're away from home and no VPN is on."
+                        status.streamReady -> "Ready to stream"
+                        else -> "Play wakes the PC first"
+                    }, color = p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val needsVpn = action == HeroAction.CONNECT_TAILSCALE && game.playable
+                    HubButton(when {
+                        needsVpn -> "Connect Tailscale"
+                        action == HeroAction.PREPARING -> "Starting…"
+                        status.streamReady -> "Play"
+                        else -> "Wake & Play"
+                    }, if (needsVpn) connectTailscale else play, Modifier.focusRequester(playFocus).testTag("pc-game-play"),
+                        enabled = game.playable && action != HeroAction.PREPARING, selected = true)
+                    HubButton("Back", back, Modifier.testTag("pc-game-back"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
+        Text(value, color = Cream, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }

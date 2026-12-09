@@ -25,7 +25,7 @@ class PcLibraryTest {
     @Test fun parsesSortsAndDropsInvalidGames() {
         val parsed = PcLibraryContract.parse(library(
             game("11111111-1111-1111-1111-111111111111", "Zeta") { put("favorite", true) },
-            game("22222222-2222-2222-2222-222222222222", "Recent") { put("lastPlayed", "2026-12-01T20:00:00.000Z"); put("cover", coverHash) },
+            game("22222222-2222-2222-2222-222222222222", "Recent") { put("lastPlayed", "2026-12-01T20:00:00.000Z"); put("cover", coverHash); put("added", "2026-01-02T10:00:00.000Z") },
             game("33333333-3333-3333-3333-333333333333", "Alpha") { put("apolloUuid", JSONObject.NULL); put("playtimeMinutes", 125) },
             game("not-a-guid", "Broken"),
             game("44444444-4444-4444-4444-444444444444", "Bad\nName"),
@@ -34,6 +34,8 @@ class PcLibraryTest {
         assertNull(parsed.games.last().cover)
         assertEquals(setOf(coverHash), parsed.images)
         assertEquals("Recent", parsed.lastPlayed?.name)
+        assertEquals(java.time.Instant.parse("2026-01-02T10:00:00Z").toEpochMilli(), parsed.lastPlayed?.added)
+        assertNull(parsed.games.first { it.name == "Zeta" }.added)
         val alpha = parsed.games.first { it.name == "Alpha" }
         assertFalse(alpha.playable); assertEquals("2 h played", alpha.playtime)
         assertFailsWith<IllegalArgumentException> { PcLibraryContract.parse(JSONObject(library()).put("schema", 2).toString()) }
