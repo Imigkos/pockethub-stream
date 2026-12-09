@@ -33,9 +33,9 @@ internal fun RetroArchConfiguration(model: GbaViewModel) {
                 if (mode == "Custom") OutlinedTextField(path, { path = it.take(1024) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Existing .cfg file path") })
                 else Text(if (mode == "Saved config") defaultPath else "Let RetroArch choose its configuration.", color = Muted, fontSize = 11.sp)
             }
-        }, confirmButton = { TextButton(onClick = {
+        }, confirmButton = { DialogButton(onClick = {
             model.chooseConfiguration(when (mode) { "Automatic" -> ""; "Custom" -> path.trim(); else -> null }); editing = false
         }, enabled = !state.busy && (mode != "Custom" || (path.isNotBlank() && RetroArchPaths.validConfiguration(path.trim())))) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } })
+            dismissButton = { DialogButton(onClick = { editing = false }) { Text("Cancel") } })
     }
 }

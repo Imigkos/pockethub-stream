@@ -89,15 +89,18 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val games = remember(consoleGames, query, filter) { browseGames(consoleGames, query, filter) }
     val browserKey = (if (local) "local" else server.address) + ":" + console
     val selected = selections[browserKey]
+    var slideFrom by remember { mutableIntStateOf(1) }
     fun chooseConsole(value: String, open: Boolean) {
+        if (open && !inConsole) slideFrom = 1
         if (console != value) { console = value; query = "" }
         inConsole = open; browsing = open; restoreConsole = !open
         if (open) focusRequest++
     }
-    fun backToConsoles() { inConsole = false; browsing = false; restoreConsole = true; focusRequest++ }
+    fun backToConsoles() { slideFrom = -1; inConsole = false; browsing = false; restoreConsole = true; focusRequest++ }
     fun toolbar(tag: String) = Modifier.testTag(tag).onFocusChanged { if (it.isFocused) { browsing = false; restoreConsole = false } }
     val canSwitch by rememberUpdatedState(shortcutsEnabled && !searching && !modalOpen)
     val switchConsole by rememberUpdatedState<(Int) -> Unit>({ delta ->
+        slideFrom = delta.coerceIn(-1, 1)
         chooseConsole(choices[Math.floorMod(choices.indexOf(console).coerceAtLeast(0) + delta, choices.size)], inConsole)
     })
     LaunchedEffect(events) { events.collect { code ->
@@ -142,6 +145,9 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         }
         if (state.error != null) Text(state.error!!, color = Coral, fontSize = 12.sp, maxLines = 2,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
+        // Opening a console slides its games in; B slides the console rail back; L2 / R2 slide between consoles.
+        Entrance(if (inConsole) "console:$console" else "picker", Modifier.weight(1f).fillMaxWidth(), from = slideFrom, animateFirst = false) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!inConsole) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().testTag("console-picker")) {
                 val cardWidth = (maxWidth * 0.53f).coerceIn(260.dp, 440.dp)
@@ -178,6 +184,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                     onSettings, Modifier.weight(1f).fillMaxWidth(), listState, { modalOpen = it }, focusRequest)
             }
         }
+        }
+        }
     }
     if (searching) {
         var draft by remember { mutableStateOf(query) }
@@ -189,8 +197,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                 OutlinedTextField(draft, { draft = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus).testTag("game-search-input"),
                     singleLine = true, label = { Text("Game title or filename") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { apply() }))
-            }, confirmButton = { TextButton(onClick = { apply() }) { Text("Search") } },
-            dismissButton = { TextButton(onClick = { draft = ""; apply() }) { Text("Clear") } })
+            }, confirmButton = { DialogButton(onClick = { apply() }) { Text("Search") } },
+            dismissButton = { DialogButton(onClick = { draft = ""; apply() }) { Text("Clear") } })
     }
 }
 
@@ -199,7 +207,7 @@ private fun ConsoleCard(slug: String, name: String, count: Int, restore: Boolean
     focus: () -> Unit, open: () -> Unit, modifier: Modifier) {
     TileFocus(restore, focus, modifier.testTag("console:$slug"), restoreGeneration = generation) { base, focused ->
         Column(base.clip(RoundedCornerShape(28.dp)).background(Panel.copy(alpha = if (focused) 0.9f else 0.55f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+            .focusRing(focused, RoundedCornerShape(28.dp), idle = Muted.copy(alpha = 0.12f))
             .combinedClickable(onClick = open).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ConsoleArtwork(slug, Modifier.weight(1f).fillMaxWidth())
             Text(name, color = if (focused) Lime else Cream, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)

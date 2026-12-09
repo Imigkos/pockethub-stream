@@ -1,6 +1,6 @@
-PocketHub 0.10: Your Playnite library, game by game
-- PC games lists every Playnite game with its cover, playtime and last played date.
-- Pick a game to wake the PC and start that game in Artemis.
-- The Playnite card on Home shows the game you played last.
-- The list is kept on your home server and the handheld, so it shows while the PC sleeps.
-- Needs the Playnite add-on on your PC; see docs/PLAYNITE.md.
+PocketHub 0.11: Polish pass
+- New interface sounds: select, back, page switch, a ready chime and an error tone.
+- Pages slide in the direction you move; dialogs and artwork fade in smoothly.
+- Focus rings ease in, tiles dip when pressed, and dialog buttons show the cursor clearly.
+- A clock next to the battery.
+- Smoother artwork scrolling and faster first launch after an update.

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -54,5 +53,5 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
                 Text("In settings, left / right adjusts the focused volume, brightness or play-location row. A touch long press opens app actions.", color = Muted, fontSize = 13.sp)
                 Text("These shortcuts apply inside PocketHub. RetroArch, Artemis and games use their own controls. Controller names update as devices connect or disconnect.", color = Muted, fontSize = 12.sp)
             }
-        }, confirmButton = { TextButton(onClick = dismiss) { Text("B  Back") } })
+        }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
 }

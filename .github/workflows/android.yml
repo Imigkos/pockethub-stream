@@ -43,7 +43,7 @@ concurrency:
   # Superseded branch runs are cancelled; main always finishes so a release is never left half-checked.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
-  RELEASE_SERIES: '0.10'
+  RELEASE_SERIES: '0.11'
   GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
   FULL_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'
   # Not the slim ATD image: it drops DocumentsUI, the system folder picker the GBA folder tests drive.

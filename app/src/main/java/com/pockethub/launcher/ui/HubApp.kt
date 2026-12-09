@@ -37,9 +37,15 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pockethub.core.WakePhase
+import com.pockethub.core.WakeState
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.sign
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.Toast
+import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
@@ -111,11 +117,18 @@ fun HubApp(model: HubViewModel) {
             }
         }
         val view = LocalView.current
+        val sound = rememberUiSounds()
+        LaunchedEffect(model, sound) { model.sounds.collect { sound(it) } }
+        // Errors arrive as the modal below; a low two-note tone says so before you read it.
+        LaunchedEffect(message != null) { if (message != null) sound(UiSound.ERROR) }
         LaunchedEffect(wake.phase, wake.attempt) {
+            if (wake.phase == WakePhase.TIMED_OUT || wake.phase == WakePhase.ERROR) sound(UiSound.ERROR)
             if (wake.phase in listOf(WakePhase.READY, WakePhase.HANDED_OFF)) {
-                // A short buzz so you can put the handheld down during a long wake.
-                if (wake.phase == WakePhase.READY) view.performHapticFeedback(
-                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                // A short buzz and chime so you can put the handheld down during a long wake.
+                if (wake.phase == WakePhase.READY) {
+                    view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                    sound(UiSound.READY)
+                }
                 delay(3_500); model.wake.reset()
             }
         }
@@ -133,7 +146,10 @@ fun HubApp(model: HubViewModel) {
             Box(Modifier.fillMaxSize()) {
                 ConsoleBackdrop(wallpaper, config.artworkDimPercent)
                 val header = @Composable { ConsoleHeader(update.release != null, { overlay = Overlay.Quick }, { openSettings() }) }
-                Entrance(page) {
+                // Going deeper slides in from the right, coming back from the left; Home rises into place.
+                val lastDepth = remember { intArrayOf(page.depth) }
+                val direction = remember(page) { (page.depth - lastDepth[0]).sign.also { lastDepth[0] = page.depth } }
+                Entrance(page, from = direction) {
                     if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart)
                     else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,7 +189,15 @@ fun HubApp(model: HubViewModel) {
                                 selectedApp, { selectedApp = it }, model::openApp, model::pin, model::clearRecentApps,
                                 { selectedApp = it; overlay = Overlay.AppActions(it) }, model.controllerEvents, shortcutsEnabled, body)
                         }
-                        if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
+                        // The strip grows in and folds away; it keeps its last words while it leaves.
+                        val shownWake = remember { arrayOfNulls<WakeState>(1) }
+                        if (wake.phase != WakePhase.IDLE) shownWake[0] = wake
+                        val reduced = LocalReducedMotion.current
+                        AnimatedVisibility(wake.phase != WakePhase.IDLE,
+                            enter = if (reduced) EnterTransition.None else fadeIn(tween(180)) + expandVertically(snappy<IntSize>()),
+                            exit = if (reduced) ExitTransition.None else fadeOut(tween(160)) + shrinkVertically(tween(220))) {
+                            shownWake[0]?.let { WakeStrip(it, config.demo, model.wake::cancel, model::retry) }
+                        }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -197,7 +221,7 @@ fun HubApp(model: HubViewModel) {
             null -> Unit
         }
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") },
-            text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
+            text = { Text(message.orEmpty()) }, confirmButton = { DialogButton(onClick = model::dismissMessage) { Text("OK") } })
     }
 }
 
@@ -224,15 +248,26 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
             delay(8_000); visible = false
         }
     }
-    val hint = when (page) {
-        Page.HOME -> "A  Open      Y  Quick menu      Start  Settings"
-        Page.APPS -> "X  Pin      Select  Actions      L1 / R1  Jump by letter      L2 / R2  Shelf"
-        Page.EMULATION -> "X  Favorite      Select  Actions      L2 / R2  Console"
-        Page.PC_GAMES -> "A  Details      B  Back      Y  Quick menu"
-        Page.SETTINGS -> ""
+    val hints = when (page) {
+        Page.HOME -> listOf("A" to "Open", "Y" to "Quick menu", "Start" to "Settings")
+        Page.APPS -> listOf("X" to "Pin", "Select" to "Actions", "L1 R1" to "Jump by letter", "L2 R2" to "Shelf")
+        Page.EMULATION -> listOf("X" to "Favorite", "Select" to "Actions", "L2 R2" to "Console")
+        Page.PC_GAMES -> listOf("A" to "Details", "B" to "Back", "Y" to "Quick menu")
+        Page.SETTINGS -> emptyList()
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
-        Text(hint, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
+        // Drawn like Settings' legend: button glyphs on a quiet pill, read out as one sentence.
+        Row(Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = 0.6f))
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .clearAndSetSemantics { contentDescription = hints.joinToString(", ") { (button, action) -> "$button $action" } },
+            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            hints.forEach { (button, action) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ButtonGlyph(button)
+                    Text(action, color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
     }
 }
 
@@ -241,7 +276,7 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
     val p = LocalConsolePalette.current
     val glow = 0.16f
     Box(Modifier.fillMaxSize().background(p.background)) {
-        if (wallpaper != null) Image(wallpaper, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (wallpaper != null) FadeInImage(wallpaper, null, Modifier.fillMaxSize())
         else if (p.glow.alpha > 0f) Canvas(Modifier.fillMaxSize()) {
             drawCircle(p.glow.copy(alpha = glow), size.width * 0.5f, Offset(size.width * 0.70f, size.height * 0.4f))
             drawCircle(p.accent.copy(alpha = 0.035f), size.width * 0.28f, Offset(size.width * 0.80f, size.height * 0.80f))
@@ -255,24 +290,36 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
 @Composable
 private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ConsoleClock(Modifier.padding(end = 8.dp))
         BatteryIndicator()
         ChromeButton("menu", "Quick menu", quick)
         ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
     }
 }
 
+private val Page.depth: Int get() = when (this) { Page.HOME -> 0; Page.SETTINGS -> 2; else -> 1 }
+
 /** Sentence-case name for settings enums shown in the UI. */
 internal val Enum<*>.label: String get() = name.lowercase().replaceFirstChar { it.uppercase() }
 
-/** One short rise-and-fade when [key] changes. Only the incoming screen is composed, so it costs a few frames, then nothing. */
+/**
+ * One short entrance when [key] changes: a slide from the right ([from] = 1) or left (-1), or a rise (0), with a fade.
+ * Only the incoming screen is composed, so it costs a few frames, then nothing.
+ */
 @Composable
-internal fun Entrance(key: Any, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
+internal fun Entrance(key: Any, modifier: Modifier = Modifier.fillMaxSize(), from: Int = 0, animateFirst: Boolean = true,
+    content: @Composable () -> Unit) {
     val reduced = LocalReducedMotion.current
-    val progress = remember(key) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(key) { progress.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+    // With [animateFirst] off, only later changes of [key] animate (the parent already animated this screen in).
+    val first = remember { booleanArrayOf(true) }
+    val progress = remember(key) { Animatable(if (reduced || (first[0] && !animateFirst)) 1f else 0f) }
+    SideEffect { first[0] = false }
+    LaunchedEffect(key) { progress.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
     Box(modifier.graphicsLayer {
         val t = progress.value
-        alpha = t; translationY = (1f - t) * 14.dp.toPx(); scaleX = 0.985f + 0.015f * t; scaleY = scaleX
+        alpha = t
+        if (from == 0) translationY = (1f - t) * 14.dp.toPx() else translationX = (1f - t) * from * 28.dp.toPx()
+        scaleX = 0.985f + 0.015f * t; scaleY = scaleX
     }) { content() }
 }
 

@@ -29,6 +29,6 @@ internal fun ConnectionCheckDialog(state: DiagnosticsState, runAgain: () -> Unit
             if (state.message.isNotBlank()) Text(state.message, color = Muted)
             Text("These checks don't wake the PC, open a stream or change Tailscale.", color = Muted, fontSize = 11.sp)
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } },
-        dismissButton = { TextButton(onClick = runAgain, enabled = !state.busy) { Text("Run again") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } },
+        dismissButton = { DialogButton(onClick = runAgain, enabled = !state.busy) { Text("Run again") } })
 }

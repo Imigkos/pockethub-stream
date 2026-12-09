@@ -25,7 +25,7 @@ internal fun TailscaleDialog(model: HubViewModel, demo: Boolean, dismiss: () -> 
             HubButton("Connect", { dismiss(); model.tailscale(true) }, enabled = !demo)
             HubButton("Disconnect", { dismiss(); model.tailscale(false) }, enabled = !demo)
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("B  Back") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
 }
 
 @Composable
@@ -48,7 +48,7 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
             SettingsAction("Open Artemis", "Streaming client", { dismiss(); model.action { model.external.openPackage(ExternalApps.ARTEMIS_PACKAGE) } })
             SettingsAction("Settings", "All console and device options", settings)
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("B  Back") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
     if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
 }
 

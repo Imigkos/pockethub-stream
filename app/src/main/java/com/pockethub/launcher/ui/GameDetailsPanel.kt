@@ -76,5 +76,5 @@ internal fun FullGameDetails(entry: GameEntry, model: GbaViewModel, dismiss: () 
             if (entry.remote != null && !entry.remote.canDownload && entry.local == null)
                 Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", color = Muted, fontSize = 12.sp)
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } })
 }

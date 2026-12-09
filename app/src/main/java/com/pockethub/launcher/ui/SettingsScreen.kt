@@ -43,6 +43,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
+import kotlin.math.sign
 
 internal enum class SettingsCategory(val summary: String) {
     DEVICE("Volume, brightness, network, controllers and power for this handheld."),
@@ -90,13 +91,16 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     // Read from the installed package so the per-run version code never invalidates compiled code.
     val appVersion = remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
     val inputMode = LocalInputModeManager.current
-    fun open(next: SettingsCategory) { if (next != category) { category = next; enterContent = true } }
+    var slideFrom by remember { mutableIntStateOf(0) }
+    fun open(next: SettingsCategory, from: Int = (next.ordinal - category.ordinal).sign) {
+        if (next != category) { slideFrom = from; category = next; enterContent = true }
+    }
     SideEffect { pane.enter(category.name) }
     // L1 / R1 arrive through MainActivity's single controller path.
     LaunchedEffect(model) { model.controllerEvents.collect { code ->
         if (advanced == null && dialog == null) when (code) {
-            KeyEvent.KEYCODE_BUTTON_L1 -> open(SettingsCategory.entries[Math.floorMod(category.ordinal - 1, SettingsCategory.entries.size)])
-            KeyEvent.KEYCODE_BUTTON_R1 -> open(SettingsCategory.entries[(category.ordinal + 1) % SettingsCategory.entries.size])
+            KeyEvent.KEYCODE_BUTTON_L1 -> open(SettingsCategory.entries[Math.floorMod(category.ordinal - 1, SettingsCategory.entries.size)], -1)
+            KeyEvent.KEYCODE_BUTTON_R1 -> open(SettingsCategory.entries[(category.ordinal + 1) % SettingsCategory.entries.size], 1)
         }
     } }
     // START closes Settings, as it opened it; HubApp counts the presses so only one screen acts on each.
@@ -121,7 +125,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     } }
     BackHandler(enabled = advanced == null && dialog == null) { onBack() }
     advanced?.let { section ->
-        AdvancedSettingsScreen(model, config, game, section, { advanced = null; enterContent = true }, onImport, startPresses)
+        Entrance(section, from = 1) {
+            AdvancedSettingsScreen(model, config, game, section, { advanced = null; enterContent = true; slideFrom = -1 }, onImport, startPresses)
+        }
         return
     }
     val adjustable = pane.info?.adjustable == true
@@ -129,11 +135,12 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            SectionTabs(SettingsCategory.entries, category, { it.label }, ::open, Modifier.weight(1f))
+            SectionTabs(SettingsCategory.entries, category, { it.label }, { open(it) }, Modifier.weight(1f))
+            ConsoleClock()
             BatteryIndicator()
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            key(category) { Entrance(category, Modifier.weight(0.6f).fillMaxHeight()) {
+            key(category) { Entrance(category, Modifier.weight(0.6f).fillMaxHeight(), from = slideFrom) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     when (category) {
                         SettingsCategory.DEVICE -> {

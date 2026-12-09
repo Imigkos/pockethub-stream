@@ -1,0 +1,6 @@
+# Ahead-of-time compile all of PocketHub's own code at install, so the first scroll, page change and
+# dialog after an update run without JIT warm-up jank. Compose ships its own library profiles.
+HSPLcom/pockethub/launcher/**->**(**)**
+Lcom/pockethub/launcher/**;
+HSPLcom/pockethub/core/**->**(**)**
+Lcom/pockethub/core/**;

@@ -1,8 +1,30 @@
 # Changelog
 
-PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.9`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. The [update service](docs/UPDATES.md) picks up a signed main build once its console checks pass, and the handheld shows it under Settings > Updates with the text from `release-notes.md`.
+PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.11`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. The [update service](docs/UPDATES.md) picks up a signed main build once its console checks pass, and the handheld shows it under Settings > Updates with the text from `release-notes.md`.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
+
+## 0.11: Polish pass
+
+### Added
+- **Interface sounds.** Besides the focus tick: a select blip on A, a softer back tone on B (only when B goes somewhere), a page sound on L1 / R1 / L2 / R2, a chime when the PC is ready and a low tone when something fails. All follow Settings > Appearance > Navigation sounds. The focus tick drifts slightly in pitch so long scrolls don't sound mechanical, and the tick that follows a press is folded into the press sound.
+- **Clock** beside the battery on every page and in Settings, in the system's 12 / 24 hour style.
+
+### Changed
+- **Directional page transitions.** Going deeper (Home to a page, a page to Settings, a game's page, a console's games, an Advanced page) slides in from the right; going back slides in from the left. Settings sections slide the way L1 / R1 move.
+- **Focus rings ease in** instead of snapping, on tiles, buttons, settings rows and dialog buttons. Tiles dip briefly when you press A.
+- **Dialogs pop in** with a short scale and fade; the Quick menu panel slides and fades in.
+- **Dialog buttons** (OK, Close, Back, Save…) now show the same focus ring and tick as the rest of the console, so the cursor is never lost in a dialog.
+- **Artwork fades in** once loaded: covers, game pages, the Playnite card and your background image.
+- **Status lights breathe** while the PC is starting or being checked, and the wake strip grows in and folds away instead of popping.
+- **Idle hints** use the same button glyphs as Settings' legend, on a quiet pill that stays readable over artwork.
+- The selected Settings tab's underline grows from its centre.
+- Reduced motion turns every one of these animations off.
+
+### Faster
+- Cached artwork no longer waits behind another image's decode, and PC games keep more decoded artwork (20 MB) so scrolling back through the grid and opening a game's page reuse it.
+- Server game covers recompose only when the server goes on or offline, not on every sync.
+- PocketHub's own code is compiled ahead of time at install (baseline profile), for smoother first scrolls and page changes after an update.
 
 ## 0.10: Your Playnite library, game by game
 

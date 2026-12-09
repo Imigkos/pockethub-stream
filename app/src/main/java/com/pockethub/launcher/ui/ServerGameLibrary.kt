@@ -45,6 +45,8 @@ import com.pockethub.launcher.platform.GameEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, selected: String?, browsing: Boolean,
@@ -84,7 +86,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                     TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) },
                         Modifier.fillMaxWidth().height(86.dp).testTag(tag), restoreGeneration = focusRequest) { base, focused ->
                         Row(base.clip(RoundedCornerShape(16.dp)).background(Panel.copy(alpha = if (focused) 1f else 0.65f))
-                            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                            .focusRing(focused, RoundedCornerShape(16.dp), idle = Muted.copy(alpha = 0.12f))
                             .onPreviewKeyEvent { key ->
                                 when (key.nativeKeyEvent.keyCode) {
                                     KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions = entry.key; true }
@@ -127,24 +129,27 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
             if (entry.owned) HubButton("Remove download", { remove = true }, enabled = !state.busy)
             HubButton("Emulation settings", { actions = null; onSettings() })
         }
-    }, confirmButton = { TextButton(onClick = { actions = null }) { Text("Close") } })
+    }, confirmButton = { DialogButton(onClick = { actions = null }) { Text("Close") } })
     entries.firstOrNull { it.key == details }?.let { FullGameDetails(it, model) { details = null } }
     if (entry != null && remove) {
         val cancelFocus = remember { FocusRequester() }
         ConsoleAlertDialog(onDismissRequest = { remove = false }, initialFocus = cancelFocus, focusConfirm = false,
             title = { Text("Remove downloaded ROM?") }, text = { Text("Close this game in RetroArch first. Remove PocketHub's local ROM copy? RetroArch saves and the server original are kept.") },
-            confirmButton = { TextButton(onClick = { model.remove(entry); remove = false; actions = null }) { Text("Remove ROM") } },
-            dismissButton = { TextButton(onClick = { remove = false }, modifier = Modifier.focusRequester(cancelFocus)) { Text("Keep game") } })
+            confirmButton = { DialogButton(onClick = { model.remove(entry); remove = false; actions = null }) { Text("Remove ROM") } },
+            dismissButton = { DialogButton(onClick = { remove = false }, modifier = Modifier.focusRequester(cancelFocus)) { Text("Keep game") } })
     }
 }
 
 @Composable
 internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifier, screenshot: Boolean = false, scale: ContentScale = ContentScale.Fit) {
-    val server by model.server.collectAsStateWithLifecycle()
+    // Only the online flag matters here; every cover watching the whole server state recomposed on each sync.
+    val onlineFlow = remember(model) { model.server.map { it.online }.distinctUntilChanged() }
+    val initiallyOnline = remember(model) { model.server.value.online }
+    val online by onlineFlow.collectAsStateWithLifecycle(initiallyOnline)
     val path = if (screenshot) entry.remote?.screenshot else entry.remote?.cover
     var bitmap by remember(path, entry.key) { mutableStateOf<ImageBitmap?>(null) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(path, entry.key, server.online, lifecycle) {
+    LaunchedEffect(path, entry.key, online, lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             try {
                 val remote = entry.remote ?: return@repeatOnLifecycle
@@ -157,7 +162,7 @@ internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifi
         }
     }
     val image = bitmap
-    if (image != null) Image(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), contentScale = scale)
+    if (image != null) FadeInImage(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), scale)
     else Box(modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.18f), Panel))), contentAlignment = Alignment.Center) {
         if (!screenshot) ConsoleArtwork(entry.platformSlug, Modifier.fillMaxSize().padding(4.dp))
     }
@@ -194,8 +199,8 @@ internal fun RommSetup(model: GbaViewModel) {
                     OutlinedTextField(address, { address = it.take(300) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("RomM server URL") })
                     OutlinedTextField(credential, { credential = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("Pairing code or client API token") })
                 }
-            }, confirmButton = { TextButton(onClick = { model.connect(address, credential); editing = false }, enabled = credential.isNotBlank() && !state.busy) { Text("Connect & sync") } },
-            dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } })
+            }, confirmButton = { DialogButton(onClick = { model.connect(address, credential); editing = false }, enabled = credential.isNotBlank() && !state.busy) { Text("Connect & sync") } },
+            dismissButton = { DialogButton(onClick = { editing = false }) { Text("Cancel") } })
     }
 }
 

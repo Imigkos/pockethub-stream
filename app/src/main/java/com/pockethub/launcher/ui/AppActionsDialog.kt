@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,5 +35,5 @@ internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCou
             SettingsAction("Android app settings", "Storage, permissions and app details", appInfo)
             SettingsAction("Hide from PocketHub", "Keeps pins and history. Restore in Appearance settings.", hide)
         }
-    }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } })
 }

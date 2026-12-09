@@ -62,7 +62,7 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
                     OutlinedTextField(core, { core = it.lowercase().take(60) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("Core name") })
                     HubButton("Use default", { core = ConsoleLibrary.core(slug) })
                 }
-            }, confirmButton = { TextButton(onClick = { model.chooseCore(slug, core); editing = null }, enabled = ConsoleLibrary.validCore(core) && !state.busy) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+            }, confirmButton = { DialogButton(onClick = { model.chooseCore(slug, core); editing = null }, enabled = ConsoleLibrary.validCore(core) && !state.busy) { Text("Save") } },
+            dismissButton = { DialogButton(onClick = { editing = null }) { Text("Cancel") } })
     }
 }
