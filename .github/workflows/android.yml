@@ -37,6 +37,7 @@ on:
         default: full
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: android-${{ github.ref }}
   # Superseded branch runs are cancelled; main always finishes so a release is never left half-checked.
@@ -45,7 +46,9 @@ env:
   RELEASE_SERIES: '0.10'
   GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
   FULL_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'
-  EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;default;x86_64'
+  # Automated Test Device image: a slim, headless-tuned Android build that boots faster and uses less disk.
+  EMULATOR_IMAGE: 'system-images;android-30;aosp_atd;x86_64'
+  EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;aosp_atd;x86_64'
 jobs:
   checks:
     name: Unit tests and lint
@@ -85,6 +88,37 @@ jobs:
             app/build/reports/tests/testReleaseUnitTest/
             app/build/reports/lint-results-release.html
 
+  pr-gate:
+    name: Find PR gate result
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      verified: ${{ steps.find.outputs.verified }}
+    steps:
+      # A push whose exact source tree already passed every job of a pull-request run (UI gate and
+      # release smoke test included) doesn't repeat the emulator work. Anything else runs it in full.
+      - id: find
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.setOutput('verified', 'false');
+            if (context.eventName !== 'push') return;
+            const repo = {owner: context.repo.owner, repo: context.repo.repo};
+            const tree = (await github.rest.git.getCommit({...repo, commit_sha: context.sha})).data.tree.sha;
+            const {data} = await github.rest.actions.listArtifactsForRepo({...repo, name: `gate-tree-${tree}`, per_page: 20});
+            for (const artifact of data.artifacts) {
+              if (artifact.expired || !artifact.workflow_run?.id) continue;
+              const run = (await github.rest.actions.getWorkflowRun({...repo, run_id: artifact.workflow_run.id})).data;
+              if (run.event === 'pull_request' && run.status === 'completed' && run.conclusion === 'success' &&
+                  run.path?.split('@')[0] === '.github/workflows/android.yml' &&
+                  run.repository?.full_name === run.head_repository?.full_name) {
+                core.setOutput('verified', 'true');
+                core.summary.addRaw(`UI gate and release smoke test already passed for this exact code in [PR run #${run.run_number}](${run.html_url}).`).write();
+                return;
+              }
+            }
+            core.info(`No passing pull-request run tested tree ${tree}; running the UI gate here.`);
+
   console:
     name: Console UI gate
     runs-on: ubuntu-22.04
@@ -93,40 +127,47 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.suite == 'full' && '[0,1,2]' || '[0]') }}
+    needs: pr-gate
     env:
       FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'full' }}
+      RUN_UI: ${{ needs.pr-gate.outputs.verified != 'true' }}
     steps:
-      # The AVD cache, SDK and Gradle caches together can fill the hosted runner's disk
-      # ("No space left on device" while restoring the AVD). Drop toolchains this job never uses.
-      - name: Free runner disk space
-        run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift
-          df -h /
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
+      - name: Gate already passed on the pull request
+        if: env.RUN_UI != 'true'
+        run: echo 'Identical code passed this gate on its pull request; see the Find PR gate result job.' >> "$GITHUB_STEP_SUMMARY"
+      - if: env.RUN_UI == 'true'
+        uses: actions/checkout@v4
+      - if: env.RUN_UI == 'true'
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - if: env.RUN_UI == 'true'
+        uses: android-actions/setup-android@v3
         with:
           packages: ${{ env.EMULATOR_PACKAGES }}
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v4
+      - if: env.RUN_UI == 'true'
+        uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
       - id: avd
+        if: env.RUN_UI == 'true'
         uses: ./.github/actions/emulator-snapshot
       - name: Start emulator from snapshot
+        if: env.RUN_UI == 'true'
         run: bash scripts/Start-Emulator.sh launch
       - name: Build debug and test APKs
+        if: env.RUN_UI == 'true'
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Wait for emulator
+        if: env.RUN_UI == 'true'
         timeout-minutes: 4
         run: bash scripts/Start-Emulator.sh ready
       - name: Controller UI tests
+        if: env.RUN_UI == 'true'
         timeout-minutes: ${{ env.FULL == 'true' && 20 || 9 }}
         shell: bash
         run: |
@@ -139,16 +180,31 @@ jobs:
             bash scripts/Run-ConsoleTests.sh "$GATE_TESTS" 4 180
           fi
       - name: Save UI evidence
-        if: always()
+        if: always() && env.RUN_UI == 'true'
         uses: ./.github/actions/ui-evidence
         with:
           name: PocketHub-console-ui-${{ matrix.shard }}
+      # Lets a later push of this exact code skip the emulator work (see the Find PR gate result job).
+      - name: Record the tested source tree
+        if: github.event_name == 'pull_request' && env.RUN_UI == 'true'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "$tree" > "$RUNNER_TEMP/gate-tree.txt"
+          echo "GATE_TREE=$tree" >> "$GITHUB_ENV"
+      - if: github.event_name == 'pull_request' && env.RUN_UI == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-tree-${{ env.GATE_TREE }}
+          path: ${{ runner.temp }}/gate-tree.txt
+          retention-days: 14
 
   release:
     name: Release APK
     runs-on: ubuntu-22.04
     timeout-minutes: 20
+    needs: pr-gate
     env:
+      RUN_UI: ${{ needs.pr-gate.outputs.verified != 'true' }}
       HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
       PERMANENT: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' && github.event_name != 'pull_request' }}
     steps:
@@ -159,7 +215,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: ${{ env.EMULATOR_PACKAGES }}
+          packages: ${{ env.RUN_UI == 'true' && env.EMULATOR_PACKAGES || 'platform-tools platforms;android-35 build-tools;34.0.0' }}
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -232,18 +288,22 @@ jobs:
           retention-days: 7
       # The shipped, R8-optimised APK must open and navigate before it can be published.
       - id: avd
+        if: env.RUN_UI == 'true'
         uses: ./.github/actions/emulator-snapshot
       - name: Start emulator from snapshot
+        if: env.RUN_UI == 'true'
         run: bash scripts/Start-Emulator.sh launch
       - name: Wait for emulator
+        if: env.RUN_UI == 'true'
         timeout-minutes: 4
         run: bash scripts/Start-Emulator.sh ready
       - name: Production navigation smoke check
+        if: env.RUN_UI == 'true'
         timeout-minutes: 3
         shell: bash
         run: bash scripts/Smoke-Release.sh app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee "$RUNNER_TEMP/console-tests.log"
       - name: Save smoke evidence
-        if: always()
+        if: always() && env.RUN_UI == 'true'
         uses: ./.github/actions/ui-evidence
         with:
           name: PocketHub-release-smoke

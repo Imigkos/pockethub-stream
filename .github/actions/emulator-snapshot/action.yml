@@ -3,13 +3,23 @@ description: Restores the console AVD with a booted quick-boot snapshot, creatin
 runs:
   using: composite
   steps:
+    # The SDK, Gradle and AVD caches together can fill the hosted runner's disk
+    # ("No space left on device" while restoring the AVD). Drop toolchains these jobs never use.
+    - name: Free runner disk space
+      shell: bash
+      run: |
+        df -h /
+        sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift
+        df -h /
     - id: key
       shell: bash
       run: |
         emu=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/emulator/source.properties")
-        img=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/system-images/android-30/default/x86_64/source.properties")
-        # Bump v1 when Start-Emulator.sh changes the hardware profile or console settings.
-        echo "key=avd-pockethub-v1-api30-img$img-emu$emu-$(sha256sum scripts/Start-Emulator.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        image="${EMULATOR_IMAGE:-system-images;android-30;aosp_atd;x86_64}"
+        img=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/${image//;//}/source.properties")
+        tag=$(echo "$image" | tr ';' '-')
+        # Bump the version when Start-Emulator.sh changes the hardware profile or console settings.
+        echo "key=avd-pockethub-v2-$tag-img$img-emu$emu-$(sha256sum scripts/Start-Emulator.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
     - id: restore
       uses: actions/cache/restore@v4
       with:
