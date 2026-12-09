@@ -143,8 +143,9 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
 @Composable
 internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifier, screenshot: Boolean = false, scale: ContentScale = ContentScale.Fit) {
     // Only the online flag matters here; every cover watching the whole server state recomposed on each sync.
-    val online by remember(model) { model.server.map { it.online }.distinctUntilChanged() }
-        .collectAsStateWithLifecycle(model.server.value.online)
+    val onlineFlow = remember(model) { model.server.map { it.online }.distinctUntilChanged() }
+    val initiallyOnline = remember(model) { model.server.value.online }
+    val online by onlineFlow.collectAsStateWithLifecycle(initiallyOnline)
     val path = if (screenshot) entry.remote?.screenshot else entry.remote?.cover
     var bitmap by remember(path, entry.key) { mutableStateOf<ImageBitmap?>(null) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
