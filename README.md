@@ -26,7 +26,7 @@ Production updates use an optimized release build. See [launcher performance](do
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Next release (0.6 series):** AMOLED theme, secondary theme colours, brief motion and the first batch of UI fixes. See the [changelog](CHANGELOG.md). Its APK is published by the Android workflow when it lands on main.
+**Current release (0.7):** AMOLED theme, secondary theme colours, brief motion and the first batch of UI fixes, first shipped as 0.6.114. See the [changelog](CHANGELOG.md) for versioning and details.
 
 **Previous verified build:** [PocketHub 0.6.112 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48294989818/artifacts/16279977125), signed with the original permanent key. Home entry points replace top tabs; Emulation opens a full-screen illustrated console picker, then a compact game list beside a larger screenshot preview. B returns through games, consoles and Home. Unit tests, lint, signing/identity, production navigation and four focused functional checks passed. See [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
 

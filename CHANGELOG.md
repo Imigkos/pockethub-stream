@@ -1,10 +1,15 @@
 # Changelog
 
-PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.6`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
+PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.7`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
 
-Bump `RELEASE_SERIES` when a roadmap milestone starts (0.7 for emulation and offline libraries). UI and polish work stays in the current series.
+Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series. The roadmap's milestone numbers no longer decide version names.
 
-## 0.6 series: AMOLED theme and UI polish
+## 0.7: AMOLED theme and UI polish
+
+First shipped as build 0.6.114; 0.7 builds carry the same work plus fixes.
+
+### Fixed in 0.7
+- The console position row (L2, dots, R2) is no longer clipped on short landscape screens.
 
 ### Added
 - **AMOLED theme.** `#000000` background so unlit pixels stay off, a pearl accent for focus and a violet secondary for selection. The backdrop glow is skipped entirely.

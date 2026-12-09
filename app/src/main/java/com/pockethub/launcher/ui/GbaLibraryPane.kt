@@ -213,7 +213,7 @@ private fun ConsoleCard(slug: String, name: String, count: Int, restore: Boolean
 @Composable
 private fun RailPosition(index: Int, count: Int) {
     val reduced = LocalReducedMotion.current
-    Row(Modifier.padding(top = 4.dp).height(14.dp).semantics(mergeDescendants = true) { contentDescription = "Console ${index + 1} of $count" },
+    Row(Modifier.padding(vertical = 2.dp).semantics(mergeDescendants = true) { contentDescription = "Console ${index + 1} of $count" },
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("L2", color = Muted, fontSize = 11.sp)
         repeat(count) { n ->
