@@ -37,7 +37,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.core.ArtEntry
 import com.pockethub.core.ConnectionMode
-import com.pockethub.launcher.BuildConfig
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
@@ -88,6 +87,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var enterContent by remember { mutableStateOf(true) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
+    // Read from the installed package so the per-run version code never invalidates compiled code.
+    val appVersion = remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "" }
     val inputMode = LocalInputModeManager.current
     fun open(next: SettingsCategory) { if (next != category) { category = next; enterContent = true } }
     SideEffect { pane.enter(category.name) }
@@ -175,7 +176,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         }
                         SettingsCategory.UPDATES -> {
                             SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus),
-                                value = update.release?.versionName?.let { "$it available" } ?: BuildConfig.VERSION_NAME)
+                                value = update.release?.versionName?.let { "$it available" } ?: appVersion)
                             if (update.release != null && update.apk == null) SettingsAction("Download update", "Version ${update.release?.versionName}", model::downloadUpdate, enabled = !update.busy)
                             if (update.apk != null) SettingsAction("Install update", "Android will ask you to confirm", model::installUpdate)
                             if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate)
@@ -199,7 +200,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } })
                         }
                         SettingsCategory.ABOUT -> {
-                            SettingsAction("PocketHub ${BuildConfig.VERSION_NAME}", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}. A home for your handheld: your Android apps and one door into your PC library.",
+                            SettingsAction("PocketHub $appVersion", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}. A home for your handheld: your Android apps and one door into your PC library.",
                                 {}, Modifier.focusRequester(contentFocus), value = "${Build.MANUFACTURER} ${Build.MODEL}")
                             SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE })
                             ButtonMap()

@@ -10,7 +10,13 @@ PocketHub is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) and later
 
 ## Cloud builds (no Android Studio needed)
 
-Every push to `main` runs the **Android checks and APK** workflow in GitHub Actions. You can also start it by hand with **Run workflow**. It runs the unit tests, lint and the service tests, then builds a release APK. Download it from the run's artifacts:
+Every push to `main` and every pull request runs the **Android checks and APK** workflow in GitHub Actions. Its three jobs run side by side, so a full check takes about 6 minutes:
+
+- **Unit tests and lint**.
+- **Console UI gate**: builds the debug and test APKs, starts an emulator from a cached snapshot and drives the app with controller key events and touch. A test that fails is retried once on its own; if it then passes, the run summary flags it as flaky.
+- **Release APK**: builds the optimized release APK, checks its signing key and opens it on an emulator for a short navigation smoke test.
+
+Start it by hand with **Run workflow** to run the full UI suite, split across three emulators (pick `gate` for just the four gate tests). Download the APK from the run's artifacts:
 
 - `PocketHub-installable` is signed with your permanent key (see below). Use this one day to day.
 - `PocketHub-preview` uses a temporary key and is for throwaway testing only. Pull-request builds are always previews.
@@ -54,8 +60,8 @@ Set `POCKET_TEST_HTTP=true` to also run the service tests over real HTTP.
 
 GitHub Actions also runs:
 
-- **Console UI checks**: installs the build on an Android emulator and drives it with real controller key events and touch. The update service only publishes builds that pass it.
+- The **Console UI gate** and release smoke test above. The update service only publishes builds that pass them.
 - **RomM server checks**: boots the pinned RomM stack and exercises pairing and the catalogue API.
 - **Updater service checks** and **Updater setup checks**: the bridge service and its setup scripts.
 
-Documentation-only changes (`docs/**`, `README.md`) skip the APK and Console UI checks.
+Changes that can't affect the APK skip the Android workflow: Markdown files (including `CHANGELOG.md` and `release-notes.md`), `docs/**`, `bridge/**`, `romm/**` and the RomM and updater scripts. Release-notes edits ship with the next code change. Superseded runs on branches are cancelled; runs on `main` always finish.

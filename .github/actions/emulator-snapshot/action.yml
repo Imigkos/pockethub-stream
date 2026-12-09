@@ -1,0 +1,26 @@
+name: Emulator snapshot
+description: Restores the console AVD with a booted quick-boot snapshot, creating and caching it on first use.
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      run: |
+        emu=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/emulator/source.properties")
+        img=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/system-images/android-30/default/x86_64/source.properties")
+        # Bump v1 when Start-Emulator.sh changes the hardware profile or console settings.
+        echo "key=avd-pockethub-v1-api30-img$img-emu$emu-$(sha256sum scripts/Start-Emulator.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
+    - id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.android/avd
+        key: ${{ steps.key.outputs.key }}
+    - if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash scripts/Start-Emulator.sh prepare
+    - if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      continue-on-error: true
+      with:
+        path: ~/.android/avd
+        key: ${{ steps.key.outputs.key }}

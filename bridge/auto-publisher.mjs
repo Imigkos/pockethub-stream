@@ -89,6 +89,14 @@ export class AutoPublisher {
       for (const run of runs) {
         if (!Number.isSafeInteger(run.id) || !/^[a-f0-9]{40}$/.test(run.head_sha)) continue;
         if (current && run.run_number * 100 + run.run_attempt <= current.versionCode) { this.state.error = null; break; }
+        // Current builds run the controller gate as jobs inside this same run. Older builds used a separate workflow.
+        const jobs = await this.request(`actions/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`);
+        const gates = (jobs.jobs || []).filter(job => job.run_id === run.id && typeof job.name === 'string' && job.name.startsWith('Console UI gate'));
+        if (gates.length) {
+          if (!gates.every(job => job.status === 'completed' && job.conclusion === 'success')) {
+            this.state.error = 'Controller checks did not pass. The published APK was kept.'; break;
+          }
+        } else {
         const checks = await this.request(`actions/runs?head_sha=${run.head_sha}&event=push&per_page=100`);
         const consoleCheck = (checks.workflow_runs || []).filter(check => check.head_sha === run.head_sha && check.head_branch === this.source.branch &&
             check.event === 'push' && check.repository?.full_name === this.source.repo && check.head_repository?.full_name === this.source.repo &&
@@ -99,6 +107,7 @@ export class AutoPublisher {
         }
         if (consoleCheck.conclusion !== 'success') {
           this.state.error = 'Controller checks did not pass. The published APK was kept.'; break;
+        }
         }
         const artifacts = await this.request(`actions/runs/${run.id}/artifacts?name=PocketHub-installable&per_page=20`);
         const artifact = artifacts.artifacts?.find(item => item.name === 'PocketHub-installable' && item.expired === false);

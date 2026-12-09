@@ -42,6 +42,6 @@ GITHUB_READ_TOKEN=...   # fine-grained token: this repository only, Actions read
 AUTO_PUBLISH_INTERVAL=120
 ```
 
-Every two minutes it looks for the newest successful **Android checks and APK** run on `main` that was started by a push. It publishes that build only if the **Console UI checks** workflow passed for the same commit. It then checks GitHub's artifact digest, the release's source, version and signing-certificate metadata, and the APK hash. Failed, preview, foreign or older builds never replace the current APK, and a GitHub outage or expired token leaves the current release in place. The GitHub token stays on the server and never goes on the handheld.
+Every two minutes it looks for the newest successful **Android checks and APK** run on `main` that was started by a push. It publishes that build only if every **Console UI gate** job in that run passed (builds from before December 2026 used a separate **Console UI checks** workflow, which it still accepts). It then checks GitHub's artifact digest, the release's source, version and signing-certificate metadata, and the APK hash. Failed, preview, foreign or older builds never replace the current APK, and a GitHub outage or expired token leaves the current release in place. The GitHub token stays on the server and never goes on the handheld.
 
 The release notes shown on the handheld come from [`release-notes.md`](../release-notes.md) in the build that was published.
