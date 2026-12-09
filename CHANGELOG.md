@@ -19,6 +19,9 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ## 0.8: Continue on Home, quicker controls and a cleanup
 
+### Fixed in 0.8
+- Server covers and screenshots load again if the app's emulation folder is removed while PocketHub is running (for example after clearing storage).
+
 ### Added
 - **Continue on Home.** The pinned-apps grid on Home is replaced by a Continue tile: the last emulated game with its cover, ready with one press. Before any game is played it opens Emulation. Pinned apps still live on the Pinned shelf in Browse apps.
 - **Quick menu side panel.** Y opens a panel on the right edge instead of a centred dialog. Volume and brightness adjust inline with ← / → and show a level bar; the − / + buttons stay for touch. The separate adjust dialogs are gone, here and in Settings > Device.

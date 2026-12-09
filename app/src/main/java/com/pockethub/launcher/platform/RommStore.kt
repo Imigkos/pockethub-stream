@@ -32,8 +32,9 @@ data class RomTransfer(val key: String = "", val bytes: Long = 0, val total: Lon
 class RommStore(private val context: Context, private val library: GbaLibrary, private val client: RommClient = RommClient()) {
     private val preferences = context.getSharedPreferences("emulation-server", Context.MODE_PRIVATE)
     private val vault = SecretVault(context)
-    private val root = File(context.filesDir, "emulation-server").apply { mkdirs() }
-    private val covers = File(root, "covers").apply { mkdirs() }
+    // Recreated on use: the store can outlive its folder (cleared storage, or created before a reset).
+    private val root get() = File(context.filesDir, "emulation-server").apply { mkdirs() }
+    private val covers get() = File(root, "covers").apply { mkdirs() }
     init { File(root, "download.part").delete() }
     private val coverMutex = Mutex()
     private var catalogSnapshot: RommState? = null
