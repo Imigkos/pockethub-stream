@@ -46,9 +46,9 @@ env:
   RELEASE_SERIES: '0.10'
   GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
   FULL_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'
-  # Automated Test Device image: a slim, headless-tuned Android build that boots faster and uses less disk.
-  EMULATOR_IMAGE: 'system-images;android-30;aosp_atd;x86_64'
-  EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;aosp_atd;x86_64'
+  # Not the slim ATD image: it drops DocumentsUI, the system folder picker the GBA folder tests drive.
+  EMULATOR_IMAGE: 'system-images;android-30;default;x86_64'
+  EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;default;x86_64'
 jobs:
   checks:
     name: Unit tests and lint

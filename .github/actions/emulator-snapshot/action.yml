@@ -15,7 +15,7 @@ runs:
       shell: bash
       run: |
         emu=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/emulator/source.properties")
-        image="${EMULATOR_IMAGE:-system-images;android-30;aosp_atd;x86_64}"
+        image="${EMULATOR_IMAGE:-system-images;android-30;default;x86_64}"
         img=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/${image//;//}/source.properties")
         tag=$(echo "$image" | tr ';' '-')
         # Bump the version when Start-Emulator.sh changes the hardware profile or console settings.

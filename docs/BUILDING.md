@@ -13,7 +13,7 @@ PocketHub is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) and later
 Every push to `main` and every pull request runs the **Android checks and APK** workflow in GitHub Actions. Its three jobs run side by side, so a full check takes about 6 minutes:
 
 - **Unit tests and lint**.
-- **Console UI gate**: builds the debug and test APKs, starts an emulator (the slim Automated Test Device image, Android 11) from a cached snapshot and drives the app with controller key events and touch. A test that fails is retried once on its own; if it then passes, the run summary flags it as flaky.
+- **Console UI gate**: builds the debug and test APKs, starts an Android 11 emulator from a cached snapshot and drives the app with controller key events and touch. A test that fails is retried once on its own; if it then passes, the run summary flags it as flaky.
 - **Release APK**: builds the optimized release APK, checks its signing key and opens it on an emulator for a short navigation smoke test.
 
 The emulator work runs on pull requests. When a merge to `main` produces exactly the source tree a pull-request run already passed (every job green), the push run skips the UI tests and smoke test, and only tests, builds, signs and publishes. If `main` moved in between, or the PR run hadn't finished, the push runs the full gate itself.
