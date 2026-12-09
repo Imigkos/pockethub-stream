@@ -29,7 +29,7 @@ import re, sys, xml.etree.ElementTree as ET
 label = sys.argv[1]
 for node in ET.fromstring(sys.stdin.read()).iter("node"):
     if node.get("text") == label or node.get("content-desc") == label:
-        x1,y1,x2,y2 = map(int, re.findall(r"\\d+", node.get("bounds")))
+        x1,y1,x2,y2 = map(int, re.findall(r"[0-9]+", node.get("bounds")))
         print((x1+x2)//2, (y1+y2)//2)
         break
 else:
