@@ -1,6 +1,16 @@
 # Verification record
 
-## Latest verified release - 0.6.106 (2026-12-09, Europe/Athens)
+## Latest verified release - 0.6.112 (2026-12-09, Europe/Athens)
+
+[Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48294989818) from source commit `910d28c025e8d2b0a226e8483527ed71c643daf9` produced **0.6.112**, code **11201**, with the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48294989818/artifacts/16279977125). ZIP SHA-256: `99d78aa2c7ffa71d1fcc604f61f823b27841c9a4ad095e0cff1e0f7b0f3addb2`.
+
+Home is the entry point for Playnite, pinned apps, Browse apps and Emulation. Top tabs and global section-switching bumpers are removed. Only battery and small menu/settings icons occupy the right side of the header; updates use a settings badge. Emulation opens a full-screen horizontal console picker with offline vector illustrations and Recently played first. Entering a console opens a compact vertical game list beside a larger uncropped screenshot preview. B returns through games, consoles and Home. Per-console selection/scroll, filters/search and Settings return are retained; missing cover art uses the console illustration.
+
+Unit tests, launcher lint, APK build, original signing key and actual package/version verification passed. [Main console checks](https://github.com/Imigkos/pockethub/actions/runs/48294989807) passed the optimized APK's Home -> Apps -> Home and Home -> consoles -> games -> consoles -> Home navigation, plus four source-matched functional checks covering settings; catalogue, downloads, search/filters, vertical selection, offline/removal and original/save preservation; background/return; and bounded/shared artwork decoding. The same source first passed [branch Android checks](https://github.com/Imigkos/pockethub/actions/runs/48289258383) and [branch console checks](https://github.com/Imigkos/pockethub/actions/runs/48289258251). Home, console and game screenshots were reviewed.
+
+The static backdrop and shared 8 MiB artwork cache remain. No server code changed, so server checks and the one-off performance comparison were not repeated. Physical POCO/MANGMI rendering and controller behavior still need normal device use. Main release eligibility is verified; live hserver publication could not be read because this workspace's SSH connection was denied before authentication. This subsequent documentation commit changes no app or server code.
+
+## Historical release - 0.6.106 (2026-12-09, Europe/Athens)
 
 [Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48279878220) from source commit `68989621398428ba4c46cc2fe6d1020c3868ca7c` produced **0.6.106**, code **10601**, with the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48279878220/artifacts/16271127956). ZIP SHA-256: `4013c7489b9d8d7be39faa165fa54a91ae351804b2e3e6553bf327a8d1f6263f`.
 
