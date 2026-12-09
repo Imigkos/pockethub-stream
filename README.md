@@ -6,6 +6,8 @@ The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote 
 
 The landscape Emulation tab discovers consoles from a [RomM server library](docs/ROMM_SETUP.md), with a horizontal console rail, cover browsing and a screenshot/metadata panel. Server and Local views stay separate, with offline fallback to files on the device. Library setup and RetroArch cores live in Settings > Emulation. GBA accepts individual one-game ZIPs as well as .gba files; saves remain in the emulator.
 
+Production updates use an optimized release build. See [launcher performance](docs/PERFORMANCE.md) for memory/cache behavior and the focused verification pipeline.
+
 ## Included
 
 - Playnite-focused home with a large PC launch card, ordered pinned Android apps, and a full All Apps drawer. X toggles pinning; Select/Menu or a long press opens app actions.
@@ -24,13 +26,13 @@ The landscape Emulation tab discovers consoles from a [RomM server library](docs
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.5.90 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48171270079/artifacts/16223760049), signed with the original permanent key. Build/lint/identity, domain/service checks, all 16 native scenarios and the pinned RomM checks passed. Adds quiet navigation audio, the refined details panel/full view and explicit RetroArch saved-configuration launch context. Install over the existing app. Follow [configuration setup](docs/ROMM_SETUP.md) and [verification](docs/VERIFICATION.md); fully Quit RetroArch once before testing the new handoff on POCO.
+**Latest verified build:** [PocketHub 0.5.101 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48191036583/artifacts/16229754956), signed with the original permanent key. Optimized release APK, static backdrop, shared 8 MiB artwork cache, reused icons/catalogues and less polling. Unit tests, launcher lint, signing/identity, production navigation, four functional checks and server checks passed. See [measurements and limitations](docs/PERFORMANCE.md) and [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
 
 ## Build and install on the POCO
 
-**No Android Studio needed with cloud builds:** open this project's [GitHub Actions](https://github.com/Imigkos/pockethub/actions), select **Android checks and APK**, and use **Run workflow**. Download the APK artifact from a successful run. `PocketHub-preview` is for testing with a temporary signing key; `PocketHub-installable` uses your permanent key after the optional one-time [signing setup](docs/CLOUD_BUILDS.md). New source commits also trigger builds automatically.
+**No Android Studio needed with cloud builds:** open this project's [GitHub Actions](https://github.com/Imigkos/pockethub/actions), select **Android checks and APK**, and use **Run workflow**. Download the APK artifact from a successful run. `PocketHub-preview` is for testing with a temporary signing key; `PocketHub-installable` uses your permanent key after the optional one-time [signing setup](docs/CLOUD_BUILDS.md). Source commits to main and dedicated validation branches also trigger builds automatically.
 
-For a local build instead:
+For a local debug build instead:
 
 1. Install [Android Studio](https://developer.android.com/studio). In SDK Manager install **Android SDK Platform 35**, **Build-Tools 34.0.0**, and **Platform-Tools**. Its bundled Java is usable; a separate JDK 17+ also works.
 2. Enable Developer options and USB debugging on the POCO, connect it, and accept its authorization prompt. Keep your existing Home app selected.

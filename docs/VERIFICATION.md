@@ -1,6 +1,29 @@
 # Verification record
 
-## Latest verified release - 0.5.90 (2026-12-09, Europe/Athens)
+## Latest verified release - 0.5.101 (2026-12-09, Europe/Athens)
+
+[Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48191036583) from source commit `c9475db776beb86bd9f4e4b6ffa650ffef8462c9` produced **0.5.101**, code **10101**, with the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48191036583/artifacts/16229754956). ZIP SHA-256: `8608671c84cc04bd589c81d5c55d5bde5030cc6b8e653ee65e29dca9d9e64df1`.
+
+Release unit tests, full launcher lint, APK build, signing and actual package/version verification passed. [Main console verification](https://github.com/Imigkos/pockethub/actions/runs/48191036621) passed production navigation through Home, Apps, Emulation and Settings, plus four source-matched functional checks: controller settings, verified ZIP/server catalogue/offline/removal behavior, background/return with wallpaper and app-icon reuse, and bounded/shared artwork decoding. [Updater-service checks](https://github.com/Imigkos/pockethub/actions/runs/48191036648) and [RomM server checks](https://github.com/Imigkos/pockethub/actions/runs/48191036622) passed.
+
+The app source first passed [branch Android checks](https://github.com/Imigkos/pockethub/actions/runs/48189134907) and [branch navigation/functional checks](https://github.com/Imigkos/pockethub/actions/runs/48189134893). The only subsequent source-commit difference bounds failure-log cleanup. The final source also passed [branch Android](https://github.com/Imigkos/pockethub/actions/runs/48190080445) and [branch console checks](https://github.com/Imigkos/pockethub/actions/runs/48190080497).
+
+The one-off comparison used the 0.5.90 APK and the validated 0.5.99 release APK with identical launcher source to the final release, except version metadata and CI cleanup. Both ran outside instrumentation on the same landscape API 30 emulator, with normal animator duration scale and an empty ROM library:
+
+| Observation | 0.5.90 | Optimized release |
+| --- | ---: | ---: |
+| Home process PSS | 83.7 MiB | 30.6 MiB |
+| PSS after eight Home/Apps/Emulation round trips | 74.6 MiB | 35.7 MiB |
+| Background process PSS | 69.4 MiB | 33.1 MiB |
+| Frames rendered during eight idle seconds | 138 | 0 |
+| APK size | 10.55 MiB | 1.57 MiB |
+
+Raw PSS values in KiB were 85664/76393/71064 and 31305/36558/33927; APK sizes were 11067603 and 1645587 bytes. These are single-run emulator observations, not POCO memory measurements or battery-life guarantees. Physical graphics memory, installed apps, wallpaper and large catalogues can change the total. The artwork check independently loads thirty 1600x1200 images, verifies shared bitmap reuse and decode dimensions, and asserts the decoded cache stays within 8 MiB and clears successfully. Visible images and wallpaper are additional to the cache budget. See [performance behavior and check policy](PERFORMANCE.md).
+
+The production APK is optimized and resource-shrunk. The historical `app-debug.apk` archive filename is retained for compatibility with installed hserver updaters; the contained package is a release build. Functional instrumentation runs on a separate debug target because shrinking shared Kotlin/AndroidX APIs breaks the UI runner. The optimized APK gets its own external navigation smoke check and profiling, without shipping test-framework retention rules. Normal changes use four functional checks instead of all 18; the full suite remains a manual option on the validated source branch. Server workflows are restricted to server-side changes. This subsequent documentation commit changes no app or server code.
+
+## Historical release - 0.5.90 (2026-12-09, Europe/Athens)
+
 
 [Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48171270079) from source commit `695d9c0eb506a6492432ea59e4f1312acd7a54db` passed with **0.5.90**, code **9001**, and the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48171270079/artifacts/16223760049). ZIP SHA-256: `059c9d69f60d031ba1a04b1edc9a2967d1f0da3c93e9256f5e4dd536ed138be8`.
 
