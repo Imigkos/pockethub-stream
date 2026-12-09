@@ -1,75 +1,77 @@
 # PocketHub
 
-Native Kotlin/Compose gaming launcher for an Android handheld, also usable on the POCO in landscape. Normal app first; eligible as a Home app only when you choose it in Android Settings.
+PocketHub is a controller-first Android launcher for gaming handhelds. It puts PC game streaming, local emulation and your Android apps behind one console-style Home screen, and it talks to a small home server so you can wake your gaming PC and stream from it whether you are at home or away.
 
-The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
+**Latest version: 0.9.130** (0.9 series, "Console-style Settings"). See the [changelog](CHANGELOG.md) for what changed in each release.
 
-Home is the only entry point for Playnite, Continue (your last emulated game), Browse apps and Emulation. There are no top tabs or global bumper shortcuts between sections. Battery and small menu/settings icons sit at the far right. Emulation opens a full-screen horizontal console picker with offline illustrations and Recently played first. Enter a console for a compact game list beside a larger screenshot preview. B returns through games, consoles and Home; Server/Local views, search, filters and per-console selection/scroll remain. Library setup and RetroArch cores live in Settings > Emulation.
+PocketHub runs as a normal app. It only becomes your Home app if you pick it in Android's default-apps settings, and it never switches that on its own.
 
-Production updates use an optimized release build. See [launcher performance](docs/PERFORMANCE.md) for memory/cache behavior and the focused verification pipeline.
+## What it does
 
-## Included
+- **Play on your PC.** A large Playnite card wakes your gaming PC, waits until its game-streaming service (Apollo or Sunshine) is really ready, and then opens your game in Artemis. Live status shows whether the PC is on, asleep or ready to stream.
+- **Home or away, automatically.** PocketHub checks whether it can reach your PC on the local network. If not, it switches to the Tailscale route. You can force Home or Remote at any time. When you are away and Tailscale is off, the main button offers to connect Tailscale instead of a wake that can't reach the PC.
+- **Emulation library.** Browse your RomM server's consoles and games with covers, screenshots and descriptions, download games to the handheld with checksum verification, and play them offline in RetroArch. Local ROMs in your own folder show up too.
+- **Continue.** Home shows your last emulated game, ready with one press.
+- **Android apps.** A curated app library with All, Pinned and Recent shelves, search, letter jump, reversible hiding, and a pinned order you arrange yourself.
+- **Quick menu.** A side panel with volume and brightness sliders, Tailscale, the controller guide and Settings.
+- **Console-style Settings.** Sections on L1 / R1, one-line rows with a description pane, values changed in place with left and right, and a button legend.
+- **Themes.** Midnight, Glacier, Ember and AMOLED (true black), optional background artwork with dimming, reduced motion and navigation sounds. See [themes](docs/THEMES.md).
+- **In-app updates.** PocketHub can check your own private update service, show release notes, download a verified APK and hand it to Android's installer.
+- **Demo mode.** Try the whole wake-and-play flow without any server.
 
-- Playnite-focused home with a large PC launch card, a Continue tile for the last emulated game, and Browse apps with an ordered Pinned shelf. X toggles pinning; Select/Menu or a long press opens app actions; L1/R1 jump by letter.
-- Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
-- Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
-- Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
-- Midnight, Glacier, Ember and AMOLED (true black) themes, each with an accent for focus and a secondary colour for the current choice; see [themes](docs/THEMES.md). Optional background artwork with adjustable dimming, reduced motion and quiet navigation sounds with an Appearance mute switch.
-- Device controls for media volume, optional brightness, keep awake and shortcuts to Android network/display/audio/power/storage settings. URLs and credentials live under Advanced.
-- One imported `.art` game, an Artemis fallback, and a cancellable Wake & Play state machine.
-- Tailscale connect/disconnect requests plus Open Tailscale. No claim that a request proves VPN connectivity.
-- Configurable UpSnap wake or a fixed-target private bridge. Apollo readiness uses a valid GameStream `/serverinfo` response, not ping.
-- Three isolated demo wake scenarios: already awake, waking then ready, and timeout.
-- In-app APK checking/downloading/install handoff; optional private update/wake service and Windows publishing script.
-- A curated Android library with name/package search, reversible hidden apps, remembered All/Pinned/Recent shelves, and L2/R2 shortcuts.
-- A controller guide in Device settings and the quick menu, with live connected-device detection.
-- A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
-- Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
+## Controls
 
-**Current release (0.7):** AMOLED theme, secondary theme colours, brief motion and the first batch of UI fixes, first shipped as 0.6.114. See the [changelog](CHANGELOG.md) for versioning and details.
+| Button | Action |
+| --- | --- |
+| D-pad / left stick | Move focus |
+| A | Select |
+| B | Back |
+| X | Pin or unpin an app; favourite a game |
+| Y | Quick menu |
+| Start | Open or close Settings (saves on Advanced pages) |
+| Select / Menu, or long press | Actions for the focused app or game |
+| L1 / R1 | Letter jump in Browse apps; switch sections in Settings |
+| L2 / R2 | Switch app shelves |
 
-**Previous verified build:** [PocketHub 0.6.112 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48294989818/artifacts/16279977125), signed with the original permanent key. Home entry points replace top tabs; Emulation opens a full-screen illustrated console picker, then a compact game list beside a larger screenshot preview. B returns through games, consoles and Home. Unit tests, lint, signing/identity, production navigation and four focused functional checks passed. See [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
+Touch works everywhere as well. The full button map is in **Settings > About** and in the controller guide.
 
-## Build and install on the POCO
+## What you need
 
-**No Android Studio needed with cloud builds:** open this project's [GitHub Actions](https://github.com/Imigkos/pockethub/actions), select **Android checks and APK**, and use **Run workflow**. Download the APK artifact from a successful run. `PocketHub-preview` is for testing with a temporary signing key; `PocketHub-installable` uses your permanent key after the optional one-time [signing setup](docs/CLOUD_BUILDS.md). Source commits to main and dedicated validation branches also trigger builds automatically.
+PocketHub works on its own for Android apps and local emulation. The PC and server features use these services, all of which are optional:
 
-For a local debug build instead:
+| Where | Service | Used for |
+| --- | --- | --- |
+| Handheld | [Artemis](https://github.com/ClassicOldSong/moonlight-android) | Streaming games from your PC |
+| Handheld | [Tailscale](https://tailscale.com/download/android) | Reaching home when you are away |
+| Handheld | [RetroArch](https://www.retroarch.com/?page=platforms) | Running emulated games |
+| Gaming PC | [Apollo](https://github.com/ClassicOldSong/Apollo) (or Sunshine) and Playnite | Game streaming |
+| Home server | [UpSnap](https://github.com/seriousm4x/UpSnap) | Waking the PC (Wake-on-LAN) |
+| Home server | [RomM](https://github.com/rommapp/romm) | Emulation library, metadata and downloads |
+| Home server | PocketHub update service ([bridge](bridge/README.md)) | In-app updates, and optionally a fixed wake endpoint |
 
-1. Install [Android Studio](https://developer.android.com/studio). In SDK Manager install **Android SDK Platform 35**, **Build-Tools 34.0.0**, and **Platform-Tools**. Its bundled Java is usable; a separate JDK 17+ also works.
-2. Enable Developer options and USB debugging on the POCO, connect it, and accept its authorization prompt. Keep your existing Home app selected.
-3. From PowerShell in this project:
+The home server can be any always-on Linux machine with Docker. Keep every service private to your LAN and Tailscale network; none of them should be exposed to the internet.
 
-```powershell
-.\scripts\Build.ps1 -Install
-```
+## Set it up
 
-The script runs the core tests, Android unit tests, lint and debug build before installation. It finds the standard Android Studio Java/SDK locations; otherwise set `JAVA_HOME` and `ANDROID_HOME`. The APK is also copied to `dist/PocketHub-0.5.0.apk`. For multiple connected devices use `-Serial YOUR_DEVICE_SERIAL`.
+1. **Install PocketHub** from an APK (see [building](docs/BUILDING.md)). Later versions can arrive through the app itself.
+2. **Try Demo mode first.** Open **Settings > Advanced > Demo & troubleshooting**, turn Demo mode on, pick a scenario, save with Start and select the Playnite card. No server is needed.
+3. **Connect your PC.** Follow [setup](docs/SETUP.md) to pair Artemis with Apollo, import a game launcher file, and enter your Home (LAN) and Remote (Tailscale) addresses.
+4. **Add wake.** Sign in under **Settings > Advanced > UpSnap account** and pick your PC.
+5. **Add emulation.** Install RetroArch, choose a ROM folder and optionally connect RomM. See [emulation](docs/EMULATION.md).
+6. **Add updates.** Point PocketHub at your update service. See [updates](docs/UPDATES.md).
 
-Without USB, copy/download the first APK, open it on the phone and allow installation from the browser/file manager when Android asks. Later APKs can come through Pocket Hub itself.
+Turn Demo mode off again when your real setup is in place.
 
-## Try it now, without a server
+## Documentation
 
-Open Pocket Hub → Settings → leave Demo mode on → choose a scenario → Save settings → select the PC tile. Waking reaches a fake launch in about four seconds; timeout finishes in six seconds. Test Cancel and Retry. Open All Apps, use X or the app-actions menu to pin a tile, and launch it with networking off. Full steps: [testing](docs/TESTING.md).
+- [Setup](docs/SETUP.md): server services, Home and Remote addresses, wake and streaming.
+- [Emulation](docs/EMULATION.md): RetroArch, ROM folders and the RomM library.
+- [Updates](docs/UPDATES.md): the private update service and automatic publishing.
+- [Building](docs/BUILDING.md): cloud and local builds, signing, versioning and tests.
+- [Integrations](docs/INTEGRATIONS.md): the exact Artemis, Tailscale, UpSnap and Apollo contracts PocketHub relies on.
+- [Themes](docs/THEMES.md): palettes and colour rules.
+- [Update service](bridge/README.md): deploying the bridge container.
 
-## Connect your real setup
+## Not included yet
 
-- **hserver / UpSnap:** prefilled as `http://100.96.25.125:8091`. This is the server, not the gaming PC.
-- **Apollo:** enter its actual address in the Streaming service URL, normally `http://YOUR-PC-ADDRESS:47989/serverinfo`. This port/path is configurable.
-- **Game:** export a real launcher `.art` file from Apollo/Artemis and import it through Settings. Artemis on the POCO is already paired, as reported by you. Pocket Hub passes the file unchanged to the verified upstream activity; it does not invent app IDs.
-- **Wake:** sign in with an ordinary UpSnap user, load devices, select the actual Apollo device and save. Record the installed UpSnap version. This still needs live testing against that version.
-- Turn Demo mode off and save. Tailscale → Connect sends the supported action; Open Tailscale lets you confirm the result. Pocket Hub never changes your VPN automatically.
-
-Read [integrations](docs/INTEGRATIONS.md) for the exact upstream contracts and their limits.
-
-## Update through the app
-
-The private updater is deployed on hserver at port 8092. PocketHub retains its update URL and read token during normal app updates.
-
-Automatic publishing pulls successful signed GitHub main builds after their matching controller checks pass. Setup and diagnostics are in [the server guide](docs/CONSOLE_UPDATE.md). The server checks every two minutes when enabled; the phone shows available updates and release notes.
-
-On the phone: **Settings → Updates → Check for updates → Download update → Install update**. On the first in-app update Android asks you to allow PocketHub to install packages; return and tap Install again. Each installation requires Android confirmation. Connection addresses and read-token setup are under **Advanced → Update service**.
-
-Keep the original signing key private and backed up. Standard local debug builds use `%USERPROFILE%\.android\debug.keystore`; losing/changing it prevents updates over the installed app. Cloud preview builds use temporary keys; cloud installable builds use your configured permanent key. Changing between different keys requires a one-time uninstall and loses that installation's settings. Normal updates using the same key preserve settings.
-
-Metadata matching/scraping belongs to RomM. Cloud save sync, standalone-emulator adapters, SD cards, multi-disc installation and automatic default-Home switching remain outside this release.
+Cloud save sync, SD-card libraries, multi-disc games, 7z/RAR archives and resumable downloads.
