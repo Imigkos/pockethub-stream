@@ -214,6 +214,24 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
     }
+    @Test fun settingsRememberTheRowPerSectionAndStartCloses() = evidence("settings-sections") {
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Media volume")
+        rule.onNodeWithText("Media volume").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Brightness").assertIsFocused()
+        rule.onNodeWithTag("settings-pane").assert(hasContentDescription("Brightness", substring = true))
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithText("Theme").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_L1)
+        rule.onNodeWithText("Brightness").assertIsFocused()
+        screenshot("settings-sections")
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Playnite")
+        rule.onNodeWithText("Media volume").assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Media volume")
+    }
     @Test fun gbaTabAndSetupSupportControllerAndBack() = evidence("gba") {
         openEmulation()
         openConsole("recent")
@@ -563,10 +581,11 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_START)
         visible("Media volume")
         key(KeyEvent.KEYCODE_BUTTON_R1)
-        visible("Midnight")
-        rule.onNodeWithText("Midnight").assertIsFocused()
-        key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_BUTTON_A)
+        visible("Theme")
+        rule.onNodeWithText("Theme").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT) // applies in place, no menu
         savedTheme(ConsoleTheme.GLACIER)
+        rule.onNodeWithText("Theme").assertIsFocused()
         rule.onNodeWithText("Navigation sounds").performScrollTo()
         tap("Navigation sounds")
         val soundModel = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }

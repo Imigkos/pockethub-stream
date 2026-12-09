@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 20
     env:
       HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
-      RELEASE_SERIES: '0.8'
+      RELEASE_SERIES: '0.9'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5

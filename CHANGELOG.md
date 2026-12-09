@@ -1,8 +1,21 @@
 # Changelog
 
-PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.8`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
+PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.9`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series. The roadmap's milestone numbers no longer decide version names.
+
+## 0.9: Console-style Settings
+
+### Added
+- **Section tabs on the shoulder buttons.** Settings sections sit in a tab bar between L1 and R1 glyphs, like a console's system menu. L1 / R1 switch sections; the tabs are tappable but never take D-pad focus, so the cursor always stays on a setting.
+- **Cursor memory.** The cursor starts on the first setting and each section remembers the last row you used. Switching sections, coming back from an Advanced page or closing a dialog puts it back there.
+- **Description pane.** Rows are one line: name on the left, current value on the right. The focused row's full description and value show in a pane beside the list, so more fits on screen without scrolling.
+- **Change in place.** On / Off settings, Theme, Play location, Wake service, Sign-in address and Demo scenario change with ◀ / ▶ (A still works). Adjustable rows show ‹ › while focused.
+- **Theme row.** Left / right steps through the themes and applies each at once; swatches below it stay for touch.
+- **Button legend.** A bottom bar shows L1 R1 Section, Start Close, ◀▶ Change (on adjustable rows), A Select and B Back. Start and B are also touch buttons. Settings no longer shows the idle hint.
+- **Start closes Settings**, as it opens it. On an Advanced page Start saves.
+- **Advanced pages** use the same layout with a breadcrumb, and address fields show their current value on the row.
+- About lists the button map with the same glyphs.
 
 ## 0.8: Continue on Home, quicker controls and a cleanup
 

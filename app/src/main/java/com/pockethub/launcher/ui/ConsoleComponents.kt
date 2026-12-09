@@ -74,6 +74,8 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
     title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, sheet: Boolean = false) {
     // A sheet is a full-height panel on the right edge that slides in; otherwise a centred dialog.
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = !sheet)) {
+        // Rows in a dialog keep their full two-line layout even when the dialog opens from Settings.
+        CompositionLocalProvider(LocalSettingsPane provides null) {
         val view = LocalView.current
         val confirmFocus = remember { FocusRequester() }
         val inputMode = LocalInputModeManager.current
@@ -129,6 +131,7 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
             }
         }
         }
+        }
     }
 }
 
@@ -171,13 +174,20 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
 
 @Composable
 internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true, level: Int? = null) {
+    value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true, level: Int? = null,
+    extra: (@Composable () -> Unit)? = null) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val adjust = onAdjust.takeIf { enabled }
+    // Inside Settings the row is one line and its description moves to the pane beside the list.
+    val pane = LocalSettingsPane.current
+    LaunchedEffect(pane, focused, label, detail, value, adjust != null) {
+        if (focused) pane?.focused(SettingsInfo(label, detail, value, adjust != null))
+    }
     FocusSound(focused)
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
-        modifier = modifier.fillMaxWidth().heightIn(min = 58.dp).semantics { value?.let { stateDescription = it } }
+        modifier = modifier.then(if (pane != null) Modifier.focusRequester(pane.requester(label)) else Modifier)
+            .fillMaxWidth().heightIn(min = if (pane != null) 50.dp else 58.dp).semantics { value?.let { stateDescription = it } }
             .then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(16.dp)) else Modifier)
             .onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
@@ -185,18 +195,25 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) adjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                     true
                 } else false
-            }, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            }, shape = RoundedCornerShape(16.dp),
+        contentPadding = if (pane != null) PaddingValues(horizontal = 18.dp, vertical = 9.dp) else PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = focusFill(focused || selected), contentColor = Cream)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (pane == null && detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (level != null) LevelBar(level, focused)
+            extra?.invoke()
         }
         Spacer(Modifier.width(14.dp))
         // Touch targets for levels; the controller uses left / right on the row, so these never take focus.
         if (level != null && adjust != null) StepButton("−") { adjust(-1) }
-        Text(value ?: "›", modifier = Modifier.widthIn(max = 140.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            color = if (focused || selected) Lime else Muted, fontSize = if (value == null) 24.sp else 13.sp, fontWeight = FontWeight.Medium)
+        // Adjustable values show ‹ › while focused, the console cue for "left / right changes this".
+        val cue = adjust != null && level == null && value != null && focused
+        val tint = if (focused || selected) Lime else Muted
+        if (cue) Text("‹", color = tint, fontSize = 18.sp, modifier = Modifier.padding(end = 6.dp))
+        Text(value ?: "›", modifier = Modifier.widthIn(max = if (pane != null) 200.dp else 140.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = tint, fontSize = if (value == null) 24.sp else 13.sp, fontWeight = FontWeight.Medium)
+        if (cue) Text("›", color = tint, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp))
         if (level != null && adjust != null) StepButton("+") { adjust(1) }
     }
 }
@@ -225,7 +242,10 @@ internal fun focusFill(on: Boolean): Color = animateColorAsState(if (on) Lime.co
 internal fun TextSetting(label: String, value: String, change: (String) -> Unit, modifier: Modifier = Modifier,
     hint: String? = null, secret: Boolean = false) {
     var editing by remember { mutableStateOf(false) }
-    SettingsAction(label, if (secret) hint ?: "Press A to edit" else value.ifBlank { hint ?: "Press A to edit" }, { editing = true }, modifier,
+    // Compact rows (inside Settings) show the value itself; the hint moves to the description pane.
+    if (LocalSettingsPane.current != null) SettingsAction(label, listOfNotNull(hint, "Press A to edit.").joinToString(" "), { editing = true }, modifier,
+        value = if (secret) (if (value.isBlank()) "Not set" else "Saved") else value.ifBlank { "Not set" })
+    else SettingsAction(label, if (secret) hint ?: "Press A to edit" else value.ifBlank { hint ?: "Press A to edit" }, { editing = true }, modifier,
         value = if (secret) (if (value.isBlank()) "Not set" else "Saved") else "Edit")
     if (editing) {
         var text by remember { mutableStateOf(value) }

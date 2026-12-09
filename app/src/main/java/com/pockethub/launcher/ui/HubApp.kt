@@ -87,6 +87,7 @@ fun HubApp(model: HubViewModel) {
         var homeFocus by rememberSaveable { mutableStateOf(HomeFocus.PLAYNITE) }
         var selectedApp by rememberSaveable { mutableStateOf<String?>(null) }
         var overlay by remember { mutableStateOf<Overlay?>(null) }
+        var settingsStart by remember { mutableIntStateOf(0) }
         val pageStates = rememberSaveableStateHolder()
         val shortcutsEnabled = overlay == null && message == null
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
@@ -99,9 +100,11 @@ fun HubApp(model: HubViewModel) {
         // START and Y arrive through MainActivity's single controller path.
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
-                if (page != Page.SETTINGS && overlay == null && message == null) when (code) {
-                    KeyEvent.KEYCODE_BUTTON_Y -> overlay = Overlay.Quick
-                    KeyEvent.KEYCODE_BUTTON_START -> openSettings()
+                // START has one consumer: here. In Settings it is passed on as a press count (close, or save on a sub-page).
+                if (overlay == null && message == null) when {
+                    page == Page.SETTINGS -> if (code == KeyEvent.KEYCODE_BUTTON_START) settingsStart++
+                    code == KeyEvent.KEYCODE_BUTTON_Y -> overlay = Overlay.Quick
+                    code == KeyEvent.KEYCODE_BUTTON_START -> openSettings()
                 }
             }
         }
@@ -130,7 +133,7 @@ fun HubApp(model: HubViewModel) {
                 val header = @Composable { ConsoleHeader(update.release != null, { overlay = Overlay.Quick }, { openSettings() }) }
                 Entrance(page) {
                     if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
-                        { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
+                        { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart)
                     else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (page != Page.EMULATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { header() }
                         val body = Modifier.weight(1f).fillMaxWidth()
@@ -160,7 +163,8 @@ fun HubApp(model: HubViewModel) {
                 }
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                     ToastBar(toast, model::dismissToast, Modifier)
-                    if (shortcutsEnabled && toast == null) IdleHint(page, model.inputs)
+                    // Settings draws its own button legend.
+                    if (shortcutsEnabled && toast == null && page != Page.SETTINGS) IdleHint(page, model.inputs)
                 }
             }
         }
@@ -209,7 +213,7 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
         Page.HOME -> "A  Open      Y  Quick menu      Start  Settings"
         Page.APPS -> "X  Pin      Select  Actions      L1 / R1  Jump by letter      L2 / R2  Shelf"
         Page.EMULATION -> "X  Favorite      Select  Actions      L2 / R2  Console"
-        Page.SETTINGS -> "L1 / R1  Category      ← / →  Adjust      B  Back"
+        Page.SETTINGS -> ""
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
         Text(hint, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
