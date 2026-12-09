@@ -4,6 +4,14 @@ PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.9`) is set in
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## 0.10: Your Playnite library, game by game
+
+### Added
+- **PC games.** Each Playnite game gets its own tile with its cover, platform, playtime and last played date. Pick one and PocketHub wakes the PC if needed, waits for Apollo and starts that game in Artemis.
+- **The Playnite card shows your last game.** Once your library has synced, the card shows the game you played last over its artwork and opens PC games.
+- **Works while the PC sleeps.** The list and artwork are kept on your home server and on the handheld, and refresh when PocketHub comes to the front.
+- **Playnite add-on and setup script** for the gaming PC, plus library endpoints on the update service with their own token. See [Playnite library](docs/PLAYNITE.md).
+
 ## 0.9: Console-style Settings
 
 ### Added

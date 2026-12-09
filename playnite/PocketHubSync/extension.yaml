@@ -1,0 +1,9 @@
+Id: PocketHubSync_Script
+Name: PocketHub library sync
+Author: PocketHub
+Version: 1.0
+Module: PocketHubSync.psm1
+Type: Script
+Links:
+    - Name: Setup guide
+      Url: https://github.com/Imigkos/pockethub/blob/main/docs/PLAYNITE.md

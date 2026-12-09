@@ -32,9 +32,15 @@ class ExternalApps(private val context: Context) {
         entry
     }
     fun removeGame() { artFile.delete() }
-    fun launchGame(): String {
+    /** Hands the imported .art to Artemis, or [target] (another app on the same host, such as one Playnite game). */
+    fun launchGame(target: ArtEntry? = null): String {
         check(importedGame() != null) { "Import a real Apollo/Artemis .art export in Settings" }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", artFile)
+        val file = if (target == null) artFile else File(context.filesDir, "game/launch.art").also { launch ->
+            val temporary = File(launch.parentFile, "launch.tmp")
+            temporary.writeText(target.toArt())
+            check(temporary.renameTo(launch)) { "Could not prepare the game for Artemis" }
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         // Verified exported upstream activity: reads ACTION_VIEW's content URI directly, no invented extras.
         val intent = Intent(Intent.ACTION_VIEW).apply {
             component = ComponentName(ARTEMIS_PACKAGE, "com.limelight.ShortcutTrampoline")

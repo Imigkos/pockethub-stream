@@ -42,7 +42,7 @@ concurrency:
   # Superseded branch runs are cancelled; main always finishes so a release is never left half-checked.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 env:
-  RELEASE_SERIES: '0.9'
+  RELEASE_SERIES: '0.10'
   GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
   FULL_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'
   EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;default;x86_64'

@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.merge
 
 /** Top-level screens. Settings remembers where it was opened from. */
-internal enum class Page { HOME, APPS, EMULATION, SETTINGS }
+internal enum class Page { HOME, APPS, EMULATION, PC_GAMES, SETTINGS }
 
 /** At most one overlay is open; while one is, page shortcuts stay off. */
 private sealed interface Overlay {
@@ -80,6 +80,8 @@ fun HubApp(model: HubViewModel) {
         val toast by model.toast.collectAsStateWithLifecycle()
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
+        val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
+        var selectedPcGame by rememberSaveable { mutableStateOf<String?>(null) }
 
         var page by rememberSaveable { mutableStateOf(Page.HOME) }
         var settingsReturn by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -96,7 +98,7 @@ fun HubApp(model: HubViewModel) {
             settingsReturn = page; model.wake.cancel(); settingsCategory = category; overlay = null; page = Page.SETTINGS
         }
         // Status checks only run where the status is shown.
-        LaunchedEffect(page) { model.showingStatus(page == Page.HOME || page == Page.SETTINGS) }
+        LaunchedEffect(page) { model.showingStatus(page == Page.HOME || page == Page.SETTINGS || page == Page.PC_GAMES) }
         // START and Y arrive through MainActivity's single controller path.
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
@@ -139,16 +141,29 @@ fun HubApp(model: HubViewModel) {
                         val body = Modifier.weight(1f).fillMaxWidth()
                         when (page) {
                             Page.HOME -> {
-                                val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
+                                val library = pcLibrary.library?.takeIf { it.games.isNotEmpty() }
+                                val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive, library != null)
+                                val hero = library?.let { lib ->
+                                    val last = lib.lastPlayed
+                                    PcHero(last?.name ?: "Your games", last?.let { "Last played · ${it.playtime}" } ?: "Pick a game to stream", lib.games.size,
+                                        last?.let { model.pcImage(it.background) ?: model.pcImage(it.cover) })
+                                }
                                 HomeScreen(gba, status, config, route, action, homeFocus, { homeFocus = it }, onHero = {
                                     when (action) {
                                         HeroAction.SET_UP_PLAYNITE, HeroAction.SET_UP_CONNECTION -> openSettings(SettingsCategory.ADVANCED)
                                         HeroAction.CONNECT_TAILSCALE -> model.tailscale(true)
+                                        HeroAction.BROWSE -> { selectedPcGame = library?.lastPlayed?.id ?: selectedPcGame; page = Page.PC_GAMES }
                                         else -> model.play()
                                     }
                                 }, onContinue = { played ->
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
-                                }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body)
+                                }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = hero, artwork = model.pcArtwork)
+                            }
+                            Page.PC_GAMES -> {
+                                val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
+                                PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork, selectedPcGame, { selectedPcGame = it },
+                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) },
+                                    { openSettings(SettingsCategory.ADVANCED) }, body)
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(body, onSettings = { openSettings(SettingsCategory.EMULATION) }, model = gba,
@@ -213,6 +228,7 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
         Page.HOME -> "A  Open      Y  Quick menu      Start  Settings"
         Page.APPS -> "X  Pin      Select  Actions      L1 / R1  Jump by letter      L2 / R2  Shelf"
         Page.EMULATION -> "X  Favorite      Select  Actions      L2 / R2  Console"
+        Page.PC_GAMES -> "A  Play      B  Back      Y  Quick menu"
         Page.SETTINGS -> ""
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {

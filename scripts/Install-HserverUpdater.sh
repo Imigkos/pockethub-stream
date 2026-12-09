@@ -38,6 +38,15 @@ else
         "$BIND_IP" "$READ_TOKEN" "$PUBLISH_TOKEN" > "$DEST/.env"
     unset READ_TOKEN PUBLISH_TOKEN
 fi
+# The Playnite library sync has its own token, so the gaming PC never holds the publish token.
+if ! grep -q '^LIBRARY_TOKEN=.\+' "$DEST/.env"; then
+    env_next="$(mktemp "$DEST/.env.XXXXXX")"
+    grep -v '^LIBRARY_TOKEN=' "$DEST/.env" > "$env_next" || true
+    printf 'LIBRARY_TOKEN=%s\n' "$(openssl rand -hex 32)" >> "$env_next"
+    mv -- "$env_next" "$DEST/.env"
+fi
+SHOW_LIBRARY_TOKEN=false
+for argument in "$@"; do if [[ "$argument" == library ]]; then SHOW_LIBRARY_TOKEN=true; fi; done
 chmod 600 "$DEST/.env"
 if [[ "${1:-}" == auto || "${1:-}" == auto-refresh ]]; then
     source "$SOURCE/github-check.sh"
@@ -55,7 +64,7 @@ if [[ "${1:-}" == auto || "${1:-}" == auto-refresh ]]; then
     mv -- "$env_next" "$DEST/.env"
     unset GITHUB_READ_TOKEN
 fi
-for file in server.mjs auto-publisher.mjs artifact.mjs package.json Dockerfile compose.yaml; do
+for file in server.mjs auto-publisher.mjs artifact.mjs library.mjs package.json Dockerfile compose.yaml; do
     [[ ! -L "$DEST/$file" ]] || { printf 'Refusing symlink service file: %s\n' "$file" >&2; exit 1; }
     cp -- "$SOURCE/$file" "$DEST/$file"
 done
@@ -88,7 +97,7 @@ if [[ -f "$SOURCE/seed.apk" && -f "$SOURCE/seed-release.json" ]]; then
     docker compose -p "$PROJECT" exec -T pockethub sh -c 'umask 077; cat > /data/incoming/seed.apk' < "$SOURCE/seed.apk"
     docker compose -p "$PROJECT" exec -T pockethub sh -c 'umask 077; cat > /data/incoming/seed-release.json' < "$SOURCE/seed-release.json"
 fi
-docker compose -p "$PROJECT" exec -T -e "KEEP_RELEASE=$keep_release" pockethub node --input-type=module -e '
+docker compose -p "$PROJECT" exec -T -e "KEEP_RELEASE=$keep_release" -e "SHOW_LIBRARY_TOKEN=$SHOW_LIBRARY_TOKEN" pockethub node --input-type=module -e '
 import {readFile, unlink} from "node:fs/promises";
 import {createHash} from "node:crypto";
 let meta=null, apk=null;
@@ -122,6 +131,7 @@ console.log(`VERIFIED: PocketHub ${release.versionName} (code ${release.versionC
 const publishing=await fetch(root+"/v1/publishing", {headers});
 if(publishing.ok) { const status=await publishing.json(); console.log("Automatic publishing: "+(status.enabled ? "enabled (checks main every 2 minutes)" : "disabled")); if(status.error) console.log("GitHub sync: "+status.error); }
 console.log("\nPHONE SETTINGS\nUpdate URL: http://100.96.25.125:8092\nREAD TOKEN: "+process.env.READ_TOKEN);
+if(process.env.SHOW_LIBRARY_TOKEN === "true") console.log("\nGAMING PC (Playnite library sync)\nLibrary URL: http://100.96.25.125:8092\nLIBRARY TOKEN: "+process.env.LIBRARY_TOKEN);
 console.log("\nKeep Tailscale connected. Save settings, then Check for updates > Download update > Install update.");
 '
 printf '\nUpdater installed in %s. Automatic restart enabled.\n' "$DEST"
