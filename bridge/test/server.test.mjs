@@ -8,7 +8,7 @@ import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { createPocketServer, configFromEnv, isPrivateIp, upstream } from '../server.mjs';
 
-const tokens = { readToken: 'r'.repeat(48), publishToken: 'p'.repeat(48), wakeToken: 'w'.repeat(48) };
+const tokens = { readToken: 'r'.repeat(48), publishToken: 'p'.repeat(48), wakeToken: 'w'.repeat(48), libraryToken: 'l'.repeat(48) };
 const handlers = new Map();
 let nextFixture = 0;
 // Default: exercise the exact production handler and its real disk writes without sockets.
@@ -155,4 +155,62 @@ test('configuration requires separate high-entropy tokens and private host bindi
   assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.readToken }), /different/);
   assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken, POCKET_BIND_IP: '0.0.0.0' }), /private/);
   assert.equal(configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken }).wakeEnabled, false);
+});
+
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('synthetic cover')]);
+const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('synthetic background')]);
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const gameId = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const libraryGame = (extra = {}) => ({ id: gameId, name: 'Hades', apolloUuid: '0F8FAD5B-D9CB-469F-A165-70867728950E', cover: sha(png),
+  background: sha(jpeg), platform: 'PC (Windows)', source: 'Steam', lastPlayed: '2026-12-01T20:00:00Z', playtimeMinutes: 640, favorite: true, installed: true, ...extra });
+const putLibrary = (url, body, token = tokens.libraryToken) => fetch(`${url}/v1/library`, { method: 'PUT', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const putImage = (url, bytes, name = sha(bytes), token = tokens.libraryToken) => fetch(`${url}/v1/library/images/${name}`, { method: 'PUT', headers: auth(token), body: bytes });
+
+test('library sync: PC uploads artwork then the list, handheld reads both with the read token', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await fetch(`${url}/v1/library`, { headers: auth(tokens.readToken) })).status, 404);
+  const missing = await fetch(`${url}/v1/library/missing`, { method: 'POST', headers: auth(tokens.libraryToken), body: JSON.stringify({ images: [sha(png), sha(jpeg)] }) });
+  assert.deepEqual((await missing.json()).missing, [sha(png), sha(jpeg)]);
+  assert.equal((await putLibrary(url, { schema: 1, games: [libraryGame()] })).status, 409); // artwork must arrive first
+  assert.equal((await putImage(url, png)).status, 201);
+  assert.equal((await putImage(url, jpeg)).status, 201);
+  const stored = await putLibrary(url, { schema: 1, games: [libraryGame({ unknownField: 'dropped' })] });
+  assert.equal(stored.status, 200);
+  const response = await fetch(`${url}/v1/library`, { headers: auth(tokens.readToken) });
+  assert.equal(response.status, 200);
+  const library = await response.json();
+  assert.equal(library.games.length, 1);
+  assert.equal(library.games[0].name, 'Hades');
+  assert.equal(library.games[0].lastPlayed, '2026-12-01T20:00:00.000Z');
+  assert.equal(library.games[0].unknownField, undefined);
+  assert.match(library.revision, /^[a-f0-9]{32}$/);
+  assert.equal((await fetch(`${url}/v1/library`, { headers: { ...auth(tokens.readToken), 'If-None-Match': `"${library.revision}"` } })).status, 304);
+  const cover = await fetch(`${url}/v1/library/images/${sha(png)}`, { headers: auth(tokens.readToken) });
+  assert.equal(cover.status, 200);
+  assert.deepEqual(Buffer.from(await cover.arrayBuffer()), png);
+});
+test('library sync: tokens are separate and artwork is verified', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await putImage(url, png, sha(png), tokens.readToken)).status, 401);
+  assert.equal((await putLibrary(url, { schema: 1, games: [] }, tokens.publishToken)).status, 401);
+  assert.equal((await fetch(`${url}/v1/library`, { headers: auth(tokens.libraryToken) })).status, 401);
+  assert.equal((await putImage(url, Buffer.from('<svg/>'), sha(Buffer.from('<svg/>')))).status, 415);
+  assert.equal((await putImage(url, png, sha(jpeg))).status, 400);
+  assert.equal((await fetch(`${url}/v1/library/images/../../latest.json`, { headers: auth(tokens.readToken) })).status, 404);
+});
+test('library sync: rejects malformed games and removes artwork no game uses', async t => {
+  const { url } = await fixture(t);
+  await putImage(url, png); await putImage(url, jpeg);
+  for (const bad of [{ id: 'not-a-guid' }, { name: 'Line\nbreak' }, { name: '' }, { apolloUuid: 'x' }, { playtimeMinutes: -1 }, { cover: 'abc' }, { lastPlayed: 'yesterday' }])
+    assert.equal((await putLibrary(url, { schema: 1, games: [libraryGame(bad)] })).status, 400, JSON.stringify(bad));
+  assert.equal((await putLibrary(url, { schema: 1, games: [libraryGame(), libraryGame()] })).status, 400);
+  assert.equal((await putLibrary(url, { schema: 2, games: [] })).status, 400);
+  const result = await (await putLibrary(url, { schema: 1, games: [libraryGame({ background: null })] })).json();
+  assert.equal(result.removedImages, 1);
+  assert.equal((await fetch(`${url}/v1/library/images/${sha(jpeg)}`, { headers: auth(tokens.readToken) })).status, 404);
+});
+test('library sync is off unless the server has a library token', async t => {
+  const { url } = await fixture(t, { config: { libraryToken: '' } });
+  assert.equal((await putLibrary(url, { schema: 1, games: [] })).status, 503);
+  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken, LIBRARY_TOKEN: tokens.readToken }), /LIBRARY_TOKEN/);
 });

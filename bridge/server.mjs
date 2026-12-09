@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { AutoPublisher, autoConfigFromEnv } from './auto-publisher.mjs';
+import { libraryRoutes } from './library.mjs';
 
 const PACKAGE = 'com.pockethub.launcher';
 const MAX_APK = 150 * 1024 * 1024;
@@ -34,6 +35,7 @@ export function configFromEnv(env = process.env) {
     readToken: env.READ_TOKEN || '',
     publishToken: env.PUBLISH_TOKEN || '',
     wakeToken: env.WAKE_TOKEN || '',
+    libraryToken: env.LIBRARY_TOKEN || '',
     wakeEnabled: env.WAKE_ENABLED === 'true',
     upsnapUrl: env.UPSNAP_URL || '',
     upsnapIdentity: env.UPSNAP_IDENTITY || '',
@@ -43,8 +45,9 @@ export function configFromEnv(env = process.env) {
   };
   if ([config.readToken, config.publishToken].some(t => t.length < 32)) throw new Error('READ_TOKEN and PUBLISH_TOKEN must each contain at least 32 characters');
   if (config.readToken === config.publishToken) throw new Error('Read and publish tokens must be different');
+  if (config.libraryToken && (config.libraryToken.length < 32 || [config.readToken, config.publishToken, config.wakeToken].includes(config.libraryToken))) throw new Error('LIBRARY_TOKEN must be at least 32 characters and different from other tokens');
   if (config.wakeEnabled) {
-    if (config.wakeToken.length < 32 || [config.readToken, config.publishToken].includes(config.wakeToken)) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
+    if (config.wakeToken.length < 32 || [config.readToken, config.publishToken, config.libraryToken].includes(config.wakeToken)) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(config.targetId)) throw new Error('Configure one fixed UPSNAP_DEVICE_ID');
     if (!config.upsnapIdentity || !config.upsnapPassword) throw new Error('Configure ordinary UpSnap user credentials');
     const url = new URL(config.upsnapUrl);
@@ -111,10 +114,12 @@ export function createPocketServer(config, { requestUpstream = upstream, publish
   let publishing = false;
   let waking = false;
   let lastWake = -Infinity;
+  const library = libraryRoutes(config, { bearerMatches, send });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
     let temp;
     try {
       const route = request.url;
+      if (await library(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
       if (request.method === 'GET' && route === '/v1/publishing') {
         if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
@@ -222,7 +227,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (!response.ok) throw Error(`Local publication returned ${response.status}`);
   } });
   createPocketServer(config, { publishingStatus: () => publisher.status() }).listen(port, host, () => {
-    console.log(`Pocket Hub private service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; automatic publishing ${source.enabled ? 'enabled' : 'disabled'}`);
+    console.log(`Pocket Hub private service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; library sync ${config.libraryToken ? 'enabled' : 'disabled'}; automatic publishing ${source.enabled ? 'enabled' : 'disabled'}`);
     publisher.start();
   });
 }
