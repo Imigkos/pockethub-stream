@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -29,6 +30,11 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.content.ContextCompat
@@ -65,8 +71,9 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit,
     modifier: Modifier = Modifier, focusConfirm: Boolean = true, initialFocus: FocusRequester? = null, dismissButton: (@Composable () -> Unit)? = null,
-    title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null) {
-    Dialog(onDismissRequest = onDismissRequest) {
+    title: (@Composable () -> Unit)? = null, text: (@Composable () -> Unit)? = null, sheet: Boolean = false) {
+    // A sheet is a full-height panel on the right edge that slides in; otherwise a centred dialog.
+    Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = !sheet)) {
         val view = LocalView.current
         val confirmFocus = remember { FocusRequester() }
         val inputMode = LocalInputModeManager.current
@@ -88,7 +95,14 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
             if (initialFocus != null) initialFocus.requestFocus() else if (focusConfirm) confirmFocus.requestFocus()
         }
         val maxHeight = (LocalConfiguration.current.screenHeightDp - 48).coerceAtLeast(160).dp
-        Surface(modifier.fillMaxWidth().heightIn(max = maxHeight).onPreviewKeyEvent { key ->
+        val reduced = LocalReducedMotion.current
+        val slide = remember { Animatable(if (sheet && !reduced) 1f else 0f) }
+        LaunchedEffect(Unit) { slide.animateTo(0f, tween(180, easing = FastOutSlowInEasing)) }
+        val frame = if (!sheet) modifier.fillMaxWidth().heightIn(max = maxHeight)
+            else modifier.width(380.dp).fillMaxHeight().padding(12.dp).graphicsLayer { translationX = slide.value * size.width }
+        Box(if (sheet) Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismissRequest() } } else Modifier,
+            contentAlignment = Alignment.CenterEnd) {
+        Surface(frame.pointerInput(Unit) { detectTapGestures { } }.onPreviewKeyEvent { key ->
             val event = key.nativeKeyEvent
             when (event.keyCode) {
                 KeyEvent.KEYCODE_BUTTON_A -> {
@@ -113,6 +127,7 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
                     dismissButton?.invoke(); Spacer(Modifier.width(8.dp)); Box(Modifier.focusRequester(confirmFocus)) { confirmButton() }
                 }
             }
+        }
         }
     }
 }
@@ -156,17 +171,18 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
 
 @Composable
 internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true) {
+    value: String? = null, selected: Boolean = false, onAdjust: ((Int) -> Unit)? = null, enabled: Boolean = true, level: Int? = null) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val adjust = onAdjust.takeIf { enabled }
     FocusSound(focused)
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
         modifier = modifier.fillMaxWidth().heightIn(min = 58.dp).semantics { value?.let { stateDescription = it } }
             .then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(16.dp)) else Modifier)
             .onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
-                if (enabled && onAdjust != null && code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
-                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) onAdjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
+                if (adjust != null && (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_DOWN) adjust(if (code == KeyEvent.KEYCODE_DPAD_RIGHT) 1 else -1)
                     true
                 } else false
             }, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
@@ -174,11 +190,30 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (level != null) LevelBar(level, focused)
         }
         Spacer(Modifier.width(14.dp))
+        // Touch targets for levels; the controller uses left / right on the row, so these never take focus.
+        if (level != null && adjust != null) StepButton("−") { adjust(-1) }
         Text(value ?: "›", modifier = Modifier.widthIn(max = 140.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
             color = if (focused || selected) Lime else Muted, fontSize = if (value == null) 24.sp else 13.sp, fontWeight = FontWeight.Medium)
+        if (level != null && adjust != null) StepButton("+") { adjust(1) }
     }
+}
+
+@Composable
+private fun LevelBar(percent: Int, focused: Boolean) {
+    val fraction by animateFloatAsState(percent.coerceIn(0, 100) / 100f,
+        if (LocalReducedMotion.current) snap<Float>() else snappy<Float>(), label = "level")
+    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(Muted.copy(alpha = 0.2f))) {
+        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(if (focused) Lime else Second))
+    }
+}
+
+@Composable
+private fun StepButton(symbol: String, onClick: () -> Unit) {
+    Box(Modifier.size(36.dp).clip(CircleShape).focusProperties { canFocus = false }.clickable(onClick = onClick),
+        contentAlignment = Alignment.Center) { Text(symbol, fontSize = 20.sp, color = Cream) }
 }
 
 /** Focus wash that eases in quickly instead of snapping; instant with reduced motion. */
@@ -271,9 +306,9 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
 }
 
 @Composable
-internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false, actions: (() -> Unit)? = null) {
+internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, actions: (() -> Unit)? = null) {
     // Grid cells decide the width, so tiles fill them evenly instead of hugging the left edge.
-    TileFocus(selected, onFocus, Modifier.fillMaxWidth().height(height).testTag("app:${app.component}")) { base, focused ->
+    TileFocus(selected, onFocus, Modifier.fillMaxWidth().height(164.dp).testTag("app:${app.component}")) { base, focused ->
         Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
             .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .onPreviewKeyEvent { key ->
@@ -284,13 +319,13 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions()
                     true
                 } else false
-            }.combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(if (compact) 10.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact) Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Second, fontSize = 12.sp) }
-            val iconSize = if (compact) 40.dp else 58.dp
+            }.combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Second, fontSize = 12.sp) }
+            val iconSize = 58.dp
             if (app.icon != null) Image(app.icon, contentDescription = null, modifier = Modifier.size(iconSize).clip(RoundedCornerShape(14.dp)))
             else Box(Modifier.size(iconSize).background(Muted.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) { Text(app.label.take(1), fontSize = 25.sp) }
-            Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
-            Text(app.label, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
+            Spacer(Modifier.height(12.dp))
+            Text(app.label, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
 }

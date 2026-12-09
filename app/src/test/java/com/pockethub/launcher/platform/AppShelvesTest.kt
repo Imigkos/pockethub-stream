@@ -5,6 +5,17 @@ import kotlin.test.*
 
 class AppShelvesTest {
     private val apps = listOf(InstalledApp("a/.Main", "Alpha", null), InstalledApp("b/.Main", "Beta", null), InstalledApp("c/.Main", "Clock", null))
+    @Test fun letterJumpMovesBetweenInitialGroupsAndStopsAtTheEnds() {
+        val library = listOf("2048", "Alpha", "Atlas", "Beta", "Clock", "clips").mapIndexed { i, label -> InstalledApp("p$i/.Main", label, null) }
+        assertEquals(1, letterJump(library, "p0/.Main", 1))      // # -> A
+        assertEquals(3, letterJump(library, "p1/.Main", 1))      // A -> B, skipping Atlas
+        assertEquals(4, letterJump(library, "p3/.Main", 1))      // B -> C, case-insensitive group
+        assertNull(letterJump(library, "p5/.Main", 1))           // already in the last group
+        assertEquals(3, letterJump(library, "p5/.Main", -1))     // c -> start of B
+        assertEquals(1, letterJump(library, "p3/.Main", -1))     // B -> start of A
+        assertNull(letterJump(library, "p0/.Main", -1))
+        assertNull(letterJump(emptyList(), null, 1))
+    }
     @Test fun recentShelfKeepsLaunchOrderAndDropsRemovedOrDuplicateApps() {
         assertEquals(listOf(apps[2], apps[0]), shelfApps(apps, emptySet(), listOf("c/.Main", "removed/.Main", "a/.Main", "c/.Main"), AppShelf.RECENT))
     }

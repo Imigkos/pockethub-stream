@@ -11,7 +11,7 @@ import android.provider.Settings
 
 data class DeviceState(val volume: Int = 0, val maxVolume: Int = 1, val brightness: Int = 50,
     val canChangeBrightness: Boolean = false, val storageFree: Long = 0, val storageTotal: Long = 0,
-    val network: String = "Network status unavailable", val vpn: String = "VPN status unavailable")
+    val network: String = "Network status unavailable", val vpn: String = "VPN status unavailable", val vpnActive: Boolean? = null)
 
 class DeviceControls(private val context: Context) {
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -25,7 +25,7 @@ class DeviceControls(private val context: Context) {
         val network = DeviceNetworkState.read(context)
         return DeviceState(audio.getStreamVolume(AudioManager.STREAM_MUSIC), audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1),
             BrightnessScale.percent(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128)),
-            Settings.System.canWrite(context), storage.availableBytes, storage.totalBytes, network.connection, network.vpn)
+            Settings.System.canWrite(context), storage.availableBytes, storage.totalBytes, network.connection, network.vpn, network.vpnActive)
     }
     fun volume(delta: Int) {
         val maximum = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)

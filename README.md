@@ -4,13 +4,13 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
 
-Home is the only entry point for Playnite, pinned apps, Browse apps and Emulation. There are no top tabs or global bumper shortcuts between sections. Battery and small menu/settings icons sit at the far right. Emulation opens a full-screen horizontal console picker with offline illustrations and Recently played first. Enter a console for a compact game list beside a larger screenshot preview. B returns through games, consoles and Home; Server/Local views, search, filters and per-console selection/scroll remain. Library setup and RetroArch cores live in Settings > Emulation.
+Home is the only entry point for Playnite, Continue (your last emulated game), Browse apps and Emulation. There are no top tabs or global bumper shortcuts between sections. Battery and small menu/settings icons sit at the far right. Emulation opens a full-screen horizontal console picker with offline illustrations and Recently played first. Enter a console for a compact game list beside a larger screenshot preview. B returns through games, consoles and Home; Server/Local views, search, filters and per-console selection/scroll remain. Library setup and RetroArch cores live in Settings > Emulation.
 
 Production updates use an optimized release build. See [launcher performance](docs/PERFORMANCE.md) for memory/cache behavior and the focused verification pipeline.
 
 ## Included
 
-- Playnite-focused home with a large PC launch card, ordered pinned Android apps, and a full All Apps drawer. X toggles pinning; Select/Menu or a long press opens app actions.
+- Playnite-focused home with a large PC launch card, a Continue tile for the last emulated game, and Browse apps with an ordered Pinned shelf. X toggles pinning; Select/Menu or a long press opens app actions; L1/R1 jump by letter.
 - Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
 - Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
 - Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.

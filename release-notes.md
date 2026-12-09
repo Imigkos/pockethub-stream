@@ -1,11 +1,9 @@
-PocketHub 0.7: AMOLED theme, secondary colours and snappier UI
-- New AMOLED theme: true black background, pearl focus and violet selection. Unlit pixels save power on OLED screens.
-- Every theme now has a secondary colour. Focus uses the accent; the current choice (theme, filter, settings category, progress) uses the secondary.
-- Short, quick animations: theme colours crossfade, screens rise in, focused tiles spring. Reduced motion turns them all off.
-- PC status no longer flashes "Checking" when you return to Home.
-- Appearance and device settings now apply during a wake. Only connection changes wait, with a message.
-- Confirmations like "Settings saved" show briefly and clear themselves. Errors still need OK.
-- App tiles fill their grid evenly. Dialogs use the full screen height before scrolling.
-- Console picker shows your position with L2 / R2 hints.
-- Larger small text, theme-aware tile colours, storage shown like Android, consistent "PocketHub" name.
-- The console position row is no longer cut off on short screens.
+PocketHub 0.8: Continue on Home and quicker controls
+- Home now shows Continue: your last emulated game with its cover, one press to resume. Pinned apps stay on the Pinned shelf in Browse apps.
+- Y opens the quick menu as a side panel. Adjust volume and brightness right there with left and right.
+- Away from home with no VPN, the Playnite card offers Connect Tailscale instead of a wake that cannot reach the PC.
+- L1 / R1 jump by letter in Browse apps.
+- A short buzz when the PC is ready.
+- Button hints appear only after a few idle seconds, then fade.
+- PC status checks pause off-screen and slow down when nothing changes, saving battery.
+- Smoother controls: device reads moved off the main thread and one input path for shortcuts.

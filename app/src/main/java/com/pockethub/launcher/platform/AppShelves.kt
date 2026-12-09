@@ -33,6 +33,25 @@ fun shelfApps(apps: List<InstalledApp>, pins: Set<String>, recent: List<String>,
     }
 }
 
+/**
+ * L1 / R1 in Browse apps: the index of the first app in the next (or previous) letter group,
+ * or null at either end. Digits and symbols share one "#" group.
+ */
+fun letterJump(apps: List<InstalledApp>, selected: String?, direction: Int): Int? {
+    if (apps.isEmpty() || direction == 0) return null
+    fun initial(index: Int) = apps[index].label.trim().firstOrNull()?.uppercaseChar()?.takeIf { it.isLetter() } ?: '#'
+    val current = apps.indexOfFirst { it.component == selected }.coerceAtLeast(0)
+    val letter = initial(current)
+    if (direction > 0) return (current + 1 until apps.size).firstOrNull { initial(it) != letter }
+    var start = current
+    while (start > 0 && initial(start - 1) == letter) start--
+    if (start == 0) return null
+    val previous = initial(start - 1)
+    var index = start - 1
+    while (index > 0 && initial(index - 1) == previous) index--
+    return index
+}
+
 fun orderedPinnedApps(apps: List<InstalledApp>, pins: Set<String>, order: List<String>): List<InstalledApp> {
     val installed = apps.associateBy { it.component }
     return PinnedOrder.resolve(pins, order, apps.map { it.component }).mapNotNull(installed::get)

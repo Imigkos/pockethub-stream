@@ -75,6 +75,21 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             throw e
         }
     }
+    /**
+     * Home's Continue tile needs the recent games. Scan the local folder once, quietly: no server traffic,
+     * no busy flag, and a real operation started meanwhile wins.
+     */
+    fun warm() {
+        if (lastLocalRead != 0L || mutableState.value.busy) return
+        viewModelScope.launch {
+            try {
+                val snapshot = library.read()
+                if (mutableState.value.busy || lastLocalRead != 0L) return@launch
+                apply(snapshot)
+                if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false)
+            } catch (e: Exception) { if (e is CancellationException) throw e } // Emulation reports folder problems itself.
+        }
+    }
     fun enterLibrary() { libraryVisible = true; refreshLibrary(false) }
     fun refreshLibrary(force: Boolean = true) {
         if (mutableState.value.busy) return
@@ -139,7 +154,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         try {
             var lastPercent = -1L
             val installed = store.download(game) { bytes, phase ->
-                val percent = bytes * 100 / game.size
+                val percent = bytes * 100 / game.size.coerceAtLeast(1)
                 if (percent != lastPercent || phase != mutableTransfer.value.phase) {
                     lastPercent = percent; mutableTransfer.value = RomTransfer(entry.key, bytes, game.size, phase)
                 }

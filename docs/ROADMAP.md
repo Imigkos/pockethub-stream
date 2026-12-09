@@ -35,7 +35,9 @@ Shipped next in the 0.6 series (see [changelog](../CHANGELOG.md)): AMOLED true-b
 
 Then address remaining clipping/font-scale issues, controller disconnect/reconnect, configurable stick dead zone/repeat speed with reset, and button-label layout choices. A restrained artwork-accent theme can follow; keep animation brief and selection-driven, with static backgrounds as the default. Do not add a permanent bottom button bar or fill Home with dashboards.
 
-Home should retain one dominant Playnite action and a tidy favorites area. Show accurate PC readiness/connection information; do not infer a live stream or current PC game merely because Artemis opened. Custom Playnite hero artwork is useful without requiring a new streaming API.
+Shipped as app version 0.8 (release versions no longer follow these milestone numbers): Home's favorites area became a Continue tile for the last emulated game, the quick menu became a side panel with inline volume and brightness, the Playnite card offers Connect Tailscale when away without VPN, L1/R1 letter jump, idle-only button hints, and status polling that pauses off-screen and backs off when stable.
+
+Home should retain one dominant Playnite action and a Continue tile; pinned apps live in Browse apps. Show accurate PC readiness/connection information; do not infer a live stream or current PC game merely because Artemis opened. Custom Playnite hero artwork is useful without requiring a new streaming API.
 
 ## 0.7.x: emulation and offline library
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -26,6 +27,8 @@ import com.pockethub.launcher.platform.shelfApps
 import com.pockethub.launcher.platform.searchApps
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import com.pockethub.launcher.platform.letterJump
 
 @Composable
 internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrder: List<String>, recent: List<String>, shelf: AppShelf,
@@ -33,14 +36,24 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
     clearRecent: () -> Unit, actions: (String) -> Unit, events: Flow<Int>, shortcutsEnabled: Boolean, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val shelfItems = remember(apps, pins, pinOrder, recent, shelf) { shelfApps(apps, pins, recent, shelf, pinOrder) }
     val visible = remember(shelfItems, query) { searchApps(shelfItems, query) }
     val stepShelf by rememberUpdatedState(onStepShelf)
+    val grid = rememberLazyGridState()
+    val jump by rememberUpdatedState<(Int) -> Unit> { direction ->
+        letterJump(visible, selected, direction)?.let { index ->
+            select(visible[index].component)
+            if (grid.layoutInfo.visibleItemsInfo.none { it.index == index }) scope.launch { grid.scrollToItem(index) }
+        }
+    }
     LaunchedEffect(events, shortcutsEnabled, searching) {
         events.collect { code ->
             if (shortcutsEnabled && !searching) when (code) {
                 KeyEvent.KEYCODE_BUTTON_L2 -> stepShelf(-1)
                 KeyEvent.KEYCODE_BUTTON_R2 -> stepShelf(1)
+                KeyEvent.KEYCODE_BUTTON_L1 -> jump(-1)
+                KeyEvent.KEYCODE_BUTTON_R1 -> jump(1)
             }
         }
     }
@@ -64,7 +77,7 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
             Text(if (query.isNotBlank()) "Try a name or package, or clear the search." else when (shelf) { AppShelf.PINNED -> "Press X to pin, or hold an app for its actions."; AppShelf.RECENT -> "Apps opened through PocketHub appear here, most recent first."; AppShelf.ALL -> "Restore hidden apps in Settings > Appearance." }, color = Muted, fontSize = 13.sp)
             if (shelf != AppShelf.ALL) HubButton("Show all apps", { chooseShelf(AppShelf.ALL) })
         } else LazyVerticalGrid(columns = GridCells.Adaptive(126.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth()) {
+            contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth(), state = grid) {
             items(visible, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { select(app.component) }, { open(app.component) }, { pin(app.component) }, actions = { actions(app.component) }) }
         }
     }

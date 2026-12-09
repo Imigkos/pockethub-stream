@@ -36,6 +36,21 @@ class PcStatusMonitorTest {
         assertEquals(PcPower.ON, monitor.state.value.power)
         advanceTimeBy(100); runCurrent(); assertEquals(PcPower.OFF, monitor.state.value.power)
     }
+    @Test fun stableReadingsSlowDownAndAChangeSpeedsUpAgain() = runTest {
+        val monitor = PcStatusMonitor(backgroundScope)
+        var power = PcPower.ON
+        var calls = 0
+        monitor.start(1_000, stableIntervalMs = 10_000, settleAfter = 2) { calls++; PcStatus(power) }
+        runCurrent()                                   // 1st reading (changed from Checking)
+        advanceTimeBy(1_000); runCurrent()             // 2nd, unchanged once
+        advanceTimeBy(1_000); runCurrent()             // 3rd, unchanged twice: now slow
+        assertEquals(3, calls)
+        advanceTimeBy(5_000); runCurrent(); assertEquals(3, calls)
+        power = PcPower.OFF
+        advanceTimeBy(5_000); runCurrent(); assertEquals(4, calls)
+        assertEquals(PcPower.OFF, monitor.state.value.power)
+        advanceTimeBy(1_000); runCurrent(); assertEquals(5, calls) // changed reading restores the fast rate
+    }
     @Test fun failedNetworkIsUnknownAndRecoversOnNextPoll() = runTest {
         val monitor = PcStatusMonitor(backgroundScope)
         var fail = true

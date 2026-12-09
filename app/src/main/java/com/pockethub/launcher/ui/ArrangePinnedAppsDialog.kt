@@ -23,7 +23,7 @@ internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, In
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { apps.isNotEmpty() }, focusConfirm = apps.isEmpty(),
         title = { Text("Arrange pinned apps") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Left / right moves the focused app. A moves it later. The home screen and Pinned shelf share this order.", color = Muted, fontSize = 12.sp)
+                Text("Left / right moves the focused app. A moves it later. This is the order of the Pinned shelf.", color = Muted, fontSize = 12.sp)
                 if (apps.isEmpty()) Text("Pin an app from Apps first.", color = Muted)
                 apps.forEachIndexed { index, app -> key(app.component) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

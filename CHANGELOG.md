@@ -1,8 +1,28 @@
 # Changelog
 
-PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.7`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
+PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.8`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. hserver's publisher picks up a signed main build once its console checks pass, and the phone shows it under Settings > Updates with the text from `release-notes.md`.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series. The roadmap's milestone numbers no longer decide version names.
+
+## 0.8: Continue on Home, quicker controls and a cleanup
+
+### Added
+- **Continue on Home.** The pinned-apps grid on Home is replaced by a Continue tile: the last emulated game with its cover, ready with one press. Before any game is played it opens Emulation. Pinned apps still live on the Pinned shelf in Browse apps.
+- **Quick menu side panel.** Y opens a panel on the right edge instead of a centred dialog. Volume and brightness adjust inline with ← / → and show a level bar; the − / + buttons stay for touch. The separate adjust dialogs are gone, here and in Settings > Device.
+- **Connect Tailscale on the Playnite card.** Away from home with no VPN on, the main action reads "Connect Tailscale" instead of a wake that cannot reach the PC.
+- **Letter jump.** L1 / R1 in Browse apps jump to the next or previous starting letter.
+- **Ready buzz.** A short vibration when the PC is ready, so you can put the handheld down during a long wake.
+- **Idle hints.** Button hints for the current page fade in after six idle seconds and fade out again, so they never hold the same OLED pixels.
+
+### Faster
+- PC status checks run only on Home and Settings, and slow from every 5 s to every 30 s after three identical readings. Any change speeds them up again.
+- Volume, brightness and network reads run off the main thread.
+
+### Cleaned up
+- One controller path: START, Y, L1 and R1 reach screens only through MainActivity's shortcut events. The duplicate per-screen key handlers are removed.
+- Home, Settings and the app root each keep one overlay or dialog state instead of a flag per dialog.
+- View-model actions share one error helper instead of repeated try / catch blocks.
+- Home moved to its own file; unused parameters, functions and branches removed.
 
 ## 0.7: AMOLED theme and UI polish
 

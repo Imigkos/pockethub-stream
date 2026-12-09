@@ -4,7 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 
-internal data class DeviceNetworkState(val connection: String = "Network status unavailable", val vpn: String = "VPN status unavailable") {
+internal data class DeviceNetworkState(val connection: String = "Network status unavailable", val vpn: String = "VPN status unavailable",
+    val vpnActive: Boolean? = null) {
     companion object {
         @Suppress("DEPRECATION")
         fun read(context: Context): DeviceNetworkState = try {
@@ -21,7 +22,7 @@ internal data class DeviceNetworkState(val connection: String = "Network status 
                 else -> "Connected network"
             }
             val vpn = manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
-            DeviceNetworkState(connection, if (vpn) "Android VPN detected" else "No Android VPN detected")
+            DeviceNetworkState(connection, if (vpn) "Android VPN detected" else "No Android VPN detected", vpn)
         } catch (_: Exception) { DeviceNetworkState() }
     }
 }

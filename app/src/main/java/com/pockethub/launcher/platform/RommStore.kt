@@ -188,6 +188,5 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             client.cover(base, token(base), game.copy(cover = path), file)
         }
     }
-    fun cleanupStage() { File(root, "download.part").delete() }
     fun cancelDownload() = client.cancelDownload()
 }

@@ -1,13 +1,8 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.pockethub.launcher.ui
 
-import android.app.Activity
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,12 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,44 +24,50 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import com.pockethub.core.ConnectionMode
-import com.pockethub.core.PcPower
-import com.pockethub.core.PcStatus
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pockethub.core.WakePhase
+import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.Toast
-import com.pockethub.launcher.data.HubSettings
-import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
+
+/** Top-level screens. Settings remembers where it was opened from. */
+internal enum class Page { HOME, APPS, EMULATION, SETTINGS }
+
+/** At most one overlay is open; while one is, page shortcuts stay off. */
+private sealed interface Overlay {
+    data object Quick : Overlay
+    data object Tailscale : Overlay
+    data class AppActions(val component: String) : Overlay
+    data class Arrange(val component: String?) : Overlay
+}
 
 @Composable
 fun HubApp(model: HubViewModel) {
     val config by model.settings.collectAsStateWithLifecycle()
     ConsoleTheme(config.theme, config.reducedMotion, config.navigationSounds) {
+        val gba: GbaViewModel = viewModel()
         val apps by model.apps.collectAsStateWithLifecycle()
         val hiddenApps by model.hiddenApps.collectAsStateWithLifecycle()
         val libraryShelf by model.libraryShelf.collectAsStateWithLifecycle()
-        val libraryApps = remember(apps, hiddenApps) { com.pockethub.launcher.platform.curatedApps(apps, hiddenApps) }
+        val libraryApps = remember(apps, hiddenApps) { curatedApps(apps, hiddenApps) }
         val pins by model.favorites.collectAsStateWithLifecycle()
         val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
         val recentApps by model.recentApps.collectAsStateWithLifecycle()
@@ -79,132 +75,150 @@ fun HubApp(model: HubViewModel) {
         val wake by model.wake.state.collectAsStateWithLifecycle()
         val status by model.pcStatus.collectAsStateWithLifecycle()
         val route by model.resolvedLocation.collectAsStateWithLifecycle()
+        val device by model.device.collectAsStateWithLifecycle()
         val message by model.message.collectAsStateWithLifecycle()
         val toast by model.toast.collectAsStateWithLifecycle()
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
-        var page by rememberSaveable { mutableStateOf("Home") }
+
+        var page by rememberSaveable { mutableStateOf(Page.HOME) }
+        var settingsReturn by rememberSaveable { mutableStateOf(Page.HOME) }
+        var settingsCategory by rememberSaveable { mutableStateOf(SettingsCategory.DEVICE) }
+        var homeFocus by rememberSaveable { mutableStateOf(HomeFocus.PLAYNITE) }
+        var selectedApp by rememberSaveable { mutableStateOf<String?>(null) }
+        var overlay by remember { mutableStateOf<Overlay?>(null) }
         val pageStates = rememberSaveableStateHolder()
-        LaunchedEffect(page) { if (page == "GBA") page = "Emulation" }
-        var settingsReturn by rememberSaveable { mutableStateOf("Home") }
-        var settingsCategory by rememberSaveable { mutableStateOf("Device") }
-        var quick by remember { mutableStateOf(false) }
-        var tailscale by remember { mutableStateOf(false) }
-        var appActions by remember { mutableStateOf<String?>(null) }
-        var arrangeFor by remember { mutableStateOf<String?>(null) }
-        var selected by rememberSaveable { mutableStateOf<String?>("pc-game") }
-        var homeSelection by rememberSaveable { mutableStateOf("pc-game") }
+        val shortcutsEnabled = overlay == null && message == null
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
-        val actionApp = apps.firstOrNull { it.component == appActions }
-        val overlayOpen = quick || tailscale || appActions != null || arrangeFor != null || message != null
-        fun showAppActions(component: String) { selected = component; if (page == "Home") homeSelection = component; appActions = component }
-        fun settings(category: String = "Device") { settingsReturn = page; model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
-        LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
+
+        fun openSettings(category: SettingsCategory = SettingsCategory.DEVICE) {
+            settingsReturn = page; model.wake.cancel(); settingsCategory = category; overlay = null; page = Page.SETTINGS
+        }
+        // Status checks only run where the status is shown.
+        LaunchedEffect(page) { model.showingStatus(page == Page.HOME || page == Page.SETTINGS) }
+        // START and Y arrive through MainActivity's single controller path.
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
-                if (page != "Settings" && !overlayOpen) when (code) {
-                    KeyEvent.KEYCODE_BUTTON_Y -> quick = true
-                    KeyEvent.KEYCODE_BUTTON_START -> settings()
+                if (page != Page.SETTINGS && overlay == null && message == null) when (code) {
+                    KeyEvent.KEYCODE_BUTTON_Y -> overlay = Overlay.Quick
+                    KeyEvent.KEYCODE_BUTTON_START -> openSettings()
                 }
             }
         }
+        val view = LocalView.current
         LaunchedEffect(wake.phase, wake.attempt) {
-            if (wake.phase in listOf(WakePhase.READY, WakePhase.HANDED_OFF)) { delay(3_500); model.wake.reset() }
+            if (wake.phase in listOf(WakePhase.READY, WakePhase.HANDED_OFF)) {
+                // A short buzz so you can put the handheld down during a long wake.
+                if (wake.phase == WakePhase.READY) view.performHapticFeedback(
+                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS)
+                delay(3_500); model.wake.reset()
+            }
         }
-        LaunchedEffect(page, libraryApps, pins) {
-            if (page == "Home" && homeSelection !in setOf("pc-game", "home-apps", "home-emulation") && libraryApps.none { it.component == homeSelection && it.component in pins }) homeSelection = "pc-game"
-            if (page == "Apps" && libraryApps.none { it.component == selected }) selected = libraryApps.firstOrNull()?.component
+        LaunchedEffect(apps, overlay) {
+            val open = overlay
+            if (open is Overlay.AppActions && apps.none { it.component == open.component }) overlay = null
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importGame) }
         val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importWallpaper) }
-        val context = LocalContext.current
-        DisposableEffect(context, config.keepAwake) {
-            val window = (context as? Activity)?.window
-            if (config.keepAwake) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
-        }
-        BackHandler(enabled = page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && (wake.busy || page != "Home")) {
-            if (wake.busy) model.wake.cancel() else page = "Home"
+        KeepScreenOn(config.keepAwake)
+        BackHandler(enabled = page != Page.SETTINGS && overlay == null && (wake.busy || page != Page.HOME)) {
+            if (wake.busy) model.wake.cancel() else page = Page.HOME
         }
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
-            Box(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
-                val code = key.nativeKeyEvent.keyCode
-                if (page != "Settings" && !overlayOpen && code in listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
-                    if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) when (code) {
-                                KeyEvent.KEYCODE_BUTTON_Y -> quick = true
-                        KeyEvent.KEYCODE_BUTTON_START -> settings()
-                    }
-                    true
-                } else false
-            }) {
+            Box(Modifier.fillMaxSize()) {
                 ConsoleBackdrop(wallpaper, config.artworkDimPercent)
-                Entrance(page) { if (page == "Settings") {
-                    SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
+                val header = @Composable { ConsoleHeader(update.release != null, { overlay = Overlay.Quick }, { openSettings() }) }
+                Entrance(page) {
+                    if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
-                } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (page != "Emulation") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            ConsoleHeader(update.release != null, { quick = true }, { settings() })
-                        }
-                        if (page == "Home") {
-                            Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                PlayniteHero(status, config, route, wake.busy, game != null, homeSelection == "pc-game", { homeSelection = "pc-game" }, {
-                                    if (!config.demo && (game == null || status.power == PcPower.NOT_CONFIGURED)) settings("Advanced") else model.play()
-                                }, Modifier.weight(0.54f).fillMaxHeight())
-                                Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("Pinned apps", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
-                                        if (orderedPins.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
-                                            Text("Keep your favorites close.", fontSize = 19.sp)
-                                            Spacer(Modifier.height(8.dp))
-                                            Text("Open Browse apps and press X to pin.", color = Muted, fontSize = 12.sp)
-                                        } else LazyVerticalGrid(columns = GridCells.Adaptive(100.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                                            contentPadding = PaddingValues(4.dp), modifier = Modifier.weight(1f)) {
-                                            items(orderedPins, key = { it.component }) { app ->
-                                                AppTile(app, true, homeSelection == app.component, { homeSelection = app.component }, { model.openApp(app.component) },
-                                                    { model.pin(app.component) }, height = 94.dp, compact = true, actions = { showAppActions(app.component) })
-                                            }
-                                        }
+                    else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (page != Page.EMULATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { header() }
+                        val body = Modifier.weight(1f).fillMaxWidth()
+                        when (page) {
+                            Page.HOME -> {
+                                val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
+                                HomeScreen(gba, status, config, route, action, homeFocus, { homeFocus = it }, onHero = {
+                                    when (action) {
+                                        HeroAction.SET_UP_PLAYNITE, HeroAction.SET_UP_CONNECTION -> openSettings(SettingsCategory.ADVANCED)
+                                        HeroAction.CONNECT_TAILSCALE -> model.tailscale(true)
+                                        else -> model.play()
                                     }
-                                    Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        HomeDestination("Browse apps", "apps", homeSelection == "home-apps", { homeSelection = "home-apps" }, { homeSelection = "home-apps"; page = "Apps" }, Modifier.weight(1f).fillMaxHeight())
-                                        HomeDestination("Emulation", "emulation", homeSelection == "home-emulation", { homeSelection = "home-emulation" }, { homeSelection = "home-emulation"; page = "Emulation" }, Modifier.weight(1f).fillMaxHeight())
-                                    }
-                                }
+                                }, onContinue = { played ->
+                                    if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
+                                }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body)
                             }
-                        } else if (page == "Emulation") {
-                            pageStates.SaveableStateProvider("emulation") {
-                                EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") },
-                                    events = model.controllerEvents, shortcutsEnabled = !overlayOpen,
-                                    chrome = { ConsoleHeader(update.release != null, { quick = true }, { settings() }) })
+                            Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
+                                EmulationLibraryPane(body, onSettings = { openSettings(SettingsCategory.EMULATION) }, model = gba,
+                                    events = model.controllerEvents, shortcutsEnabled = shortcutsEnabled, chrome = header)
                             }
-                        } else {
-                            AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
-                                model.controllerEvents, !overlayOpen,
-                                Modifier.weight(1f).fillMaxWidth())
+                            else -> AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf,
+                                selectedApp, { selectedApp = it }, model::openApp, model::pin, model::clearRecentApps,
+                                { selectedApp = it; overlay = Overlay.AppActions(it) }, model.controllerEvents, shortcutsEnabled, body)
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                     }
-                } }
-                ToastBar(toast, model::dismissToast, Modifier.align(Alignment.BottomCenter))
+                }
+                Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ToastBar(toast, model::dismissToast, Modifier)
+                    if (shortcutsEnabled && toast == null) IdleHint(page, model.inputs)
+                }
             }
         }
-        if (quick) QuickControls(model, config, { quick = false }, { quick = false; tailscale = true }, { settings() })
-        if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }
-        if (actionApp != null) AppActionsDialog(actionApp, orderedPins.indexOfFirst { it.component == actionApp.component }.takeIf { it >= 0 }, orderedPins.size,
-            { appActions = null; model.openApp(actionApp.component) }, { appActions = null; model.pin(actionApp.component) },
-            { model.moveFavorite(actionApp.component, it) }, { appActions = null; arrangeFor = actionApp.component },
-            { appActions = null; model.openAppInfo(actionApp.component) }, { appActions = null; model.hideApp(actionApp.component) }, { appActions = null })
-        if (arrangeFor != null) ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, arrangeFor) { arrangeFor = null }
-        if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") }, text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
+        when (val open = overlay) {
+            Overlay.Quick -> QuickControls(model, config, { overlay = null }, { overlay = Overlay.Tailscale }, { openSettings() })
+            Overlay.Tailscale -> TailscaleDialog(model, config.demo) { overlay = null }
+            is Overlay.AppActions -> apps.firstOrNull { it.component == open.component }?.let { app ->
+                val close = { overlay = null }
+                AppActionsDialog(app, orderedPins.indexOfFirst { it.component == app.component }.takeIf { it >= 0 }, orderedPins.size,
+                    { close(); model.openApp(app.component) }, { close(); model.pin(app.component) },
+                    { model.moveFavorite(app.component, it) }, { overlay = Overlay.Arrange(app.component) },
+                    { close(); model.openAppInfo(app.component) }, { close(); model.hideApp(app.component) }, close)
+            }
+            is Overlay.Arrange -> ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, open.component) { overlay = null }
+            null -> Unit
+        }
+        if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") },
+            text = { Text(message.orEmpty()) }, confirmButton = { TextButton(onClick = model::dismissMessage) { Text("OK") } })
+    }
+}
+
+@Composable
+private fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        view.keepScreenOn = enabled
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/**
+ * Button hints that appear only after a few idle seconds and fade again, so they teach the
+ * shortcuts without holding the same OLED pixels lit. Any key press hides them.
+ */
+@Composable
+private fun IdleHint(page: Page, inputs: Flow<Unit>) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(page, inputs) {
+        merge(flowOf(Unit), inputs).collectLatest {
+            visible = false
+            delay(6_000); visible = true
+            delay(8_000); visible = false
+        }
+    }
+    val hint = when (page) {
+        Page.HOME -> "A  Open      Y  Quick menu      Start  Settings"
+        Page.APPS -> "X  Pin      Select  Actions      L1 / R1  Jump by letter      L2 / R2  Shelf"
+        Page.EMULATION -> "X  Favorite      Select  Actions      L2 / R2  Console"
+        Page.SETTINGS -> "L1 / R1  Category      ← / →  Adjust      B  Back"
+    }
+    AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
+        Text(hint, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 10.dp))
     }
 }
 
 @Composable
 private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
     val p = LocalConsolePalette.current
-    // Let the GPU idle when the user stops moving.
     val glow = 0.16f
     Box(Modifier.fillMaxSize().background(p.background)) {
         if (wallpaper != null) Image(wallpaper, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -212,7 +226,9 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
             drawCircle(p.glow.copy(alpha = glow), size.width * 0.5f, Offset(size.width * 0.70f, size.height * 0.4f))
             drawCircle(p.accent.copy(alpha = 0.035f), size.width * 0.28f, Offset(size.width * 0.80f, size.height * 0.80f))
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = if (wallpaper == null) 0.1f else artworkDimPercent / 100f), p.background.copy(alpha = 0.92f)))))
+        val middle = if (wallpaper == null) 0.1f else artworkDimPercent / 100f
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = middle), p.background.copy(alpha = 0.92f)))))
     }
 }
 
@@ -222,46 +238,6 @@ private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () ->
         BatteryIndicator()
         ChromeButton("menu", "Quick menu", quick)
         ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
-    }
-}
-
-@Composable
-private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocation?, busy: Boolean, configured: Boolean,
-    selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val p = LocalConsolePalette.current
-    val color = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
-    val label = when (status.power) { PcPower.ON -> "PC on"; PcPower.OFF -> "Off or asleep"; PcPower.WAKING -> "Starting"; PcPower.CHECKING -> "Checking"; PcPower.UNKNOWN -> "Status unknown"; PcPower.DEMO -> "Demo"; PcPower.NOT_CONFIGURED -> "Setup needed" }
-    TileFocus(selected, onFocus, modifier) { base, focused ->
-        BoxWithConstraints(base.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.45f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) p.accent else p.foreground.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
-            .combinedClickable(enabled = !busy, onClick = onClick)) {
-            val compact = maxHeight < 210.dp
-            Canvas(Modifier.fillMaxSize()) {
-                val center = Offset(size.width * 0.85f, size.height * 0.5f)
-                drawCircle(p.secondary.copy(alpha = 0.05f), size.height * 0.7f, center)
-                drawCircle(p.secondary.copy(alpha = 0.08f), size.height * 0.48f, center)
-                drawPath(Path().apply { moveTo(center.x - 12.dp.toPx(), center.y - 34.dp.toPx()); lineTo(center.x + 34.dp.toPx(), center.y); lineTo(center.x - 12.dp.toPx(), center.y + 34.dp.toPx()); close() }, p.accent.copy(alpha = 0.16f))
-            }
-            Column(Modifier.fillMaxSize().padding(if (compact) 18.dp else 28.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(color, CircleShape)); Spacer(Modifier.width(7.dp))
-                    Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text(if (config.demo) "Preview" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto, " else ""}${route?.label ?: "detecting"}", color = p.muted, fontSize = 11.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
-                    if (!compact) Text("Your PC library", color = p.muted, fontSize = 12.sp)
-                    Text("Playnite", color = p.foreground, fontSize = if (compact) 34.sp else 48.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.6).sp, maxLines = 1)
-                    if (!compact) Text("Pick up where you left off.", color = p.muted, fontSize = 13.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.background(p.accent, RoundedCornerShape(12.dp)).padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 13.dp)) {
-                        Text(when { busy -> "Preparing…"; !configured && !config.demo -> "Set up Playnite"; status.power == PcPower.NOT_CONFIGURED -> "Set up connection"; status.streamReady -> "Play now"; else -> "Wake & Play" }, color = p.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                    }
-                    if (!compact) Text(status.detail, color = p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
     }
 }
 

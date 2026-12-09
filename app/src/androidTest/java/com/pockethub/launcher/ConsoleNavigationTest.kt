@@ -206,10 +206,11 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_Y)
         rule.onNodeWithText("Quick menu").assertExists()
         screenshot("quick-menu")
-        key(KeyEvent.KEYCODE_BUTTON_A)
-        rule.onNodeWithText("Volume").assertExists()
-        key(KeyEvent.KEYCODE_BUTTON_B)
-        rule.onNodeWithText("Quick menu").assertExists()
+        rule.onNodeWithText("Media volume").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A) // levels adjust inline: A opens nothing
+        rule.onNodeWithText("Media volume").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNodeWithText("Media volume").assertIsFocused()
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
     }
@@ -682,10 +683,6 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         key(KeyEvent.KEYCODE_BUTTON_B)
-        val leading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
-        val following = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
-        check(leading.left < following.left || leading.top < following.top)
-        screenshot("home-pin-order")
         openApps(); shelf(AppShelf.PINNED)
         val shelfLeading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
         val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
@@ -769,6 +766,7 @@ class ConsoleNavigationTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasText("Close") and isFocused()).fetchSemanticsNodes().size == 1 }
         check(installed.all { it.component in model.favorites.value })
         key(KeyEvent.KEYCODE_BUTTON_B); key(KeyEvent.KEYCODE_BUTTON_B)
+        openApps(); shelf(AppShelf.PINNED)
         installed.forEach { rule.onNodeWithTag("app:${it.component}").assertExists() }
     }
     @Test fun controllerGuideScrollsAndReturnsToItsParentMenu() = evidence("guide") {
@@ -799,14 +797,14 @@ class ConsoleNavigationTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
         key(KeyEvent.KEYCODE_BUTTON_SELECT)
         visible("Open app")
-        rule.onNodeWithText("Unpin from home").assertExists()
+        rule.onNodeWithText("Unpin").assertExists()
         rule.onNodeWithText("Android app settings").assertExists()
         screenshot("app-actions")
         key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_BUTTON_A)
         rule.waitUntil(5_000) { app.component !in model.favorites.value && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
         key(KeyEvent.KEYCODE_BUTTON_SELECT)
-        rule.onNodeWithText("Pin to home").assertExists()
+        rule.onNodeWithText("Pin").assertExists()
         key(KeyEvent.KEYCODE_DPAD_DOWN); key(KeyEvent.KEYCODE_BUTTON_A)
         rule.waitUntil(5_000) { app.component in model.favorites.value && model.favoriteOrder.value.lastOrNull() == app.component }
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
@@ -824,6 +822,7 @@ class ConsoleNavigationTest {
         rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithText("Playnite").assertExists()
+        openApps()
         hold(tag)
         visible("Open app")
         rule.onNodeWithText("Android app settings").assertExists()

@@ -21,21 +21,28 @@ class PcStatusMonitor(private val scope: CoroutineScope) {
     private var job: Job? = null
     private var generation = 0L
 
-    /** [keepLast] shows the previous reading until the first new one arrives; use it when the target is unchanged. */
-    fun start(intervalMs: Long = 5_000, keepLast: Boolean = false, observe: suspend () -> PcStatus) {
-        require(intervalMs >= 100)
+    /**
+     * Polls every [intervalMs]; after [settleAfter] identical readings it slows to [stableIntervalMs]
+     * and returns to the fast rate as soon as a reading changes. [keepLast] shows the previous reading
+     * until the first new one arrives; use it when the target is unchanged.
+     */
+    fun start(intervalMs: Long = 5_000, keepLast: Boolean = false, stableIntervalMs: Long = 30_000, settleAfter: Int = 3,
+        observe: suspend () -> PcStatus) {
+        require(intervalMs >= 100 && stableIntervalMs >= intervalMs)
         stop()
         val id = ++generation
         if (!keepLast) mutable.value = PcStatus()
         job = scope.launch {
+            var unchanged = 0
             while (true) {
                 val next = try { observe() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { PcStatus(PcPower.UNKNOWN, detail = "Status unavailable. Check your connection.") }
                 currentCoroutineContext().ensureActive()
                 if (id != generation) return@launch
+                unchanged = if (next == mutable.value) unchanged + 1 else 0
                 mutable.value = next
-                delay(intervalMs)
+                delay(if (unchanged >= settleAfter) stableIntervalMs else intervalMs)
             }
         }
     }

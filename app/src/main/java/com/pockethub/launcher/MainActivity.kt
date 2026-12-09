@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
     // Android's normal dispatch; no restricted helper or system input API is used.
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2)) {
+        if (event.action == KeyEvent.ACTION_DOWN) model.onInput()
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             if (event.repeatCount == 0) {
                 val direction = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
                 val step = shelfTriggers.getOrPut(event.deviceId) { ShelfTriggers() }.button(direction, event.action == KeyEvent.ACTION_DOWN)
@@ -81,12 +82,10 @@ class MainActivity : ComponentActivity() {
             }
             return true
         }
-        if (event.keyCode in listOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_START,
-                KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1,
-                KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)) window.decorView.requestFocusFromTouch()
+        if (event.keyCode in focusKeys) window.decorView.requestFocusFromTouch()
         when (event.keyCode) {
-            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y,
-            KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1 -> {
+            // The only route for these shortcuts: screens collect them from HubViewModel.controllerEvents.
+            in shortcutKeys -> {
                 if (event.action == KeyEvent.ACTION_UP) model.controllerShortcut(event.keyCode)
                 return true
             }
@@ -130,8 +129,13 @@ class MainActivity : ComponentActivity() {
         }
         return true
     }
+    private companion object {
+        val shortcutKeys = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
+        val focusKeys = shortcutKeys + setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)
+    }
     private fun sendDirection(key: Int) {
         // Generated stick navigation belongs only to this Activity's own view tree.
+        model.onInput()
         window.decorView.requestFocusFromTouch()
         window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
         window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))

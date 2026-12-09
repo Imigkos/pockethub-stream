@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -116,6 +117,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
     private val updateAuthRevision = MutableStateFlow(0)
     private val foreground = MutableStateFlow(false)
+    /** True while a screen that shows PC status is open; polling stops elsewhere. */
+    private val statusShown = MutableStateFlow(true)
+    fun showingStatus(shown: Boolean) { statusShown.value = shown }
+    private val mutableInputs = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Every controller press; drives idle-only hints. */
+    val inputs = mutableInputs.asSharedFlow()
+    fun onInput() { mutableInputs.tryEmit(Unit) }
     private val authRevision = MutableStateFlow(0)
     private val statusMonitor = PcStatusMonitor(viewModelScope)
     private var lastStatusInputs: Any? = null
@@ -132,7 +140,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
         artwork { mutableWallpaper.value = wallpaperStore.load() }
         viewModelScope.launch {
-            combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(), foreground, authRevision) { config, hostUuid, visible, _ ->
+            combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(),
+                combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision) { config, hostUuid, visible, _ ->
                 Triple(config, hostUuid, visible)
             }.collect { (config, hostUuid, visible) ->
                 // Returning to PocketHub re-checks without flashing "Checking"; only new connection inputs clear the status.
@@ -195,28 +204,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         diagnosticsGeneration++; diagnosticsJob?.cancel()
         mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = false)
     }
-    fun selectLocation(location: PlayLocation) {
-        if (wake.state.value.busy || location == settings.value.location) return
-        viewModelScope.launch {
-            try { repository.update { it.copy(location = location, connectionMode = if (location == PlayLocation.HOME) ConnectionMode.HOME else ConnectionMode.REMOTE) }; wake.reset() }
-            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not change play location") }
-        }
-    }
-
     fun preferences(change: (HubSettings) -> HubSettings) {
         // Appearance and device preferences apply at any time; only route changes wait for a running wake.
         if (wake.state.value.busy && change(settings.value).statusInput() != settings.value.statusInput()) {
             inform("Finish or cancel the wake to change connection settings"); return
         }
-        viewModelScope.launch {
-            try { repository.update(change) }
-            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not save preference") }
-        }
+        launchCatching { repository.update(change) }
     }
-    fun refreshDevice() = action { mutableDevice.value = deviceControls.read() }
-    fun refreshDeviceLevels() = action { mutableDevice.value = deviceControls.readLevels(mutableDevice.value) }
-    fun adjustVolume(delta: Int) = action { deviceControls.volume(delta); refreshDeviceLevels() }
-    fun adjustBrightness(delta: Int) = action { deviceControls.brightness(delta); refreshDeviceLevels() }
+    fun cycleConnectionMode(delta: Int) = preferences {
+        it.copy(connectionMode = ConnectionMode.entries[Math.floorMod(it.connectionMode.ordinal + delta, ConnectionMode.entries.size)])
+    }
+    // Storage, network and settings reads stay off the main thread so focus animations never stall.
+    fun refreshDevice() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.read() } }
+    fun refreshDeviceLevels() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.readLevels(mutableDevice.value) } }
+    fun adjustVolume(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.volume(delta); deviceControls.readLevels(mutableDevice.value) } }
+    fun adjustBrightness(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.brightness(delta); deviceControls.readLevels(mutableDevice.value) } }
     private fun artwork(block: suspend () -> Unit) {
         wallpaperOperations++; mutableWallpaperBusy.value = true
         viewModelScope.launch {
@@ -235,6 +237,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun notify(message: String) { mutableMessage.value = message }
+    /** Runs [block] in the view model scope; a failure shows [failure] (or the error's own message when [failure] is null). */
+    private fun launchCatching(failure: String? = null, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try { block() } catch (e: Exception) { if (e is CancellationException) throw e; notify(failure ?: e.message ?: "Something went wrong") }
+        }
+    }
     fun dismissMessage() { mutableMessage.value = null }
     /** Non-blocking confirmation; use [notify] for failures that need attention. */
     fun inform(text: String) { mutableToast.value = Toast(text, (mutableToast.value?.id ?: 0) + 1) }
@@ -248,34 +256,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not load installed apps") }
         }
     }
-    fun pin(component: String) { viewModelScope.launch {
-        try { repository.toggleFavorite(component, apps.value.map { it.component }) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change pinned apps") }
-    } }
-    fun moveFavorite(component: String, direction: Int) { viewModelScope.launch {
-        try { repository.moveFavorite(component, direction, apps.value.map { it.component }, hiddenApps.value) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not arrange pinned apps") }
-    } }
-    fun resetFavoriteOrder() { viewModelScope.launch {
-        try { repository.resetFavoriteOrder() }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not reset pinned order") }
-    } }
-    fun chooseShelf(shelf: AppShelf) { viewModelScope.launch {
-        try { repository.setLibraryShelf(shelf) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not save app shelf") }
-    } }
-    fun stepShelf(direction: Int) { viewModelScope.launch {
-        try { repository.stepLibraryShelf(direction) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change app shelf") }
-    } }
-    fun hideApp(component: String, hidden: Boolean = true) { viewModelScope.launch {
-        try { repository.setAppHidden(component, hidden) }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not change hidden apps") }
-    } }
-    fun restoreHiddenApps() { viewModelScope.launch {
-        try { repository.restoreHiddenApps() }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not restore hidden apps") }
-    } }
+    fun pin(component: String) = launchCatching("Could not change pinned apps") { repository.toggleFavorite(component, apps.value.map { it.component }) }
+    fun moveFavorite(component: String, direction: Int) = launchCatching("Could not arrange pinned apps") {
+        repository.moveFavorite(component, direction, apps.value.map { it.component }, hiddenApps.value)
+    }
+    fun resetFavoriteOrder() = launchCatching("Could not reset pinned order") { repository.resetFavoriteOrder() }
+    fun chooseShelf(shelf: AppShelf) = launchCatching("Could not save app shelf") { repository.setLibraryShelf(shelf) }
+    fun stepShelf(direction: Int) = launchCatching("Could not change app shelf") { repository.stepLibraryShelf(direction) }
+    fun hideApp(component: String, hidden: Boolean = true) = launchCatching("Could not change hidden apps") { repository.setAppHidden(component, hidden) }
+    fun restoreHiddenApps() = launchCatching("Could not restore hidden apps") { repository.restoreHiddenApps() }
     fun openApp(component: String) = action {
         wake.cancel(); catalog.launch(component)
         viewModelScope.launch {
@@ -283,17 +272,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             catch (e: Exception) { if (e is CancellationException) throw e } // Launch succeeded; history is optional.
         }
     }
-    fun clearRecentApps() { viewModelScope.launch {
-        try { repository.clearRecentApps() }
-        catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not clear recent apps") }
-    } }
+    fun clearRecentApps() = launchCatching("Could not clear recent apps") { repository.clearRecentApps() }
     fun openAppInfo(component: String) = action { wake.cancel(); external.appInfo(component) }
     fun importGame(uri: Uri) {
         wake.cancel()
-        viewModelScope.launch {
-            try { mutableGame.value = external.importGame(uri); inform("Imported ${mutableGame.value?.title}") }
-            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Import failed") }
-        }
+        launchCatching { mutableGame.value = external.importGame(uri); inform("Imported ${mutableGame.value?.title}") }
     }
     fun removeGame() { wake.cancel(); external.removeGame(); mutableGame.value = null }
     fun save(config: HubSettings, bridgeToken: String, updateToken: String, onSaved: () -> Unit) {
@@ -369,6 +352,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
         wake.cancel()
         inform(external.tailscale(connect))
+        // Tailscale applies the request asynchronously; re-read the VPN state so Home updates its action.
+        viewModelScope.launch { delay(2_500); refreshDevice() }
     }
     fun checkUpdates() {
         if (updateJob?.isActive == true) return

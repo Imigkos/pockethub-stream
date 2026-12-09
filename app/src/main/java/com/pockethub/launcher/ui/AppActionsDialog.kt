@@ -30,7 +30,7 @@ internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCou
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsAction("Open app", "Launch this Android app", open, Modifier.focusRequester(first))
-            SettingsAction(if (pinnedPosition == null) "Pin to home" else "Unpin from home", "Also updates the Pinned shelf", togglePin)
+            SettingsAction(if (pinnedPosition == null) "Pin" else "Unpin", "Keeps it on the Pinned shelf in Browse apps", togglePin)
             if (pinnedPosition != null) SettingsAction("Pinned position", "Left / right to move; A opens arrangement", arrange,
                 value = "${pinnedPosition + 1} of $pinnedCount", onAdjust = move)
             SettingsAction("Android app settings", "Storage, permissions and app details", appInfo)
