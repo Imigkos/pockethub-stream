@@ -6,6 +6,7 @@ param(
     [switch]$EnableAutoPublish,
     [switch]$ReplaceGithubToken,
     [switch]$KeepCurrentRelease,
+    [switch]$ShowLibraryToken,
     [switch]$PrepareOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -57,7 +58,7 @@ $apkHash = (Get-FileHash -LiteralPath $seed -Algorithm SHA256).Hash.ToLowerInvar
 if ($embedded -and ($embedded.sha256 -ne $apkHash -or $embedded.versionCode -ne $release.version_code -or $embedded.versionName -ne $release.version -or
     $embedded.signingCertSha256 -ne '106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463' -or $embedded.permanentlySigned -ne $true)) { throw 'Embedded APK release metadata does not match the verified build' }
 }
-foreach ($name in @('server.mjs', 'auto-publisher.mjs', 'artifact.mjs', 'package.json', 'Dockerfile', 'compose.yaml')) {
+foreach ($name in @('server.mjs', 'auto-publisher.mjs', 'artifact.mjs', 'library.mjs', 'package.json', 'Dockerfile', 'compose.yaml')) {
     Copy-Item -LiteralPath (Join-Path $projectRoot ('bridge\' + $name)) -Destination (Join-Path $stage $name)
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Install-HserverUpdater.sh') -Destination (Join-Path $stage 'install.sh')
@@ -72,7 +73,7 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 }
 $bundle = Join-Path (Split-Path -Parent $stage) ($setupId + '.tar.gz')
 # Only these reviewed payload files enter the archive. No keys, tokens or local settings.
-$payload = @('server.mjs','auto-publisher.mjs','artifact.mjs','package.json','Dockerfile','compose.yaml','install.sh','github-check.sh')
+$payload = @('server.mjs','auto-publisher.mjs','artifact.mjs','library.mjs','package.json','Dockerfile','compose.yaml','install.sh','github-check.sh')
 if (-not $KeepCurrentRelease) { $payload += @('seed.apk','seed-release.json') }
 & tar.exe -czf $bundle -C $stage @payload
 if ($LASTEXITCODE -ne 0) { throw 'Could not package the updater' }
@@ -87,6 +88,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Transfer failed. Nothing was deployed.' }
 $remoteCommand = "set -eu; umask 077; mkdir '$setupId'; tar -xzf '$remoteArchive' -C '$setupId'; bash '$setupId/install.sh'"
 if ($ReplaceGithubToken) { $remoteCommand += ' auto-refresh' }
 elseif ($EnableAutoPublish) { $remoteCommand += ' auto' }
+if ($ShowLibraryToken) { $remoteCommand += ' library' }
 & ssh.exe -t $Server $remoteCommand
 if ($LASTEXITCODE -ne 0) { throw 'Server setup did not finish. Keep the output above; do not enter phone settings until it reports VERIFIED.' }
 Write-Output 'Enter the printed update URL and READ TOKEN in PocketHub Settings, save, then check for updates.'

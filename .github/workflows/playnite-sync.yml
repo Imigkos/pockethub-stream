@@ -1,0 +1,23 @@
+name: Playnite sync checks
+on:
+  push:
+    branches: [main]
+    paths: ['playnite/**', 'bridge/**', 'scripts/*PlayniteSync*', '.github/workflows/playnite-sync.yml']
+  pull_request:
+    paths: ['playnite/**', 'bridge/**', 'scripts/*PlayniteSync*', '.github/workflows/playnite-sync.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    # Windows PowerShell 5.1, the version Playnite runs extensions with.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Sync a fake Playnite library to a local bridge
+        shell: powershell
+        run: ./scripts/Test-PlayniteSync.ps1
