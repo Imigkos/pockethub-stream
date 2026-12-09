@@ -1,22 +1,56 @@
 name: Android checks and APK
+# One run builds, tests and gates a commit. Its three jobs run side by side:
+#   Unit tests and lint · Console UI gate (debug build on an emulator) · Release APK (signed, smoke-tested)
+# hserver's auto-publisher only takes a push run on main where every "Console UI gate" job passed.
 on:
   push:
     branches: [main, 'codex/validate-*']
-    paths-ignore: ['docs/**', 'README.md']
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'bridge/**'
+      - 'romm/**'
+      - 'scripts/*Romm*'
+      - 'scripts/*Updater*'
+      - 'scripts/Publish-Update.ps1'
+      - '.github/workflows/romm.yml'
+      - '.github/workflows/service-checks.yml'
+      - '.github/workflows/updater-setup.yml'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'bridge/**'
+      - 'romm/**'
+      - 'scripts/*Romm*'
+      - 'scripts/*Updater*'
+      - 'scripts/Publish-Update.ps1'
+      - '.github/workflows/romm.yml'
+      - '.github/workflows/service-checks.yml'
+      - '.github/workflows/updater-setup.yml'
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'UI tests to run: the 4-test gate, or the full suite split across 3 emulators'
+        type: choice
+        options: [full, gate]
+        default: full
 permissions:
   contents: read
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded branch runs are cancelled; main always finishes so a release is never left half-checked.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  RELEASE_SERIES: '0.9'
+  GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
+  FULL_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest,com.pockethub.launcher.ArtworkMemoryTest'
+  EMULATOR_PACKAGES: 'platform-tools platforms;android-35 build-tools;34.0.0 emulator system-images;android-30;default;x86_64'
 jobs:
-  android:
+  checks:
+    name: Unit tests and lint
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
-      RELEASE_SERIES: '0.9'
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -25,14 +59,106 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          # Avoid the removed legacy 'tools' package in the action's default.
           packages: 'platform-tools platforms;android-35 build-tools;34.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - name: Unit tests and lint
+        shell: bash
+        run: |
+          chmod +x gradlew
+          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease; then
+            report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+            if [ -f "$report" ]; then cat "$report"; fi
+            exit 1
+          fi
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketHub-test-reports
+          if-no-files-found: ignore
+          retention-days: 7
+          path: |
+            core/build/reports/tests/test/
+            app/build/reports/tests/testReleaseUnitTest/
+            app/build/reports/lint-results-release.html
+
+  console:
+    name: Console UI gate
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.suite == 'full' && '[0,1,2]' || '[0]') }}
+    env:
+      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'full' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.EMULATOR_PACKAGES }}
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - id: avd
+        uses: ./.github/actions/emulator-snapshot
+      - name: Start emulator from snapshot
+        run: bash scripts/Start-Emulator.sh launch
+      - name: Build debug and test APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Wait for emulator
+        timeout-minutes: 4
+        run: bash scripts/Start-Emulator.sh ready
+      - name: Controller UI tests
+        timeout-minutes: ${{ env.FULL == 'true' && 20 || 9 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if [ "$FULL" = true ]; then
+            bash scripts/Run-ConsoleTests.sh "$FULL_TESTS" 0 600 3 "${{ matrix.shard }}"
+          else
+            bash scripts/Run-ConsoleTests.sh "$GATE_TESTS" 4 180
+          fi
+      - name: Save UI evidence
+        if: always()
+        uses: ./.github/actions/ui-evidence
+        with:
+          name: PocketHub-console-ui-${{ matrix.shard }}
+
+  release:
+    name: Release APK
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
+      PERMANENT: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' && github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.EMULATOR_PACKAGES }}
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - name: Restore private signing key
-        if: env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request'
+        if: env.PERMANENT == 'true'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.POCKET_KEYSTORE_BASE64 }}
@@ -47,23 +173,19 @@ jobs:
           printf 'POCKET_KEYSTORE_FILE=%s\n' "$keyfile" >> "$GITHUB_ENV"
           printf 'POCKET_KEYSTORE_PASSWORD=%s\n' "$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           printf 'POCKET_KEY_ALIAS=%s\n' "$alias" >> "$GITHUB_ENV"
-      - name: Test, lint and build APK
+      - name: Build release APK
         shell: bash
         run: |
           chmod +x gradlew
           code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
-          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease :app:assembleDebug :app:assembleDebugAndroidTest \
-            -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"; then
-            report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
-            if [ -f "$report" ]; then cat "$report"; fi
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/native-packages"
-          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/native-packages/app-target.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$RUNNER_TEMP/native-packages/tests.apk"
+          ./gradlew :app:assembleRelease -PpocketVersionCode="$code" -PpocketVersionName="$RELEASE_SERIES.$GITHUB_RUN_NUMBER"
           # Preserve the archive contract used by already-installed hserver updaters.
           mkdir -p app/build/outputs/apk/debug
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/debug/app-debug.apk
+      - name: Remove temporary signing material
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/pockethub-signing.p12"
       - name: Verify APK signing certificate
         id: verify_apk
         shell: bash
@@ -76,13 +198,16 @@ jobs:
           actual=$(printf '%s\n' "$verification" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
           test -n "$actual"
           printf 'sha256=%s\n' "$actual" >> "$GITHUB_OUTPUT"
-          if [ "$HAS_SIGNING_KEY" = 'true' ] && [ "$GITHUB_EVENT_NAME" != 'pull_request' ]; then
+          if [ "$PERMANENT" = 'true' ]; then
             expected=106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463
             if [ "$actual" != "$expected" ]; then
               echo 'APK signing certificate differs from the original Pocket Hub permanent key.' >&2
               exit 1
             fi
             printf 'Permanent signing certificate verified: `%s`\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
+            echo 'APK uses your permanent Pocket Hub signing key and can update earlier builds signed with that key.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'PREVIEW ONLY: built without the permanent signing key. Do not use it as your everyday installation.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/setup-node@v4
         with:
@@ -93,37 +218,25 @@ jobs:
         run: node scripts/Create-ReleaseManifest.mjs
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.HAS_SIGNING_KEY == 'true' && github.event_name != 'pull_request' && 'PocketHub-installable' || 'PocketHub-preview' }}
+          name: ${{ env.PERMANENT == 'true' && 'PocketHub-installable' || 'PocketHub-preview' }}
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/debug/release.json
           retention-days: 7
-      - name: Test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: PocketHub-test-reports
-          if-no-files-found: ignore
-          retention-days: 7
-          path: |
-            core/build/reports/tests/test/
-            app/build/reports/tests/testReleaseUnitTest/
-            app/build/reports/lint-results-release.html
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PocketHub-native-tests
-          path: ${{ runner.temp }}/native-packages/*.apk
-          retention-days: 7
-      - name: Describe signing
-        if: success()
+      # The shipped, R8-optimised APK must open and navigate before it can be published.
+      - id: avd
+        uses: ./.github/actions/emulator-snapshot
+      - name: Start emulator from snapshot
+        run: bash scripts/Start-Emulator.sh launch
+      - name: Wait for emulator
+        timeout-minutes: 4
+        run: bash scripts/Start-Emulator.sh ready
+      - name: Production navigation smoke check
+        timeout-minutes: 3
         shell: bash
-        run: |
-          if [ "$HAS_SIGNING_KEY" = 'true' ] && [ "$GITHUB_EVENT_NAME" != 'pull_request' ]; then
-            echo 'APK uses your permanent Pocket Hub signing key and can update earlier builds signed with that key.' >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'PREVIEW ONLY: no permanent signing secrets configured. This APK uses a temporary key; do not use it as your everyday installation for future updates.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Remove temporary signing material
+        run: bash scripts/Smoke-Release.sh app/build/outputs/apk/debug/app-debug.apk 2>&1 | tee "$RUNNER_TEMP/console-tests.log"
+      - name: Save smoke evidence
         if: always()
-        shell: bash
-        run: rm -f -- "$RUNNER_TEMP/pockethub-signing.p12"
+        uses: ./.github/actions/ui-evidence
+        with:
+          name: PocketHub-release-smoke

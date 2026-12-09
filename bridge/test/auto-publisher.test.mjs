@@ -26,7 +26,7 @@ function zip(entries) {
   end.writeUInt32LE(0x06054b50); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, dir, end]);
 }
-function fixture({ candidate = run, release = manifest, current = null, corrupt = false, responseError = false, checks = [consoleCheck] } = {}) {
+function fixture({ candidate = run, release = manifest, current = null, corrupt = false, responseError = false, checks = [consoleCheck], jobs = [] } = {}) {
   const archive = zip([['app-debug.apk', apk], ['release.json', JSON.stringify(release)]]);
   const calls = [], published = [];
   const fetchImpl = async (value, options = {}) => {
@@ -38,6 +38,7 @@ function fixture({ candidate = run, release = manifest, current = null, corrupt 
     }
     assert.equal(url.hostname, 'api.github.com'); assert.equal(options.headers.Authorization, `Bearer ${source.token}`);
     if (url.pathname.endsWith('/actions/workflows/android.yml/runs')) return Response.json({ workflow_runs: [candidate] });
+    if (url.pathname.endsWith('/actions/runs/101/attempts/1/jobs')) return Response.json({ jobs });
     if (url.pathname.endsWith('/actions/runs')) {
       assert.equal(url.searchParams.get('head_sha'), run.head_sha);
       return Response.json({ workflow_runs: checks });
@@ -93,6 +94,22 @@ test('the latest controller rerun decides publication even when an older attempt
   assert.equal(blocked.published.length, 0);
   const recovered = fixture({ checks: [failed, { ...consoleCheck, run_attempt: 3 }] }); await recovered.publisher.poll();
   assert.equal(recovered.published.length, 1);
+});
+const gateJob = { run_id: 101, name: 'Console UI gate', status: 'completed', conclusion: 'success' };
+test('a controller gate inside the build run decides publication without the legacy workflow', async () => {
+  const f = fixture({ jobs: [{ run_id: 101, name: 'Unit tests and lint', status: 'completed', conclusion: 'success' }, gateJob], checks: [] }); await f.publisher.poll();
+  assert.equal(f.published.length, 1);
+  assert.ok(!f.calls.some(call => call.url.searchParams.has('head_sha')));
+  for (const jobs of [[{ ...gateJob, conclusion: 'failure' }], [gateJob, { ...gateJob, name: 'Console UI gate (2/3)', conclusion: 'cancelled' }],
+    [{ ...gateJob, status: 'in_progress', conclusion: null }], [{ ...gateJob, conclusion: 'skipped' }]]) {
+    const blocked = fixture({ jobs }); await blocked.publisher.poll();
+    assert.equal(blocked.published.length, 0); assert.ok(blocked.publisher.status().error);
+    assert.ok(!blocked.calls.some(call => call.url.pathname.endsWith('/artifacts')));
+  }
+});
+test('a gate job from another run is ignored and the legacy check still applies', async () => {
+  const f = fixture({ jobs: [{ ...gateJob, run_id: 999 }], checks: [] }); await f.publisher.poll();
+  assert.equal(f.published.length, 0); assert.match(f.publisher.status().error, /Waiting/);
 });
 test('ZIP bounds, duplicate names and CRC are validated without extracting paths', () => {
   assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);

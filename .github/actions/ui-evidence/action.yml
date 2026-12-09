@@ -1,0 +1,35 @@
+name: UI evidence
+description: Saves screenshots, logcat and emulator logs from a UI job.
+inputs:
+  name:
+    description: Artifact name
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/console-screenshots"
+        if adb get-state 2>/dev/null | grep -q '^device$'; then
+          timeout 10s adb shell dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' || true
+          timeout 10s adb logcat -d -t 350 > "$RUNNER_TEMP/native-logcat.txt" || true
+        fi
+        python3 - <<'PY'
+        import base64, os, re
+        from pathlib import Path
+        root = Path(os.environ['RUNNER_TEMP'])
+        log = root / 'console-tests.log'
+        if log.exists():
+            for name, encoded in re.findall(r'POCKETHUB_SCREENSHOT_([\w-]+)=([A-Za-z0-9+/=]+)', log.read_text(errors='replace')):
+                (root / 'console-screenshots' / (name + '.png')).write_bytes(base64.b64decode(encoded))
+        PY
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.name }}
+        if-no-files-found: ignore
+        retention-days: 7
+        path: |
+          ${{ runner.temp }}/console-screenshots/
+          ${{ runner.temp }}/emulator.log
+          ${{ runner.temp }}/console-tests.log
+          ${{ runner.temp }}/native-logcat.txt
