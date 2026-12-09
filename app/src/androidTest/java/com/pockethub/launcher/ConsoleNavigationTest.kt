@@ -308,11 +308,12 @@ class ConsoleNavigationTest {
             tap("Recently played")
             screenshot("emulation-recent")
             rule.activityRule.scenario.recreate()
-            visible("Recently played")
+            // Recreation keeps you inside the console, whose back button reads "‹  Recently played".
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Recently played", substring = true).fetchSemanticsNodes().isNotEmpty() }
             rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             device.executeShellCommand("rm $fixture")
             rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].refreshLibrary() }
-            visible("No local games")
+            visible("No recent games") // still inside Recently played, now empty
             rule.onNodeWithTag(tag).assertDoesNotExist()
         } finally { device.executeShellCommand("rm -f $fixture") }
     }
@@ -754,6 +755,8 @@ class ConsoleNavigationTest {
         rule.waitUntil(5_000) { model.hiddenApps.value.isEmpty() }
         screenshot("hidden-apps-restored")
         key(KeyEvent.KEYCODE_BUTTON_B); key(KeyEvent.KEYCODE_BUTTON_B)
+        // Home no longer shows pinned apps: check the restored app in Browse apps, then step to its Pinned shelf.
+        openApps()
         rule.onNodeWithTag(tag).assertExists()
         key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
