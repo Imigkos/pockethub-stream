@@ -91,7 +91,7 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
                 OutlinedTextField(draft, { draft = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                     label = { Text("App name or package") }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { apply() }))
-            }, confirmButton = { TextButton(onClick = { apply() }) { Text("Apply") } },
-            dismissButton = { TextButton(onClick = { searching = false }) { Text("Cancel") } })
+            }, confirmButton = { DialogButton(onClick = { apply() }) { Text("Apply") } },
+            dismissButton = { DialogButton(onClick = { searching = false }) { Text("Cancel") } })
     }
 }

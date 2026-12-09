@@ -124,7 +124,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val mutablePcLibrary = MutableStateFlow(PcLibraryState())
     val pcLibrary = mutablePcLibrary.asStateFlow()
     /** Decoded Playnite artwork, shared by the Home card and the game list. */
-    val pcArtwork = com.pockethub.launcher.platform.ArtworkMemory()
+    // Playnite backgrounds are large (up to 1280 px); a bigger budget keeps the grid and game page from re-decoding.
+    val pcArtwork = com.pockethub.launcher.platform.ArtworkMemory(20 * 1024 * 1024)
     private var pcLibraryJob: Job? = null
     private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
     private val updateAuthRevision = MutableStateFlow(0)
@@ -143,6 +144,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableController = MutableSharedFlow<Int>(extraBufferCapacity = 8)
     val controllerEvents = mutableController.asSharedFlow()
     fun controllerShortcut(key: Int) { mutableController.tryEmit(key) }
+    private val mutableSounds = MutableSharedFlow<com.pockethub.launcher.platform.UiSound>(extraBufferCapacity = 4)
+    /** Press cues from the controller path; the UI plays them when navigation sounds are on. */
+    val sounds = mutableSounds.asSharedFlow()
+    fun sound(cue: com.pockethub.launcher.platform.UiSound) { mutableSounds.tryEmit(cue) }
 
     init {
         viewModelScope.launch {

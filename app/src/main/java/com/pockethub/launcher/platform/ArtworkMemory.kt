@@ -11,9 +11,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Shared across tiles and previews; evictions never recycle images still being drawn. */
-class ArtworkMemory {
-    private val cache = object : LruCache<String, Bitmap>(8 * 1024 * 1024) {
+/**
+ * Shared across tiles and previews; evictions never recycle images still being drawn.
+ * [budgetBytes] caps the decoded pixels kept for instant reuse while scrolling back.
+ */
+class ArtworkMemory(budgetBytes: Int = 8 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(budgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
     private val decoding = Mutex()
@@ -22,8 +25,10 @@ class ArtworkMemory {
     fun bytes(): Int = cache.size()
     suspend fun load(file: File, maxEdge: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val started = synchronized(cache) { generation }
+        val key = "${file.path}:${file.lastModified()}:${file.length()}:$maxEdge"
+        // Cached artwork never waits behind another image's decode.
+        cache.get(key)?.let { return@withContext it.asImageBitmap() }
         decoding.withLock {
-            val key = "${file.path}:${file.lastModified()}:${file.length()}:$maxEdge"
             cache.get(key)?.let { return@withLock it.asImageBitmap() }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)

@@ -32,7 +32,7 @@ internal fun ChromeButton(kind: String, description: String, click: () -> Unit, 
     val focused by interaction.collectIsFocusedAsState()
     FocusSound(focused)
     Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
-        .border(if (focused) 2.dp else 0.dp, if (focused) Lime else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(10.dp))
+        .focusRing(focused, RoundedCornerShape(10.dp), idle = androidx.compose.ui.graphics.Color.Transparent)
         .semantics { contentDescription = description }
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click)
         .padding(9.dp)) {
@@ -72,7 +72,7 @@ internal fun NavigationGlyph(kind: String, modifier: Modifier) {
 internal fun HomeDestination(label: String, kind: String, selected: Boolean, focus: () -> Unit, open: () -> Unit, modifier: Modifier) {
     TileFocus(selected, focus, modifier.testTag("home-$kind")) { base, focused ->
         Row(base.clip(RoundedCornerShape(20.dp)).background(Panel.copy(alpha = 0.8f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+            .focusRing(focused, RoundedCornerShape(20.dp))
             .clickable(role = Role.Button, onClick = open).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (kind == "emulation") ConsoleArtwork("generic", Modifier.size(58.dp))

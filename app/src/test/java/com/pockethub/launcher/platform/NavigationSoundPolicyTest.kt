@@ -21,4 +21,14 @@ class NavigationSoundPolicyTest {
         assertFalse(policy.focus(second, 200, true, true))
         assertTrue(policy.focus(first, 300, true, true))
     }
+    @Test fun pressCuesQuietTheFocusMoveTheyCauseAndMergeRepeats() {
+        val policy = NavigationSoundPolicy(); val first = Any(); val second = Any(); val third = Any()
+        assertFalse(policy.focus(first, 0, true, true))
+        assertTrue(policy.cue(100, true, true))
+        assertFalse(policy.cue(120, true, true))
+        assertFalse(policy.focus(second, 150, true, true))
+        assertTrue(policy.focus(third, 400, true, true))
+        assertFalse(policy.cue(500, false, true))
+        assertFalse(policy.cue(600, true, false))
+    }
 }

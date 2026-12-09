@@ -94,7 +94,7 @@ private fun ContinueTile(gba: GbaViewModel, selected: Boolean, onFocus: () -> Un
     val entry = remember(game, server.entries) { game?.let { g -> server.entries.firstOrNull { it.local?.documentId == g.documentId } } }
     TileFocus(selected, onFocus, modifier.testTag("home-continue")) { base, focused ->
         Row(base.clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = if (focused) 0.85f else 0.6f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
+            .focusRing(focused, RoundedCornerShape(24.dp))
             .clickable(role = Role.Button) { if (game == null) onEmulation() else onContinue(game) }.padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.fillMaxHeight().aspectRatio(0.75f), contentAlignment = Alignment.Center) {
@@ -128,7 +128,7 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
     }
     TileFocus(selected, onFocus, modifier) { base, focused ->
         BoxWithConstraints(base.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.45f))
-            .border(if (focused) 2.dp else 1.dp, if (focused) p.accent else p.foreground.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+            .focusRing(focused, RoundedCornerShape(28.dp), idle = p.foreground.copy(alpha = 0.12f))
             .combinedClickable(enabled = action != HeroAction.PREPARING, onClick = onClick)) {
             val compact = maxHeight < 210.dp
             var art by remember(pc?.art?.path) { mutableStateOf<ImageBitmap?>(null) }
@@ -136,7 +136,7 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
                 art = try { pc?.art?.let { file -> artwork?.load(file, 960) } } catch (e: Exception) { if (e is CancellationException) throw e; null }
             }
             art?.let { image ->
-                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                FadeInImage(image, null, Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.35f), p.background.copy(alpha = 0.9f)))))
             }
             if (art == null) Canvas(Modifier.fillMaxSize()) {
@@ -150,7 +150,7 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
             }
             Column(Modifier.fillMaxSize().padding(if (compact) 18.dp else 28.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(7.dp).background(color, CircleShape)); Spacer(Modifier.width(7.dp))
+                    StatusDot(color, pulsing = status.power == PcPower.WAKING || status.power == PcPower.CHECKING); Spacer(Modifier.width(7.dp))
                     Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
                     val where = if (config.demo) "Preview"

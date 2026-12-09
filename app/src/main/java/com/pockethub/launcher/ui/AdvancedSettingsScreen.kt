@@ -116,6 +116,6 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
     }
     }
     if (discardDialog) ConsoleAlertDialog(onDismissRequest = { discardDialog = false }, title = { Text("Save changes?") }, text = { Text("Your setup changes haven't been saved.") },
-        confirmButton = { TextButton(onClick = { discardDialog = false; save() }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = { discardDialog = false; onBack() }) { Text("Discard") } })
+        confirmButton = { DialogButton(onClick = { discardDialog = false; save() }) { Text("Save") } },
+        dismissButton = { DialogButton(onClick = { discardDialog = false; onBack() }) { Text("Discard") } })
 }

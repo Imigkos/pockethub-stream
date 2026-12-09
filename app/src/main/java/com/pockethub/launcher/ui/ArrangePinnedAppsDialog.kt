@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -35,6 +34,6 @@ internal fun ArrangePinnedAppsDialog(apps: List<InstalledApp>, move: (String, In
                     }
                 } }
             }
-        }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } },
-        dismissButton = { TextButton(onClick = reset, enabled = apps.isNotEmpty()) { Text("A–Z") } })
+        }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } },
+        dismissButton = { DialogButton(onClick = reset, enabled = apps.isNotEmpty()) { Text("A–Z") } })
 }

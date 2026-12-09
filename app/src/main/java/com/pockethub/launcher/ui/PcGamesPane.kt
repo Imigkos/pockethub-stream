@@ -63,11 +63,10 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val openGame = games.firstOrNull { it.id == opened }
     BackHandler(enabled = openGame != null) { opened = null }
-    if (openGame != null) {
-        GamePage(openGame, status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, modifier)
-        return
-    }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    // The game page slides in from the right and the grid returns from the left.
+    Entrance(openGame?.id ?: "", modifier, from = if (openGame != null) 1 else -1, animateFirst = false) {
+    if (openGame != null) GamePage(openGame, status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize())
+    else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("PC games", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             PowerChip(status)
@@ -99,6 +98,7 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
             }
         }
     }
+    }
 }
 
 @Composable
@@ -112,7 +112,7 @@ private fun PowerChip(status: PcStatus) {
         else -> "Checking" to p.muted
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(color, CircleShape)); Spacer(Modifier.width(6.dp))
+        StatusDot(color, pulsing = status.power == PcPower.WAKING || status.power == PcPower.CHECKING); Spacer(Modifier.width(6.dp))
         Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -130,11 +130,11 @@ private fun rememberArtwork(file: File?, artwork: ArtworkMemory, maxEdge: Int): 
 private fun GameTile(game: PcGame, cover: File?, artwork: ArtworkMemory, selected: Boolean, onFocus: () -> Unit, open: () -> Unit) {
     TileFocus(selected, onFocus, Modifier.fillMaxWidth().aspectRatio(0.75f).testTag("pc-game:${game.id}")) { base, focused ->
         Box(base.clip(RoundedCornerShape(16.dp)).background(Panel)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.18f), RoundedCornerShape(16.dp))
+            .focusRing(focused, RoundedCornerShape(16.dp), 3.dp, Muted.copy(alpha = 0.18f))
             .clickable(role = Role.Button, onClick = open)) {
             val image = rememberArtwork(cover, artwork, 360)
             if (game.desktop) DesktopArt(Modifier.fillMaxSize())
-            else if (image != null) Image(image, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else if (image != null) FadeInImage(image, game.name, Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.16f), Panel))).padding(10.dp),
                 contentAlignment = Alignment.BottomStart) {
                 Text(game.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
@@ -152,7 +152,7 @@ private fun GameDetails(game: PcGame, image: (String?) -> File?, artwork: Artwor
     Box(modifier.clip(RoundedCornerShape(24.dp)).background(p.surface.copy(alpha = 0.55f))) {
         val art = rememberArtwork(image(game.background) ?: image(game.cover), artwork, 960)
         if (game.desktop) DesktopArt(Modifier.fillMaxSize())
-        else if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        else if (art != null) FadeInImage(art, null, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.15f), p.background.copy(alpha = 0.92f)))))
         Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
             listOfNotNull(game.platform, game.source).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }?.let {
@@ -184,13 +184,13 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
     }
     Box(modifier.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.55f)).testTag("pc-game-page")) {
         val background = rememberArtwork(image(game.background), artwork, 1280)
-        if (background != null) Image(background, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (background != null) FadeInImage(background, null, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(p.background.copy(alpha = 0.95f), p.background.copy(alpha = 0.55f)))))
         Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.fillMaxHeight(0.92f).aspectRatio(0.75f).clip(RoundedCornerShape(18.dp)).background(Panel)) {
                 val cover = rememberArtwork(image(game.cover), artwork, 720)
                 if (game.desktop) DesktopArt(Modifier.fillMaxSize())
-                else if (cover != null) Image(cover, game.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else if (cover != null) FadeInImage(cover, game.name, Modifier.fillMaxSize())
                 else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.16f), Panel))))
             }
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
