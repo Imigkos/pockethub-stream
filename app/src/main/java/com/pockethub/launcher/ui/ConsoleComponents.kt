@@ -232,14 +232,14 @@ internal fun BatteryIndicator() {
 }
 
 @Composable
-internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier = Modifier, content: @Composable (Modifier, Boolean) -> Unit) {
+internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier = Modifier, restoreGeneration: Int = 0, content: @Composable (Modifier, Boolean) -> Unit) {
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = LocalView.current
     val inputMode = LocalInputModeManager.current
     var resumeGeneration by remember { mutableIntStateOf(0) }
-    LaunchedEffect(restore, resumeGeneration) { if (restore) {
+    LaunchedEffect(restore, resumeGeneration, restoreGeneration) { if (restore) {
         inputMode.requestInputMode(InputMode.Keyboard)
         withFrameNanos { }
         runCatching { requester.requestFocus() }

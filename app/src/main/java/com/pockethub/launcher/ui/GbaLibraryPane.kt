@@ -64,6 +64,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val filter = GameFilter.entries.firstOrNull { it.name == filterName } ?: GameFilter.ALL
     var searching by remember { mutableStateOf(false) }
     var modalOpen by remember { mutableStateOf(false) }
+    var focusRequest by remember { mutableIntStateOf(0) }
     val selections = rememberSaveable(saver = mapSaver<SnapshotStateMap<String, String>>(
         save = { selection -> selection.entries.associate { entry -> entry.key to entry.value } },
         restore = { saved -> mutableStateMapOf<String, String>().apply {
@@ -84,6 +85,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     fun chooseConsole(value: String, open: Boolean) {
         if (console != value) { console = value; query = "" }
         browsing = open; restoreConsole = !open
+        if (open) focusRequest++
     }
     fun toolbar(tag: String) = Modifier.testTag(tag).onFocusChanged { if (it.isFocused) { browsing = false; restoreConsole = false } }
     val canSwitch by rememberUpdatedState(shortcutsEnabled && !searching && !modalOpen)
@@ -149,14 +151,14 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                     else HubButton("Emulation settings", onSettings, base)
                 }
             } else ServerGameLibrary(model, games, selected, browsing, { selections[browserKey] = it; browsing = true; restoreConsole = false },
-                onSettings, Modifier.weight(1f).fillMaxWidth(), listState, { modalOpen = it })
+                onSettings, Modifier.weight(1f).fillMaxWidth(), listState, { modalOpen = it }, focusRequest)
         }
     }
     if (searching) {
         var draft by remember { mutableStateOf(query) }
         val focus = remember { FocusRequester() }
         val keyboard = LocalSoftwareKeyboardController.current
-        fun apply() { query = draft.trim().take(80); searching = false; browsing = true; restoreConsole = false; keyboard?.hide() }
+        fun apply() { query = draft.trim().take(80); searching = false; browsing = true; restoreConsole = false; focusRequest++; keyboard?.hide() }
         ConsoleAlertDialog(onDismissRequest = { searching = false }, initialFocus = focus, focusConfirm = false,
             title = { Text("Search games") }, text = {
                 OutlinedTextField(draft, { draft = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus).testTag("game-search-input"),

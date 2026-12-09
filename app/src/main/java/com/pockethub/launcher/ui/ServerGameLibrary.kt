@@ -49,7 +49,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, selected: String?, browsing: Boolean,
     select: (String) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier,
-    listState: LazyListState = rememberLazyListState(), onModalChanged: (Boolean) -> Unit = {}) {
+    listState: LazyListState = rememberLazyListState(), onModalChanged: (Boolean) -> Unit = {}, focusRequest: Int = 0) {
     val state by model.state.collectAsStateWithLifecycle()
     val transfer by model.transfer.collectAsStateWithLifecycle()
     var actions by remember { mutableStateOf<String?>(null) }
@@ -81,7 +81,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                 horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                 items(entries, key = { it.key }) { entry ->
                     val tag = entry.local?.let { "${it.platformSlug}:${it.documentId}" } ?: entry.key
-                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(152.dp).fillMaxHeight().testTag(tag)) { base, focused ->
+                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(152.dp).fillMaxHeight().testTag(tag), restoreGeneration = focusRequest) { base, focused ->
                         Column(base.clip(RoundedCornerShape(18.dp)).background(Panel)
                             .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                             .onPreviewKeyEvent { key ->
