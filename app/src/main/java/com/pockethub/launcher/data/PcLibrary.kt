@@ -77,8 +77,11 @@ class PcLibraryStore(private val folder: File) {
     fun cached(): PcLibrary? = runCatching { PcLibraryContract.parse(manifest.readText()) }.getOrNull()
     fun image(hash: String?): File? = hash?.let { File(images, it) }?.takeIf { it.isFile }
 
-    /** Fetches the library if it changed and any artwork still missing. Returns the current library. */
-    suspend fun sync(baseUrl: String, token: String): PcLibrary = withContext(Dispatchers.IO) {
+    /**
+     * Fetches the library if it changed and any artwork still missing. Returns the current library,
+     * or null when the bridge has none (the saved copy is removed too, so Home goes back to the Playnite card).
+     */
+    suspend fun sync(baseUrl: String, token: String): PcLibrary? = withContext(Dispatchers.IO) {
         PrivateEndpoints.parse(baseUrl)
         require(token.isNotBlank()) { "Enter the update service read token in Settings" }
         val base = baseUrl.trim().trimEnd('/')
@@ -89,7 +92,7 @@ class PcLibraryStore(private val folder: File) {
         val library = PrivateHttp.response(client, request).use { response ->
             when {
                 response.code == 304 && previous != null -> previous
-                response.code == 404 -> throw IOException("No games synced yet. Set up the Playnite add-on on your PC.")
+                response.code == 404 -> null
                 response.code in listOf(401, 403) -> throw IOException("The bridge refused the read token. Check Settings > Advanced > Update service.")
                 !response.isSuccessful -> throw IOException("The bridge answered HTTP ${response.code}")
                 else -> {
@@ -103,6 +106,7 @@ class PcLibraryStore(private val folder: File) {
                 }
             }
         }
+        if (library == null) { folder.deleteRecursively(); return@withContext null }
         images.mkdirs()
         val wanted = library.images
         images.listFiles()?.forEach { if (it.name !in wanted) it.delete() }

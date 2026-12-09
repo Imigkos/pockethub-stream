@@ -16,6 +16,7 @@ Edit `.env`:
 
 - `POCKET_BIND_IP`: the server's LAN or Tailscale address. The service refuses to start without one. Never use `0.0.0.0` or a public address, and don't add port forwarding, a public reverse proxy or Tailscale Funnel.
 - `READ_TOKEN`, `PUBLISH_TOKEN`, `WAKE_TOKEN`: three separately generated tokens. Keep them out of chat and source control.
+- `LIBRARY_TOKEN`, optional: a fourth token for the gaming PC's Playnite add-on, which pushes your game list here. Leave it blank to turn library sync off. See [Playnite library](../docs/PLAYNITE.md).
 - For automatic publishing, set `AUTO_PUBLISH_ENABLED=true`, `GITHUB_REPOSITORY` and a fine-grained `GITHUB_READ_TOKEN` limited to that repository with Actions read-only access.
 - For bridge wake, set `WAKE_ENABLED=true`, your `UPSNAP_URL`, the PC's `UPSNAP_DEVICE_ID`, an ordinary UpSnap user's identity and password, and the `UPSNAP_VERSION` you run. Leave `WAKE_ENABLED=false` if you only want updates.
 
@@ -45,6 +46,11 @@ To publish a build by hand, run `scripts/Publish-Update.ps1` with the APK, its v
 | `GET /v1/apk/latest.apk` | Read token | Immutable APK snapshot; optional If-Match hash |
 | `PUT /v1/apk` | Publish token | Raw APK body; X-Version-Code / X-Version-Name headers |
 | `POST /v1/wake` | Wake token | One configured UpSnap device; empty body only |
+| `GET /v1/library` | Read token | Playnite game list synced from the PC; ETag / If-None-Match |
+| `GET /v1/library/images/SHA256` | Read token | One artwork file, named by its SHA-256 |
+| `POST /v1/library/missing` | Library token | Which of the listed artwork hashes the server lacks |
+| `PUT /v1/library/images/SHA256` | Library token | PNG, JPEG or WebP up to 3 MiB; must match its hash |
+| `PUT /v1/library` | Library token | Replace the game list (schema 1, up to 5000 games); unused artwork is removed |
 
 Uploads are capped at 150 MiB, must have ZIP/APK magic bytes, and must increase the version code. They are staged and atomically published. The phone validates the actual APK identity, version and signing certificate before offering installation. A newer release replacing the advertised hash causes HTTP 412 and requires a fresh check. Old release files remain in `/data/releases`; retain or remove older files deliberately, outside active downloads.
 

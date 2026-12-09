@@ -43,12 +43,14 @@ class PcLibraryTest {
         val folder = Files.createTempDirectory("pc-library").toFile()
         val server = MockWebServer()
         val body = library(game("22222222-2222-2222-2222-222222222222", "Recent") { put("cover", coverHash) })
-        var listRequests = 0
+        val listRequests = java.util.concurrent.atomic.AtomicInteger()
+        val gone = java.util.concurrent.atomic.AtomicBoolean(false)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.getHeader("Authorization") != "Bearer $token") return MockResponse().setResponseCode(401)
                 return when (request.path) {
-                    "/v1/library" -> { listRequests++
+                    "/v1/library" -> { listRequests.incrementAndGet()
+                        if (gone.get()) return MockResponse().setResponseCode(404)
                         if (request.getHeader("If-None-Match") == "\"${"a".repeat(32)}\"") MockResponse().setResponseCode(304) else MockResponse().setBody(body) }
                     "/v1/library/images/$coverHash" -> MockResponse().setBody(Buffer().write(cover))
                     else -> MockResponse().setResponseCode(404)
@@ -59,14 +61,18 @@ class PcLibraryTest {
         try {
             val store = PcLibraryStore(folder)
             File(folder, "images").mkdirs(); File(folder, "images/stale").writeText("old")
-            val first = store.sync(server.url("/").toString(), token)
+            val first = store.sync(server.url("/").toString(), token)!!
             assertEquals("Recent", first.games.single().name)
             assertContentEquals(cover, store.image(coverHash)!!.readBytes())
             assertFalse(File(folder, "images/stale").exists())
             assertEquals(first, store.cached())
             assertEquals(first, store.sync(server.url("/").toString(), token)) // 304 keeps the cached list
-            assertEquals(2, listRequests)
+            assertEquals(2, listRequests.get())
             assertFailsWith<java.io.IOException> { store.sync(server.url("/").toString(), "x".repeat(48)) }
+            assertEquals(first, store.cached()) // a refused token keeps the saved list
+            gone.set(true)
+            assertNull(store.sync(server.url("/").toString(), token)) // the PC's library was removed from the bridge
+            assertNull(store.cached()); assertNull(store.image(coverHash))
         } finally { server.shutdown(); folder.deleteRecursively() }
     }
 
@@ -82,7 +88,7 @@ class PcLibraryTest {
         server.start()
         try {
             val store = PcLibraryStore(folder)
-            assertEquals(1, store.sync(server.url("/").toString(), token).games.size)
+            assertEquals(1, store.sync(server.url("/").toString(), token)!!.games.size)
             assertNull(store.image(coverHash))
         } finally { server.shutdown(); folder.deleteRecursively() }
     }

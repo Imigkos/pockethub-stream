@@ -381,7 +381,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         pcLibraryJob = viewModelScope.launch {
             try {
                 val library = pcStore.sync(config.updateUrl, vault.get("updates"))
-                mutablePcLibrary.value = PcLibraryState(library)
+                mutablePcLibrary.value = PcLibraryState(library, error = if (library == null) "No games synced yet. Set up the Playnite add-on on your PC (see docs/PLAYNITE.md)." else null)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = false, error = e.message ?: "Couldn't refresh your PC games")

@@ -1,6 +1,6 @@
-PocketHub 0.9: Console-style Settings
-- Settings sections are tabs on L1 / R1, and the cursor never leaves the list.
-- Each section remembers the row you were on, also after a sub-page or a dialog.
-- One-line rows with the current value; the full description shows in a pane beside the list.
-- On / Off, Theme, Play location and other choices change in place with left and right.
-- A button legend along the bottom; Start closes Settings, and saves on Advanced pages.
+PocketHub 0.10: Your Playnite library, game by game
+- PC games lists every Playnite game with its cover, playtime and last played date.
+- Pick a game to wake the PC and start that game in Artemis.
+- The Playnite card on Home shows the game you played last.
+- The list is kept on your home server and the handheld, so it shows while the PC sleeps.
+- Needs the Playnite add-on on your PC; see docs/PLAYNITE.md.

@@ -9,6 +9,7 @@ PocketHub runs as a normal app. It only becomes your Home app if you pick it in 
 ## What it does
 
 - **Play on your PC.** A large Playnite card wakes your gaming PC, waits until its game-streaming service (Apollo or Sunshine) is really ready, and then opens your game in Artemis. Live status shows whether the PC is on, asleep or ready to stream.
+- **Every Playnite game on its own.** With the Playnite add-on syncing through your home server, Home shows the game you played last and a PC games page lists your whole library with covers and playtime. Pick one and PocketHub wakes the PC and starts that game. See [Playnite library](docs/PLAYNITE.md).
 - **Home or away, automatically.** PocketHub checks whether it can reach your PC on the local network. If not, it switches to the Tailscale route. You can force Home or Remote at any time. When you are away and Tailscale is off, the main button offers to connect Tailscale instead of a wake that can't reach the PC.
 - **Emulation library.** Browse your RomM server's consoles and games with covers, screenshots and descriptions, download games to the handheld with checksum verification, and play them offline in RetroArch. Local ROMs in your own folder show up too.
 - **Continue.** Home shows your last emulated game, ready with one press.

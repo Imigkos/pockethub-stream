@@ -24,6 +24,7 @@ Put the handheld, the gaming PC and the home server on the same [Tailscale](http
 2. Install [Artemis](https://github.com/ClassicOldSong/moonlight-android) on the handheld and pair it with Apollo. Add the PC in Artemis by both its LAN address and its Tailscale address, because Artemis picks its own stream route.
 3. In Artemis, export a launcher shortcut (`.art` file) for the app you want on the Playnite card.
 4. In PocketHub open **Settings > Advanced > Playnite launcher** and import that file. PocketHub hands it to Artemis unchanged.
+5. Optional: to see each Playnite game on the handheld instead of one Playnite entry, follow [Playnite library](PLAYNITE.md).
 
 ## 2. Home and Remote addresses
 
