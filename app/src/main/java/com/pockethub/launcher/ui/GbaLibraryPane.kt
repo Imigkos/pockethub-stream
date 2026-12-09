@@ -65,7 +65,9 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     var searching by remember { mutableStateOf(false) }
     var modalOpen by remember { mutableStateOf(false) }
     val selections = rememberSaveable(saver = mapSaver<SnapshotStateMap<String, String>>(
-        save = { it.toMap() }, restore = { saved -> saved.mapValues { it.value as String }.toMutableStateMap() })) { mutableStateMapOf<String, String>() }
+        save = { it.toMap() }, restore = { saved -> mutableStateMapOf<String, String>().apply {
+            saved.forEach { (key, value) -> put(key, value as String) }
+        } })) { mutableStateMapOf<String, String>() }
     val railStates = rememberSaveableStateHolder()
     val entries = remember(server.entries, local) { libraryEntries(server, local) }
     val recent = remember(state.recent) { state.recent.map { it.documentId } }
