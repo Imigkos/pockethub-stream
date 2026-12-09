@@ -96,6 +96,13 @@ jobs:
     env:
       FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.suite == 'full' }}
     steps:
+      # The AVD cache, SDK and Gradle caches together can fill the hosted runner's disk
+      # ("No space left on device" while restoring the AVD). Drop toolchains this job never uses.
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/share/powershell /usr/share/swift
+          df -h /
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
         with:
