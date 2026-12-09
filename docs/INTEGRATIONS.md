@@ -1,6 +1,6 @@
-# Verified upstream contracts, not claimed device tests
+# Integrations
 
-These are source inspections, not evidence that the installed versions on the POCO/hserver have been exercised.
+The upstream contracts PocketHub relies on, checked against each project's source at the commits linked below. If you run a much newer or older version of one of these apps, check that these contracts still hold.
 
 ## Artemis
 
@@ -11,9 +11,9 @@ Inspected ClassicOldSong/moonlight-android commit `c5cf27f4dc822db0e863c4691e7a7
 - [ShortcutHelper.java](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/src/main/java/com/limelight/utils/ShortcutHelper.java): field names `host_uuid`, `host_name`, `app_uuid`, `app_name`, `app_id`; name/UUID fallbacks supported upstream.
 - [app/build.gradle](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/build.gradle): official non-root release application ID is `com.limelight.noir`.
 
-Pocket Hub imports through Android's Storage Access Framework, validates content/size, copies the original bytes into private storage and shares one `content://` FileProvider URI with a temporary read grant. It explicitly targets the verified exported activity, passes `application/octet-stream`, and supplies no guessed extras or IDs. Only one imported game exists; reimport replaces it. Synthetic test fixtures never stand in for the user's real export.
+PocketHub imports through Android's Storage Access Framework, validates content/size, copies the original bytes into private storage and shares one `content://` FileProvider URI with a temporary read grant. It explicitly targets the verified exported activity, passes `application/octet-stream`, and supplies no guessed extras or IDs. Only one imported game exists; reimport replaces it.
 
-Artemis must already know/pair with the host. A successful `startActivity` proves handoff only. Artemis may later display its own pairing, game, host or streaming error without informing Pocket Hub. The launcher shows handoff honestly and provides Open Artemis at all times. Before handoff, missing/unsupported activities and invalid/missing imports are reported locally.
+Artemis must already know/pair with the host. A successful `startActivity` proves handoff only. Artemis may later display its own pairing, game, host or streaming error without informing PocketHub. The launcher shows handoff honestly and provides Open Artemis at all times. Before handoff, missing/unsupported activities and invalid/missing imports are reported locally.
 
 ## Tailscale
 
@@ -23,7 +23,7 @@ Inspected tailscale/tailscale-android commit `b110133640ceb2b250582c18be9e99bd54
 - [AutomationActivity.kt](https://github.com/tailscale/tailscale-android/blob/b110133640ceb2b250582c18be9e99bd54bb6b8d/android/src/main/java/com/tailscale/ipn/AutomationActivity.kt)
 - [IPNReceiver.java](https://github.com/tailscale/tailscale-android/blob/b110133640ceb2b250582c18be9e99bd54bb6b8d/android/src/main/java/com/tailscale/ipn/IPNReceiver.java)
 
-The package is `com.tailscale.ipn`; exported actions are `com.tailscale.ipn.CONNECT_VPN` and `com.tailscale.ipn.DISCONNECT_VPN`. Pocket Hub first resolves the exported activity, falling back to the verified exported receiver for older installed versions. If neither exists it opens Tailscale. Login/VPN consent must happen in Tailscale. A sent request is not labelled Connected/Disconnected; no reliable completion callback is assumed. The user explicitly chooses each action. No force-stop, accessibility service, root command or background auto-toggle is used.
+The package is `com.tailscale.ipn`; exported actions are `com.tailscale.ipn.CONNECT_VPN` and `com.tailscale.ipn.DISCONNECT_VPN`. PocketHub first resolves the exported activity, falling back to the verified exported receiver for older installed versions. If neither exists it opens Tailscale. Login/VPN consent must happen in Tailscale. A sent request is not labelled Connected/Disconnected; no reliable completion callback is assumed. The user explicitly chooses each action. No force-stop, accessibility service, root command or background auto-toggle is used.
 
 ## UpSnap
 
@@ -40,9 +40,9 @@ Used contracts:
 | Read device records | `GET /api/collections/devices/records?page=N&perPage=100`, authenticated |
 | Wake configured device | `GET /api/upsnap/wake/ACTUAL_RECORD_ID?async=true`, authenticated |
 
-Wake is a GET mutation in UpSnap; Pocket Hub never calls it for status and never automatically retries it. The optional bridge exposes an authenticated POST and maps it to exactly one configured UpSnap record. No caller-supplied command or target is accepted.
+Wake is a GET mutation in UpSnap; PocketHub never calls it for status and never automatically retries it. The optional bridge exposes an authenticated POST and maps it to exactly one configured UpSnap record. No caller-supplied command or target is accepted.
 
-The user's UpSnap URL is `http://100.96.25.125:8091`. The installed version and Apollo device ID are still unknown. A connection attempt here failed; the running API has NOT been verified. Successful device-list loading verifies read/auth routes only; a real wake test is needed before claiming wake compatibility.
+Loading the device list proves sign-in and read access only. Test a real wake against your UpSnap version before relying on it.
 
 ## Readiness and transport
 

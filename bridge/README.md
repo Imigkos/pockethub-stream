@@ -1,39 +1,25 @@
-# Optional private hserver service
+# PocketHub update service
 
-This service provides private APK distribution and, optionally, a fixed-target UpSnap wake endpoint. It has no shell/command execution, Docker socket mount, LAN scan or caller-selected device. Node 22+, no npm dependencies.
+A small private service for your home server. It stores the latest PocketHub APK for in-app updates, can pull new builds from GitHub Actions automatically, and can optionally offer a fixed wake endpoint for one UpSnap device. It runs no shell commands, mounts no Docker socket, scans nothing and never lets a caller choose a target. Node 22+, no npm dependencies. See [updates](../docs/UPDATES.md) for how the handheld uses it.
 
-**Not deployed. Get the user's approval before changing hserver.** Its known Tailscale address is `100.96.25.125`; existing UpSnap is on `8091`. This new service uses `8092` only after a deliberate deployment.
+## Deploy
 
-## Review before deployment
-
-1. On hserver, inspect the existing UpSnap container without modifying it:
-
-```sh
-docker ps --filter name=upsnap --format '{{.Names}} {{.Image}}'
-docker inspect upsnap --format '{{.Config.Image}} {{.Image}}'
-docker inspect upsnap --format '{{json .Config.Labels}}'
-```
-
-Use the real container name if different. Record the image tag, digest and any version label. For a `latest` tag, also check the UpSnap UI/release information; the tag alone does not establish a version. Do not upgrade/reconfigure it automatically. Check that the installed version supports the upstream routes and `async=true` documented in `docs/INTEGRATIONS.md`.
-
-2. Review this service's source and Compose configuration. The port binding requires an explicit **private** address. Keep it private over LAN/Tailscale; do not set up public reverse proxies, port forwarding or Tailscale Funnel.
-3. Create a separate ordinary UpSnap user if using the optional wake integration. Pocket Hub does not need superuser credentials. Confirm the actual Apollo device record ID from the running UpSnap installation.
-
-## Deployment commands (run only after approval)
-
-From a reviewed copy of this `bridge` directory on hserver:
+On the server, from a copy of this `bridge` folder:
 
 ```sh
 cp .env.example .env
 chmod 600 .env
-openssl rand -hex 32
-openssl rand -hex 32
-openssl rand -hex 32
+openssl rand -hex 32   # run once per token
 ```
 
-Edit `.env`: set `POCKET_BIND_IP=100.96.25.125` (or your chosen private LAN address), paste three independently generated tokens into READ_TOKEN, PUBLISH_TOKEN and WAKE_TOKEN. Do not paste credentials into chat or source control. For updates alone leave `WAKE_ENABLED=false`; UpSnap credentials are then unnecessary.
+Edit `.env`:
 
-For wake support, set `WAKE_ENABLED=true`, the existing `UPSNAP_URL`, its actual `UPSNAP_DEVICE_ID`, ordinary-user identity/password and the observed `UPSNAP_VERSION`. The version is recorded configuration, not an automatically detected claim.
+- `POCKET_BIND_IP`: the server's LAN or Tailscale address. The service refuses to start without one. Never use `0.0.0.0` or a public address, and don't add port forwarding, a public reverse proxy or Tailscale Funnel.
+- `READ_TOKEN`, `PUBLISH_TOKEN`, `WAKE_TOKEN`: three separately generated tokens. Keep them out of chat and source control.
+- For automatic publishing, set `AUTO_PUBLISH_ENABLED=true`, `GITHUB_REPOSITORY` and a fine-grained `GITHUB_READ_TOKEN` limited to that repository with Actions read-only access.
+- For bridge wake, set `WAKE_ENABLED=true`, your `UPSNAP_URL`, the PC's `UPSNAP_DEVICE_ID`, an ordinary UpSnap user's identity and password, and the `UPSNAP_VERSION` you run. Leave `WAKE_ENABLED=false` if you only want updates.
+
+Then start it:
 
 ```sh
 mkdir -p data
@@ -42,17 +28,13 @@ docker compose up -d --build
 docker compose logs --tail=30
 ```
 
-The non-root container has a read-only filesystem except `/data` and a small temporary directory. No host networking is needed because it calls existing UpSnap; UpSnap remains responsible for Wake-on-LAN. Only this service is created. Existing UpSnap/Apollo containers/configuration remain untouched.
+The container runs as a non-root user with a read-only filesystem apart from `/data` and a small temporary folder. It calls your existing UpSnap for wake and doesn't change it.
 
-## Phone setup and publishing
+## Handheld setup
 
-In Pocket Hub Settings, set update URL `http://100.96.25.125:8092` and enter **READ_TOKEN**. For optional bridge wake, select Private bridge, set the same base URL and enter **WAKE_TOKEN**. Save. Publish new versions from Windows:
+In PocketHub, open **Settings > Advanced > Update service** and enter `http://SERVER-ADDRESS:8092` with the **read token**. For bridge wake, open **Settings > Advanced > PC & network addresses**, set Wake service to **Private bridge**, and enter the same URL with the **wake token**. The publish token and GitHub token never go on the handheld.
 
-```powershell
-.\scripts\Build.ps1 -VersionCode 2 -VersionName 0.1.1 -Publish -UpdateUrl http://100.96.25.125:8092
-```
-
-The Windows script prompts for **PUBLISH_TOKEN**. The phone must never receive this token. On the phone use Check for updates → Download → Install. Keep the same signing key as the first installed APK and always increase the version code. Updates preserve app data; uninstalling does not.
+To publish a build by hand, run `scripts/Publish-Update.ps1` with the APK, its version code and name, and `-Url http://SERVER-ADDRESS:8092`. It prompts for the publish token. Keep the same signing key and always increase the version code.
 
 ## Endpoints
 
@@ -66,7 +48,7 @@ The Windows script prompts for **PUBLISH_TOKEN**. The phone must never receive t
 
 Uploads are capped at 150 MiB, must have ZIP/APK magic bytes, and must increase the version code. They are staged and atomically published. The phone validates the actual APK identity, version and signing certificate before offering installation. A newer release replacing the advertised hash causes HTTP 412 and requires a fresh check. Old release files remain in `/data/releases`; retain or remove older files deliberately, outside active downloads.
 
-Wake has a 15-second cooldown and does not retry automatically. An accepted wake does not mean Apollo is ready. Pocket Hub polls the actual streaming endpoint from the handheld. Cancel cannot undo a wake already accepted by UpSnap.
+Wake has a 15-second cooldown and does not retry automatically. An accepted wake does not mean Apollo is ready. PocketHub polls the actual streaming endpoint from the handheld. Cancel cannot undo a wake already accepted by UpSnap.
 
 Token authentication over plain HTTP relies on the private network; over Tailscale traffic is carried in its encrypted tunnel. If exposing this on another private network that needs transport encryption, use a properly trusted HTTPS endpoint. TLS verification is never disabled.
 
