@@ -2,6 +2,7 @@
 package com.pockethub.launcher.ui
 
 import android.os.Build
+import android.text.format.Formatter
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +74,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val contentFocus = remember { FocusRequester() }
     var enterContent by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(model) { model.controllerEvents.collect { code ->
         if (advanced == null && !tailscale && !checkingConnection && !arrangingPins && !controllerGuide && !hiddenAppsOpen && adjusting == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)) {
@@ -109,7 +112,6 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     }, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Settings", fontSize = 27.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(18.dp)); Text("Make it your console.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.weight(1f)); HubButton("B  Back", onBack)
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -123,8 +125,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         }, selected = category == tab)
                 }
             }
-            key(category) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            key(category) { Entrance(category, Modifier.weight(1f).fillMaxHeight()) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when (category) {
                         "Device" -> {
                             SettingsAction("Media volume", "Left / right to adjust", { adjusting = "Volume" }, Modifier.focusRequester(contentFocus),
@@ -139,11 +141,11 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } })
                             SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } })
                             SettingsAction("Stay awake on the home screen", "Applies while PocketHub is visible", { model.preferences { it.copy(keepAwake = !it.keepAwake) } }, value = if (config.keepAwake) "On" else "Off")
-                            SettingsAction("Storage", "${device.storageFree / 1_073_741_824} GB free of ${device.storageTotal / 1_073_741_824} GB", { model.action { model.deviceControls.storage() } })
+                            SettingsAction("Storage", "${Formatter.formatShortFileSize(context, device.storageFree)} free of ${Formatter.formatShortFileSize(context, device.storageTotal)}", { model.action { model.deviceControls.storage() } })
                             SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } })
                         }
                         "Appearance" -> {
-                            Text("THEME", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                            Text("Theme", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 ConsoleTheme.entries.forEachIndexed { index, theme ->
                                     val p = palette(theme)
@@ -153,11 +155,15 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                     Button(onClick = { model.preferences { it.copy(theme = theme) } }, interactionSource = interaction, modifier = Modifier.weight(1f).height(90.dp)
                                         .then(if (focused) Modifier.border(3.dp, p.accent, RoundedCornerShape(18.dp)) else Modifier)
                                         .then(if (index == 0) Modifier.focusRequester(contentFocus) else Modifier),
-                                        colors = ButtonDefaults.buttonColors(containerColor = p.surface, contentColor = p.foreground),
-                                        border = BorderStroke(if (theme == config.theme) 2.dp else 1.dp, if (theme == config.theme) p.accent else p.muted.copy(alpha = 0.3f)), shape = RoundedCornerShape(18.dp)) {
+                                        colors = ButtonDefaults.buttonColors(containerColor = p.background, contentColor = p.foreground),
+                                        border = BorderStroke(if (theme == config.theme) 2.dp else 1.dp, if (theme == config.theme) p.secondary else p.muted.copy(alpha = 0.3f)), shape = RoundedCornerShape(18.dp)) {
+                                        // Each swatch previews its own focus and selection colours on its own background.
                                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Box(Modifier.size(20.dp).background(p.accent, CircleShape))
-                                            Text(theme.name.lowercase().replaceFirstChar { it.uppercase() }, fontSize = 12.sp)
+                                            Row {
+                                                Box(Modifier.size(20.dp).background(p.accent, CircleShape))
+                                                Box(Modifier.offset(x = (-6).dp).size(20.dp).border(2.dp, p.background, CircleShape).background(p.secondary, CircleShape))
+                                            }
+                                            Text(theme.title, fontSize = 12.sp, maxLines = 1)
                                         }
                                     }
                                 }
@@ -174,9 +180,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         "Connection" -> {
                             SettingsAction("Play location", "Automatic checks your home PC or hserver before choosing a route", {
                                 model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + 1) % 3]) }
-                            }, Modifier.focusRequester(contentFocus), value = config.connectionMode.name.lowercase().replaceFirstChar { it.uppercase() },
+                            }, Modifier.focusRequester(contentFocus), value = config.connectionMode.label,
                                 onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
-                            Text(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Detecting…"} · ${status.detail}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                            Text(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.label ?: "Detecting…"} · ${status.detail}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                             SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy)
                             Text("${device.network} · ${device.vpn}", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 12.dp))
                             SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
@@ -218,7 +224,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-            }
+            } }
         }
     }
     if (tailscale) TailscaleDialog(model, config.demo) { tailscale = false }

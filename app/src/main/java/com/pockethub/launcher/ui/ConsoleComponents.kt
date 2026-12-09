@@ -5,7 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -117,18 +120,18 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
 @Composable
 internal fun ConsoleControl(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     selected: Boolean? = null, enabled: Boolean = true, tab: Boolean = false) {
-    val accent = Lime
+    val accent = Second
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     FocusSound(focused)
     Box(modifier.height(40.dp).semantics { selected?.let { this.selected = it } }
         .clip(RoundedCornerShape(9.dp))
-        .background(if (selected == true && !tab) Lime.copy(alpha = 0.13f) else Color.Transparent)
+        .background(if (selected == true && !tab) Second.copy(alpha = 0.16f) else Color.Transparent)
         .border(if (focused) 2.dp else 0.dp, if (focused) Lime else Color.Transparent, RoundedCornerShape(9.dp))
         .clickable(interactionSource = interaction, indication = LocalIndication.current,
             enabled = enabled, role = if (tab) Role.Tab else Role.Button, onClick = onClick)
         .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = if (!enabled) Muted.copy(alpha = 0.45f) else if (selected == true) Lime else Cream,
+        Text(label, color = if (!enabled) Muted.copy(alpha = 0.45f) else if (selected == true) Second else Cream,
             fontSize = 13.sp, fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (tab && selected == true) Canvas(Modifier.matchParentSize()) {
@@ -144,9 +147,9 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
     FocusSound(focused)
     Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
         modifier = modifier.heightIn(min = 46.dp).semantics { selected?.let { this.selected = it } }.then(if (focused) Modifier.border(2.dp, Lime, RoundedCornerShape(14.dp)) else Modifier),
-        shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Lime.copy(alpha = 0.6f)) else null,
+        shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Second.copy(alpha = 0.6f)) else null,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (selected == true) Lime else Panel, contentColor = if (selected == true) Ink else Cream)) {
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected == true) Second else Panel, contentColor = if (selected == true) Ink else Cream)) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
@@ -167,7 +170,7 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
                     true
                 } else false
             }, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (focused || selected) Lime.copy(alpha = 0.13f) else Panel.copy(alpha = 0.8f), contentColor = Cream)) {
+        colors = ButtonDefaults.buttonColors(containerColor = focusFill(focused || selected), contentColor = Cream)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotEmpty()) Text(detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -177,6 +180,11 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
             color = if (focused || selected) Lime else Muted, fontSize = if (value == null) 24.sp else 13.sp, fontWeight = FontWeight.Medium)
     }
 }
+
+/** Focus wash that eases in quickly instead of snapping; instant with reduced motion. */
+@Composable
+internal fun focusFill(on: Boolean): Color = animateColorAsState(if (on) Lime.copy(alpha = 0.14f) else Panel.copy(alpha = 0.8f),
+    if (LocalReducedMotion.current) snap<Color>() else tween<Color>(120), label = "focus-fill").value
 
 @Composable
 internal fun TextSetting(label: String, value: String, change: (String) -> Unit, modifier: Modifier = Modifier,
@@ -220,7 +228,7 @@ internal fun BatteryIndicator() {
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) register()
         onDispose { lifecycle.removeObserver(observer); unregister() }
     }
-    val color = if (battery.charging) Lime else if ((battery.percent ?: 100) <= 20) Coral else Cream
+    val color = if (battery.charging) Second else if ((battery.percent ?: 100) <= 20) Coral else Cream
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Canvas(Modifier.size(24.dp, 12.dp)) {
             drawRoundRect(color, size = Size(size.width - 3.dp.toPx(), size.height), cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
@@ -257,16 +265,17 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
     }
     FocusSound(focused)
     val reducedMotion = LocalReducedMotion.current
-    val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, label = "focus")
+    val scale by animateFloatAsState(if (focused && !reducedMotion) 1.035f else 1f, snappy(), label = "focus")
     content(modifier.focusRequester(requester).onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocus() }
         .graphicsLayer { scaleX = scale; scaleY = scale }, focused)
 }
 
 @Composable
 internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFocus: () -> Unit, open: () -> Unit, pin: () -> Unit, height: androidx.compose.ui.unit.Dp = 164.dp, compact: Boolean = false, actions: (() -> Unit)? = null) {
-    TileFocus(selected, onFocus, Modifier.width(126.dp).height(height).testTag("app:${app.component}")) { base, focused ->
+    // Grid cells decide the width, so tiles fill them evenly instead of hugging the left edge.
+    TileFocus(selected, onFocus, Modifier.fillMaxWidth().height(height).testTag("app:${app.component}")) { base, focused ->
         Column(base.clip(RoundedCornerShape(20.dp)).background(Panel)
-            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Color(0xFF2C3745), RoundedCornerShape(20.dp))
+            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
             .onPreviewKeyEvent { key ->
                 if (key.nativeKeyEvent.keyCode == KeyEvent.KEYCODE_BUTTON_X) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) pin()
@@ -276,10 +285,10 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
                     true
                 } else false
             }.combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(if (compact) 10.dp else 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!compact) Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Lime, fontSize = 12.sp) }
+            if (!compact) Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) { if (pinned) Text("★", color = Second, fontSize = 12.sp) }
             val iconSize = if (compact) 40.dp else 58.dp
             if (app.icon != null) Image(app.icon, contentDescription = null, modifier = Modifier.size(iconSize).clip(RoundedCornerShape(14.dp)))
-            else Box(Modifier.size(iconSize).background(Color(0xFF344551), CircleShape), contentAlignment = Alignment.Center) { Text(app.label.take(1), fontSize = 25.sp) }
+            else Box(Modifier.size(iconSize).background(Muted.copy(alpha = 0.22f), CircleShape), contentAlignment = Alignment.Center) { Text(app.label.take(1), fontSize = 25.sp) }
             Spacer(Modifier.height(if (compact) 6.dp else 12.dp))
             Text(app.label, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp)
         }
@@ -307,7 +316,7 @@ internal fun WakeStrip(state: WakeState, demo: Boolean, onCancel: () -> Unit, on
             Text(state.detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (state.busy) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = Lime, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), color = Second, strokeWidth = 2.dp)
             HubButton("Cancel", onCancel)
         } else if (state.phase in listOf(WakePhase.TIMED_OUT, WakePhase.CANCELLED, WakePhase.ERROR)) HubButton("Retry", onRetry)
     }

@@ -28,7 +28,7 @@ internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCou
             Text(app.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }, text = {
-        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsAction("Open app", "Launch this Android app", open, Modifier.focusRequester(first))
             SettingsAction(if (pinnedPosition == null) "Pin to home" else "Unpin from home", "Also updates the Pinned shelf", togglePin)
             if (pinnedPosition != null) SettingsAction("Pinned position", "Left / right to move; A opens arrangement", arrange,

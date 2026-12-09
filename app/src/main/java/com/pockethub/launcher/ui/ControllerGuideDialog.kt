@@ -32,7 +32,7 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
     val step = with(LocalDensity.current) { 80.dp.toPx() }
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = focus, focusConfirm = false,
         title = { Text("Controls & controllers") }, text = {
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(scroll).focusRequester(focus)
+            Column(Modifier.verticalScroll(scroll).focusRequester(focus)
                 .testTag("controller-guide").onPreviewKeyEvent { key ->
                     when (key.nativeKeyEvent.keyCode) {
                         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP -> {

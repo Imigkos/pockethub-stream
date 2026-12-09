@@ -98,7 +98,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                                 Text(entry.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (entry.favorite) Text("\u2605", color = Lime, fontSize = 11.sp, modifier = Modifier.semantics { contentDescription = "Favorite" })
-                                    Text(if (entry.local != null) "On device" else "On server", color = if (entry.local != null) Lime else Muted, fontSize = 10.sp)
+                                    Text(if (entry.local != null) "On device" else "On server", color = if (entry.local != null) Second else Muted, fontSize = 11.sp)
                                 }
                             }
                         }

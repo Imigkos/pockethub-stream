@@ -14,7 +14,7 @@ Production updates use an optimized release build. See [launcher performance](do
 - Live foreground PC status, independently refreshed on return from Artemis; wake progress and Cancel/Retry stay separate. Battery percentage/charging and clock in the header.
 - Automatic Home/Remote detection with manual overrides for LAN/Tailscale PC and UpSnap addresses, preserving existing settings and origin-bound sign-in tokens.
 - Controller-first settings, quick menu and console navigation: D-pad/left stick, A/B/X/Y, Start and L1/R1, plus touch. Input handling runs only inside PocketHub.
-- Midnight, Glacier and Ember themes, optional background artwork with adjustable dimming, reduced motion and quiet navigation sounds with an Appearance mute switch.
+- Midnight, Glacier, Ember and AMOLED (true black) themes, each with an accent for focus and a secondary colour for the current choice; see [themes](docs/THEMES.md). Optional background artwork with adjustable dimming, reduced motion and quiet navigation sounds with an Appearance mute switch.
 - Device controls for media volume, optional brightness, keep awake and shortcuts to Android network/display/audio/power/storage settings. URLs and credentials live under Advanced.
 - One imported `.art` game, an Artemis fallback, and a cancellable Wake & Play state machine.
 - Tailscale connect/disconnect requests plus Open Tailscale. No claim that a request proves VPN connectivity.
@@ -26,7 +26,9 @@ Production updates use an optimized release build. See [launcher performance](do
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.6.112 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48294989818/artifacts/16279977125), signed with the original permanent key. Home entry points replace top tabs; Emulation opens a full-screen illustrated console picker, then a compact game list beside a larger screenshot preview. B returns through games, consoles and Home. Unit tests, lint, signing/identity, production navigation and four focused functional checks passed. See [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
+**Next release (0.6 series):** AMOLED theme, secondary theme colours, brief motion and the first batch of UI fixes. See the [changelog](CHANGELOG.md). Its APK is published by the Android workflow when it lands on main.
+
+**Previous verified build:** [PocketHub 0.6.112 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48294989818/artifacts/16279977125), signed with the original permanent key. Home entry points replace top tabs; Emulation opens a full-screen illustrated console picker, then a compact game list beside a larger screenshot preview. B returns through games, consoles and Home. Unit tests, lint, signing/identity, production navigation and four focused functional checks passed. See [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
 
 ## Build and install on the POCO
 

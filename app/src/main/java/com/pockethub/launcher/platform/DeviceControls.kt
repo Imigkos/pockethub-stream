@@ -33,7 +33,7 @@ class DeviceControls(private val context: Context) {
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume + delta.coerceIn(-1, 1)).coerceIn(0, maximum), 0)
     }
     fun brightness(delta: Int) {
-        check(Settings.System.canWrite(context)) { "Allow Pocket Hub to change brightness first" }
+        check(Settings.System.canWrite(context)) { "Allow PocketHub to change brightness first" }
         val raw = BrightnessScale.step(Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128), delta)
         check(Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)) { "Android rejected manual brightness control" }
         check(Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, raw)) { "Android rejected the brightness change" }

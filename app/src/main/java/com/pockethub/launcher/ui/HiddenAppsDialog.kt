@@ -18,7 +18,7 @@ internal fun HiddenAppsDialog(apps: List<InstalledApp>, hidden: Set<String>, res
     val first = remember(installed.map { it.component }) { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { installed.isNotEmpty() }, focusConfirm = installed.isEmpty(),
         title = { Text("Hidden apps") }, text = {
-            Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Hidden apps stay installed. Restoring them brings back their pins and recent history.", color = Muted)
                 if (hidden.isEmpty()) Text("No hidden apps", color = Lime)
                 installed.forEachIndexed { index, app -> key(app.component) {

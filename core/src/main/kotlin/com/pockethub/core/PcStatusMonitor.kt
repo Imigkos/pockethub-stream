@@ -21,11 +21,12 @@ class PcStatusMonitor(private val scope: CoroutineScope) {
     private var job: Job? = null
     private var generation = 0L
 
-    fun start(intervalMs: Long = 5_000, observe: suspend () -> PcStatus) {
+    /** [keepLast] shows the previous reading until the first new one arrives; use it when the target is unchanged. */
+    fun start(intervalMs: Long = 5_000, keepLast: Boolean = false, observe: suspend () -> PcStatus) {
         require(intervalMs >= 100)
         stop()
         val id = ++generation
-        mutable.value = PcStatus()
+        if (!keepLast) mutable.value = PcStatus()
         job = scope.launch {
             while (true) {
                 val next = try { observe() }

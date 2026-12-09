@@ -3,7 +3,10 @@ package com.pockethub.launcher.ui
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -32,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -141,13 +145,16 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         if (!inConsole) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().testTag("console-picker")) {
                 val cardWidth = (maxWidth * 0.53f).coerceIn(260.dp, 440.dp)
-                LazyRow(Modifier.fillMaxSize().testTag("console-rail"), state = galleryState,
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                LazyRow(Modifier.weight(1f).fillMaxWidth().testTag("console-rail"), state = galleryState,
                     horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
                     items(choices, key = { it }) { slug ->
                         ConsoleCard(slug, name(slug), if (slug == "recent") recentGames.size else grouped[slug].orEmpty().size,
                             restoreConsole && console == slug, focusRequest, { chooseConsole(slug, false) }, { chooseConsole(slug, true) },
                             Modifier.width(cardWidth).fillMaxHeight())
                     }
+                }
+                if (choices.size > 1) RailPosition(choices.indexOf(console), choices.size)
                 }
             }
         } else {
@@ -199,5 +206,20 @@ private fun ConsoleCard(slug: String, name: String, count: Int, restore: Boolean
             Text(if (slug == "recent" && count == 0) "Your next game starts here" else "$count ${if (count == 1) "game" else "games"}",
                 color = Muted, fontSize = 12.sp)
         }
+    }
+}
+
+/** Where you are in the console rail: the current console's dot stretches into a pill. L2 / R2 also switch consoles. */
+@Composable
+private fun RailPosition(index: Int, count: Int) {
+    val reduced = LocalReducedMotion.current
+    Row(Modifier.padding(top = 4.dp).height(14.dp).semantics(mergeDescendants = true) { contentDescription = "Console ${index + 1} of $count" },
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("L2", color = Muted, fontSize = 11.sp)
+        repeat(count) { n ->
+            val width by animateDpAsState(if (n == index) 18.dp else 6.dp, if (reduced) snap<Dp>() else snappy<Dp>(), label = "rail-dot")
+            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (n == index) Second else Muted.copy(alpha = 0.35f)))
+        }
+        Text("R2", color = Muted, fontSize = 11.sp)
     }
 }

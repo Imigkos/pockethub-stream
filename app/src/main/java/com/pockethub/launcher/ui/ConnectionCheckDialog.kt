@@ -14,7 +14,7 @@ import com.pockethub.launcher.data.DiagnosticsState
 @Composable
 internal fun ConnectionCheckDialog(state: DiagnosticsState, runAgain: () -> Unit, dismiss: () -> Unit) {
     ConsoleAlertDialog(onDismissRequest = dismiss, title = { Text("Connection check") }, text = {
-        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (state.busy) { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Lime); Text("Reading service status…", color = Muted) }
             state.report?.let { report ->
                 Text("${report.location} route · read-only checks", color = Muted, fontSize = 12.sp)

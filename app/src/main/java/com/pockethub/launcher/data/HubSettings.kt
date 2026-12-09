@@ -25,7 +25,7 @@ import com.pockethub.launcher.platform.AppShelf
 private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
 enum class PlayLocation { HOME, REMOTE }
-enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER }
+enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER, AMOLED }
 data class HubSettings(
     val demo: Boolean = true,
     val scenario: DemoScenario = DemoScenario.WAKING,

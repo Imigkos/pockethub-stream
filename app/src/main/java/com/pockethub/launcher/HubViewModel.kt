@@ -30,6 +30,7 @@ import com.pockethub.launcher.data.WakeBackend
 import com.pockethub.launcher.data.AutoUpdateGate
 import com.pockethub.launcher.data.autoUpdateSettings
 import com.pockethub.launcher.data.pcStatusSettings
+import com.pockethub.launcher.data.statusInput
 import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppCatalog
@@ -61,6 +62,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
+data class Toast(val text: String, val id: Long)
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
 class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
@@ -94,6 +96,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val game = mutableGame.asStateFlow()
     private val mutableMessage = MutableStateFlow<String?>(null)
     val message = mutableMessage.asStateFlow()
+    private val mutableToast = MutableStateFlow<Toast?>(null)
+    val toast = mutableToast.asStateFlow()
     private val mutableDevices = MutableStateFlow<List<UpSnapDevice>>(emptyList())
     val devices = mutableDevices.asStateFlow()
     private val mutableUpdate = MutableStateFlow(UpdateState())
@@ -114,6 +118,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val foreground = MutableStateFlow(false)
     private val authRevision = MutableStateFlow(0)
     private val statusMonitor = PcStatusMonitor(viewModelScope)
+    private var lastStatusInputs: Any? = null
     val pcStatus = statusMonitor.state
     private val mutableController = MutableSharedFlow<Int>(extraBufferCapacity = 8)
     val controllerEvents = mutableController.asSharedFlow()
@@ -130,16 +135,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(), foreground, authRevision) { config, hostUuid, visible, _ ->
                 Triple(config, hostUuid, visible)
             }.collect { (config, hostUuid, visible) ->
+                // Returning to PocketHub re-checks without flashing "Checking"; only new connection inputs clear the status.
+                val inputs = config.statusInput() to hostUuid
+                val keep = inputs == lastStatusInputs
+                lastStatusInputs = inputs
                 if (!visible) statusMonitor.stop()
-                else if (config.demo) { mutableRoute.value = null; statusMonitor.start { PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks") } }
+                else if (config.demo) { mutableRoute.value = null; statusMonitor.start(keepLast = keep) { PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks") } }
                 else {
-                    mutableRoute.value = null
+                    if (!keep) mutableRoute.value = null
                     val resolver = LiveRouteResolver(config, vault::upSnapToken, hostUuid)
                     val sources = PlayLocation.entries.associateWith { target ->
                         val active = config.activeProfile(target)
                         LivePcStatus(active, vault.upSnapToken(active.upsnapUrl), hostUuid)
                     }
-                    statusMonitor.start {
+                    statusMonitor.start(keepLast = keep) {
                         val target = if (wake.state.value.busy) mutableRoute.value ?: resolver.resolve() else resolver.resolve()
                         if (!wake.state.value.busy || mutableRoute.value == null) mutableRoute.value = target
                         sources.getValue(mutableRoute.value ?: target).observe()
@@ -195,7 +204,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun preferences(change: (HubSettings) -> HubSettings) {
-        if (wake.state.value.busy) return
+        // Appearance and device preferences apply at any time; only route changes wait for a running wake.
+        if (wake.state.value.busy && change(settings.value).statusInput() != settings.value.statusInput()) {
+            inform("Finish or cancel the wake to change connection settings"); return
+        }
         viewModelScope.launch {
             try { repository.update(change) }
             catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not save preference") }
@@ -224,6 +236,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     fun notify(message: String) { mutableMessage.value = message }
     fun dismissMessage() { mutableMessage.value = null }
+    /** Non-blocking confirmation; use [notify] for failures that need attention. */
+    fun inform(text: String) { mutableToast.value = Toast(text, (mutableToast.value?.id ?: 0) + 1) }
+    fun dismissToast(id: Long) { if (mutableToast.value?.id == id) mutableToast.value = null }
     fun action(block: () -> Unit) { try { block() } catch (e: Exception) { notify(e.message ?: "Action failed") } }
     fun refreshApps(invalidate: Boolean = false) {
         if (invalidate) catalog.invalidate()
@@ -276,7 +291,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun importGame(uri: Uri) {
         wake.cancel()
         viewModelScope.launch {
-            try { mutableGame.value = external.importGame(uri); notify("Imported ${mutableGame.value?.title}") }
+            try { mutableGame.value = external.importGame(uri); inform("Imported ${mutableGame.value?.title}") }
             catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Import failed") }
         }
     }
@@ -297,7 +312,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 wake.reset()
                 onSaved()
-                notify("Settings saved")
+                inform("Settings saved")
             } catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not save settings") }
         }
     }
@@ -313,7 +328,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 vault.putUpSnapToken(baseUrl, token)
                 authRevision.value++
                 mutableDevices.value = devices
-                notify("Signed in · ${devices.size} devices. Select Apollo, then save settings.")
+                inform("Signed in, ${devices.size} devices found. Select Apollo, then save settings.")
             } catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "UpSnap sign-in failed") }
             finally { mutableSigningIn.value = false }
         }
@@ -353,7 +368,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun tailscale(connect: Boolean) = action {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
         wake.cancel()
-        notify(external.tailscale(connect))
+        inform(external.tailscale(connect))
     }
     fun checkUpdates() {
         if (updateJob?.isActive == true) return
@@ -403,6 +418,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun installUpdate() = action {
         val file = update.value.apk ?: return@action
-        if (!updater.install(file)) notify("Allow Pocket Hub to install updates, then return and press Install again")
+        if (!updater.install(file)) notify("Allow PocketHub to install updates, then return and press Install again")
     }
 }

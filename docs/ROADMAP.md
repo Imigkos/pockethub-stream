@@ -31,7 +31,9 @@ Shipped in 0.6.112:
 - Entering a console opens a separate games screen with a compact cover/title list and a larger, uncropped screenshot preview. Search, filters, favorites and game actions remain available there.
 - B returns from games to consoles, then Home. Settings return, per-console selections and scroll positions are retained. A dedicated Home button remains a later decision.
 
-Then address remaining clipping/font-scale issues, controller disconnect/reconnect, configurable stick dead zone/repeat speed with reset, and button-label layout choices. Optional OLED black and a restrained artwork-accent theme can follow; keep animation brief and selection-driven, with static backgrounds as the default. Do not add a permanent bottom button bar or fill Home with dashboards.
+Shipped next in the 0.6 series (see [changelog](../CHANGELOG.md)): AMOLED true-black theme, a secondary colour on every theme, brief selection-driven motion, steady PC status on return, non-blocking confirmations, settings that apply during a wake, even app grids, full-height dialogs, readable small text and a console position cue.
+
+Then address remaining clipping/font-scale issues, controller disconnect/reconnect, configurable stick dead zone/repeat speed with reset, and button-label layout choices. A restrained artwork-accent theme can follow; keep animation brief and selection-driven, with static backgrounds as the default. Do not add a permanent bottom button bar or fill Home with dashboards.
 
 Home should retain one dominant Playnite action and a tidy favorites area. Show accurate PC readiness/connection information; do not infer a live stream or current PC game merely because Artemis opened. Custom Playnite hero artwork is useful without requiring a new streaming API.
 

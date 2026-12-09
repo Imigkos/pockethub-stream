@@ -29,6 +29,13 @@ class PcStatusMonitorTest {
         assertEquals(PcPower.CHECKING, monitor.state.value.power)
         advanceTimeBy(100); runCurrent(); assertEquals(PcPower.OFF, monitor.state.value.power)
     }
+    @Test fun sameTargetResumeKeepsLastReadingUntilTheNextOne() = runTest {
+        val monitor = PcStatusMonitor(backgroundScope)
+        monitor.start { PcStatus(PcPower.ON) }; runCurrent(); monitor.stop()
+        monitor.start(keepLast = true) { delay(100); PcStatus(PcPower.OFF) }
+        assertEquals(PcPower.ON, monitor.state.value.power)
+        advanceTimeBy(100); runCurrent(); assertEquals(PcPower.OFF, monitor.state.value.power)
+    }
     @Test fun failedNetworkIsUnknownAndRecoversOnNextPoll() = runTest {
         val monitor = PcStatusMonitor(backgroundScope)
         var fail = true

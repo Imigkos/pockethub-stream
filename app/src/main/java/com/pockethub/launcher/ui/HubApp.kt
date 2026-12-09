@@ -11,6 +11,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -34,11 +35,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -49,6 +55,7 @@ import com.pockethub.core.PcPower
 import com.pockethub.core.PcStatus
 import com.pockethub.core.WakePhase
 import com.pockethub.launcher.HubViewModel
+import com.pockethub.launcher.Toast
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.platform.orderedPinnedApps
@@ -73,6 +80,7 @@ fun HubApp(model: HubViewModel) {
         val status by model.pcStatus.collectAsStateWithLifecycle()
         val route by model.resolvedLocation.collectAsStateWithLifecycle()
         val message by model.message.collectAsStateWithLifecycle()
+        val toast by model.toast.collectAsStateWithLifecycle()
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         var page by rememberSaveable { mutableStateOf("Home") }
@@ -88,12 +96,13 @@ fun HubApp(model: HubViewModel) {
         var homeSelection by rememberSaveable { mutableStateOf("pc-game") }
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
         val actionApp = apps.firstOrNull { it.component == appActions }
+        val overlayOpen = quick || tailscale || appActions != null || arrangeFor != null || message != null
         fun showAppActions(component: String) { selected = component; if (page == "Home") homeSelection = component; appActions = component }
         fun settings(category: String = "Device") { settingsReturn = page; model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
         LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
-                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null) when (code) {
+                if (page != "Settings" && !overlayOpen) when (code) {
                     KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                     KeyEvent.KEYCODE_BUTTON_START -> settings()
                 }
@@ -121,7 +130,7 @@ fun HubApp(model: HubViewModel) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
-                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
+                if (page != "Settings" && !overlayOpen && code in listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) when (code) {
                                 KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                         KeyEvent.KEYCODE_BUTTON_START -> settings()
@@ -130,7 +139,7 @@ fun HubApp(model: HubViewModel) {
                 } else false
             }) {
                 ConsoleBackdrop(wallpaper, config.artworkDimPercent)
-                if (page == "Settings") {
+                Entrance(page) { if (page == "Settings") {
                     SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
                 } else {
@@ -145,7 +154,7 @@ fun HubApp(model: HubViewModel) {
                                 }, Modifier.weight(0.54f).fillMaxHeight())
                                 Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("PINNED APPS", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 4.dp))
+                                        Text("Pinned apps", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
                                         if (orderedPins.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
                                             Text("Keep your favorites close.", fontSize = 19.sp)
                                             Spacer(Modifier.height(8.dp))
@@ -167,17 +176,18 @@ fun HubApp(model: HubViewModel) {
                         } else if (page == "Emulation") {
                             pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") },
-                                    events = model.controllerEvents, shortcutsEnabled = !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
+                                    events = model.controllerEvents, shortcutsEnabled = !overlayOpen,
                                     chrome = { ConsoleHeader(update.release != null, { quick = true }, { settings() }) })
                             }
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
-                                model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
+                                model.controllerEvents, !overlayOpen,
                                 Modifier.weight(1f).fillMaxWidth())
                         }
                         if (wake.phase != WakePhase.IDLE) WakeStrip(wake, config.demo, model.wake::cancel, model::retry)
                     }
-                }
+                } }
+                ToastBar(toast, model::dismissToast, Modifier.align(Alignment.BottomCenter))
             }
         }
         if (quick) QuickControls(model, config, { quick = false }, { quick = false; tailscale = true }, { settings() })
@@ -198,7 +208,7 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
     val glow = 0.16f
     Box(Modifier.fillMaxSize().background(p.background)) {
         if (wallpaper != null) Image(wallpaper, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Canvas(Modifier.fillMaxSize()) {
+        else if (p.glow.alpha > 0f) Canvas(Modifier.fillMaxSize()) {
             drawCircle(p.glow.copy(alpha = glow), size.width * 0.5f, Offset(size.width * 0.70f, size.height * 0.4f))
             drawCircle(p.accent.copy(alpha = 0.035f), size.width * 0.28f, Offset(size.width * 0.80f, size.height * 0.80f))
         }
@@ -220,7 +230,7 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
     selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val p = LocalConsolePalette.current
     val color = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
-    val label = when (status.power) { PcPower.ON -> "PC ON"; PcPower.OFF -> "OFF / ASLEEP"; PcPower.WAKING -> "STARTING"; PcPower.CHECKING -> "CHECKING"; PcPower.UNKNOWN -> "UNKNOWN"; PcPower.DEMO -> "DEMO"; PcPower.NOT_CONFIGURED -> "SETUP NEEDED" }
+    val label = when (status.power) { PcPower.ON -> "PC on"; PcPower.OFF -> "Off or asleep"; PcPower.WAKING -> "Starting"; PcPower.CHECKING -> "Checking"; PcPower.UNKNOWN -> "Status unknown"; PcPower.DEMO -> "Demo"; PcPower.NOT_CONFIGURED -> "Setup needed" }
     TileFocus(selected, onFocus, modifier) { base, focused ->
         BoxWithConstraints(base.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.45f))
             .border(if (focused) 2.dp else 1.dp, if (focused) p.accent else p.foreground.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
@@ -228,29 +238,60 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
             val compact = maxHeight < 210.dp
             Canvas(Modifier.fillMaxSize()) {
                 val center = Offset(size.width * 0.85f, size.height * 0.5f)
-                drawCircle(p.accent.copy(alpha = 0.035f), size.height * 0.7f, center)
-                drawCircle(p.accent.copy(alpha = 0.06f), size.height * 0.48f, center)
+                drawCircle(p.secondary.copy(alpha = 0.05f), size.height * 0.7f, center)
+                drawCircle(p.secondary.copy(alpha = 0.08f), size.height * 0.48f, center)
                 drawPath(Path().apply { moveTo(center.x - 12.dp.toPx(), center.y - 34.dp.toPx()); lineTo(center.x + 34.dp.toPx(), center.y); lineTo(center.x - 12.dp.toPx(), center.y + 34.dp.toPx()); close() }, p.accent.copy(alpha = 0.16f))
             }
             Column(Modifier.fillMaxSize().padding(if (compact) 18.dp else 28.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(7.dp).background(color, CircleShape)); Spacer(Modifier.width(7.dp))
-                    Text("APOLLO  /  $label", color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+                    Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text(if (config.demo) "PREVIEW" else "${if (config.connectionMode == ConnectionMode.AUTO) "AUTO · " else ""}${route?.name ?: "…"}", color = p.muted, fontSize = 9.sp)
+                    Text(if (config.demo) "Preview" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto, " else ""}${route?.label ?: "detecting"}", color = p.muted, fontSize = 11.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
-                    if (!compact) Text("YOUR PC LIBRARY", color = p.muted, fontSize = 10.sp, letterSpacing = 2.sp)
+                    if (!compact) Text("Your PC library", color = p.muted, fontSize = 12.sp)
                     Text("Playnite", color = p.foreground, fontSize = if (compact) 34.sp else 48.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.6).sp, maxLines = 1)
                     if (!compact) Text("Pick up where you left off.", color = p.muted, fontSize = 13.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.background(p.accent, RoundedCornerShape(12.dp)).padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 13.dp)) {
-                        Text(when { busy -> "Preparing…"; !configured && !config.demo -> "Set up Playnite"; status.power == PcPower.NOT_CONFIGURED -> "Set up connection"; status.streamReady -> "Play now  →"; else -> "Wake & Play  →" }, color = p.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(when { busy -> "Preparing…"; !configured && !config.demo -> "Set up Playnite"; status.power == PcPower.NOT_CONFIGURED -> "Set up connection"; status.streamReady -> "Play now"; else -> "Wake & Play" }, color = p.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                     }
                     if (!compact) Text(status.detail, color = p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
+    }
+}
+
+/** Sentence-case name for settings enums shown in the UI. */
+internal val Enum<*>.label: String get() = name.lowercase().replaceFirstChar { it.uppercase() }
+
+/** One short rise-and-fade when [key] changes. Only the incoming screen is composed, so it costs a few frames, then nothing. */
+@Composable
+internal fun Entrance(key: Any, modifier: Modifier = Modifier.fillMaxSize(), content: @Composable () -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val progress = remember(key) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(key) { progress.animateTo(1f, tween(200, easing = FastOutSlowInEasing)) }
+    Box(modifier.graphicsLayer {
+        val t = progress.value
+        alpha = t; translationY = (1f - t) * 14.dp.toPx(); scaleX = 0.985f + 0.015f * t; scaleY = scaleX
+    }) { content() }
+}
+
+/** Short confirmations that clear themselves; errors still use the modal so they are not missed. */
+@Composable
+private fun ToastBar(toast: Toast?, dismiss: (Long) -> Unit, modifier: Modifier) {
+    val last = remember { arrayOfNulls<Toast>(1) } // keeps the text during the exit fade
+    if (toast != null) last[0] = toast
+    LaunchedEffect(toast?.id) { toast?.let { delay(if (it.text.length > 60) 4_000 else 2_600); dismiss(it.id) } }
+    val reduced = LocalReducedMotion.current
+    AnimatedVisibility(toast != null, modifier.padding(bottom = 18.dp),
+        enter = if (reduced) EnterTransition.None else fadeIn(tween(160)) + slideInVertically(snappy<IntOffset>()) { it / 2 },
+        exit = if (reduced) ExitTransition.None else fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 3 }) {
+        Text(last[0]?.text.orEmpty(), Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(14.dp)).background(Panel)
+            .border(1.dp, Second.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 11.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }, color = Cream, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

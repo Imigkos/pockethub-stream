@@ -18,7 +18,7 @@
         <package android:name="com.retroarch.aarch64" />
         <package android:name="com.retroarch.ra32" />
     </queries>
-    <application android:label="Pocket Hub" android:icon="@drawable/ic_pocket_hub"
+    <application android:label="PocketHub" android:icon="@drawable/ic_pocket_hub"
         android:theme="@style/Theme.PocketHub" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="true">
         <!-- HTTP is needed for private GameStream serverinfo and existing LAN/TS UpSnap.

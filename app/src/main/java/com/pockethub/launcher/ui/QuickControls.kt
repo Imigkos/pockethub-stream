@@ -39,14 +39,14 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { model.refreshDevice() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = focus, title = { Text("Quick menu") }, text = {
-        Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SettingsAction("Media volume", "Left / right to adjust", { adjusting = "Volume" }, Modifier.focusRequester(focus), value = "${device.volume * 100 / device.maxVolume}%", onAdjust = model::adjustVolume)
             SettingsAction("Brightness", if (device.canChangeBrightness) "Left / right to adjust" else "Allow brightness control in Android", {
                 if (!device.canChangeBrightness) { dismiss(); model.action { model.deviceControls.brightnessPermission() } } else adjusting = "Brightness"
             }, value = if (device.canChangeBrightness) "${device.brightness}%" else "Allow", onAdjust = if (device.canChangeBrightness) model::adjustBrightness else null)
             SettingsAction("Play location", "Automatic, Home or Remote", {
                 model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + 1) % 3]) }
-            }, value = config.connectionMode.name, enabled = !wake.busy,
+            }, value = config.connectionMode.label, enabled = !wake.busy,
                 onAdjust = { delta -> model.preferences { it.copy(connectionMode = ConnectionMode.entries[(it.connectionMode.ordinal + delta + 3) % 3]) } })
             SettingsAction("Wake PC", "Wake without opening a stream", { dismiss(); model.play(false) }, enabled = !wake.busy)
             SettingsAction("Tailscale", "Connection controls", tailscale)

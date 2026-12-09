@@ -6,13 +6,12 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private data class StatusInput(val demo: Boolean, val remotePc: String, val homePc: String, val remoteUpSnap: String,
+internal data class StatusInput(val demo: Boolean, val remotePc: String, val homePc: String, val remoteUpSnap: String,
     val homeUpSnap: String, val device: String, val timeout: Int, val location: PlayLocation, val mode: ConnectionMode)
 
-internal fun Flow<HubSettings>.pcStatusSettings(): Flow<HubSettings> = distinctUntilChangedBy {
-    StatusInput(it.demo, it.readinessUrl, it.homeReadinessUrl, it.upsnapUrl, it.homeUpsnapUrl, it.deviceId,
-        it.requestSeconds, it.location, it.connectionMode)
-}
+internal fun HubSettings.statusInput() = StatusInput(demo, readinessUrl, homeReadinessUrl, upsnapUrl, homeUpsnapUrl, deviceId,
+    requestSeconds, location, connectionMode)
+internal fun Flow<HubSettings>.pcStatusSettings(): Flow<HubSettings> = distinctUntilChangedBy { it.statusInput() }
 
 internal data class AutoUpdateInput(val url: String, val enabled: Boolean)
 internal fun Flow<HubSettings>.autoUpdateSettings(): Flow<AutoUpdateInput> =
