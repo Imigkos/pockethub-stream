@@ -463,7 +463,7 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_DPAD_UP)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
-            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             visible("Test catalogue description")
             rule.runOnIdle { model.disconnectServer() }

@@ -159,7 +159,7 @@ internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifi
     val image = bitmap
     if (image != null) Image(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), contentScale = scale)
     else Box(modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.18f), Panel))), contentAlignment = Alignment.Center) {
-        if (!screenshot) Text(entry.platformSlug.uppercase(), color = Lime.copy(alpha = 0.7f), fontSize = 25.sp, fontWeight = FontWeight.Black)
+        if (!screenshot) ConsoleArtwork(entry.platformSlug, Modifier.fillMaxSize().padding(4.dp))
     }
 }
 
