@@ -1,6 +1,6 @@
 # PocketHub roadmap to 1.0
 
-Updated after verified 0.5.101 (2026-12-09). These are proposed milestone scopes, not dates. Ship each as small, useful updates; avoid making one release depend on every feature in a milestone.
+Updated after verified 0.6.106 (2026-12-09). These are proposed milestone scopes, not dates. Ship each as small, useful updates; avoid making one release depend on every feature in a milestone.
 
 ## Shipped baseline
 
@@ -23,12 +23,12 @@ Updated after verified 0.5.101 (2026-12-09). These are proposed milestone scopes
 
 ## 0.6.x: console UI and handheld polish
 
-Prioritize these four UI changes:
+Implemented in 0.6.106; verify the final layout on POCO and MANGMI during daily use:
 
-1. **Rebuild the right-hand game preview.** Keep the screenshot's original aspect ratio, place a readable title below it, use one compact facts row and a short description excerpt. Reserve a stable action row. Full descriptions/screenshots stay in the existing expanded details view; avoid nested scrolling in the browser preview.
-2. **Reduce header and console-rail height.** Use a thin tab strip, compact battery/connection indicators and touch-accessible menu/settings controls. Consolidate redundant connection/source labels. Keep detailed wake progress visible during a wake attempt and retain the footer-free layout.
-3. **Make covers the main browsing content.** Use consistent artwork frames without stretching, stable two-line title slots and compact favorite/downloaded badges. Move repeated source/technical text to the selected game's details. Tune sizing and spacing for short landscape displays.
-4. **Finish controller library navigation.** Add game search and Favorites/Downloaded filters, contextual L2/R2 console switching, held-direction scrolling and reliable focus/scroll restoration after menus, downloads and emulator return. Keep A/B/X/Y meanings consistent; Y remains the quick menu.
+1. **Rebuilt the right-hand game preview.** Keep the screenshot's original aspect ratio, place a readable title below it, use one compact facts row and a short description excerpt. Reserve a stable action row. Full descriptions/screenshots stay in the existing expanded details view; avoid nested scrolling in the browser preview.
+2. **Reduced header and console-rail height.** Use a thin tab strip, compact battery/connection indicators and touch-accessible menu/settings controls. Consolidate redundant connection/source labels. Keep detailed wake progress visible during a wake attempt and retain the footer-free layout.
+3. **Artwork-focused browsing cards.** Use consistent artwork frames without stretching, stable two-line title slots and compact favorite/downloaded badges. Move repeated source/technical text to the selected game's details. Tune sizing and spacing for short landscape displays.
+4. **Controller library navigation.** Add game search and Favorites/Downloaded filters, contextual L2/R2 console switching, held-direction scrolling and reliable focus/scroll restoration after menus, downloads and emulator return. Keep A/B/X/Y meanings consistent; Y remains the quick menu.
 
 Then address remaining clipping/font-scale issues, controller disconnect/reconnect, configurable stick dead zone/repeat speed with reset, and button-label layout choices. Optional OLED black and a restrained artwork-accent theme can follow; keep animation brief and selection-driven, with static backgrounds as the default. Do not add a permanent bottom button bar or fill Home with dashboards.
 

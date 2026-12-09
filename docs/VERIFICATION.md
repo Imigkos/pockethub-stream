@@ -1,6 +1,16 @@
 # Verification record
 
-## Latest verified release - 0.5.101 (2026-12-09, Europe/Athens)
+## Latest verified release - 0.6.106 (2026-12-09, Europe/Athens)
+
+[Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48279878220) from source commit `68989621398428ba4c46cc2fe6d1020c3868ca7c` produced **0.6.106**, code **10601**, with the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48279878220/artifacts/16271127956). ZIP SHA-256: `4013c7489b9d8d7be39faa165fa54a91ae351804b2e3e6553bf327a8d1f6263f`.
+
+The console browser has a thinner header and console rail, cover-focused cards with two-line titles and compact status badges, and an uncropped preview with a separate title, facts, short description and stable action row. Emulation adds accent-insensitive title/filename search and All / Favorites / Downloaded filters. L2/R2 switches consoles; selection and scroll state are retained separately per console and Server/Local view, including Settings return. Touch reopening the current console and applying search explicitly restore game focus.
+
+Release unit tests, launcher lint, APK build, signing and package/version verification passed. [Main console checks](https://github.com/Imigkos/pockethub/actions/runs/48279878362) passed optimized-APK navigation through Home, Apps, Emulation and Settings, plus four source-matched functional checks covering settings controls; verified ROM downloads, filters/search, console switching, restored selection and offline/removal behavior; background/return; and bounded/shared artwork decoding. The same source first passed [branch Android checks](https://github.com/Imigkos/pockethub/actions/runs/48277747680) and [branch console checks](https://github.com/Imigkos/pockethub/actions/runs/48277747578). Preview and search screenshots were reviewed.
+
+The static backdrop, shared 8 MiB artwork cache and foreground-only work remain. No server code changed, so server checks and the one-off performance comparison were not repeated. The new layout and input still need daily use on the physical POCO and MANGMI; emulator checks do not establish device-specific memory or battery measurements. This subsequent documentation commit changes no app or server code.
+
+## Historical release - 0.5.101 (2026-12-09, Europe/Athens)
 
 [Signed main build](https://github.com/Imigkos/pockethub/actions/runs/48191036583) from source commit `c9475db776beb86bd9f4e4b6ffa650ffef8462c9` produced **0.5.101**, code **10101**, with the original permanent certificate SHA-256 `106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463`. [Installable APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48191036583/artifacts/16229754956). ZIP SHA-256: `8608671c84cc04bd589c81d5c55d5bde5030cc6b8e653ee65e29dca9d9e64df1`.
 

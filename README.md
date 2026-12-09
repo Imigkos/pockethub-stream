@@ -4,7 +4,7 @@ Native Kotlin/Compose gaming launcher for an Android handheld, also usable on th
 
 The [roadmap to 1.0](docs/ROADMAP.md) covers handheld polish, migration, remote play, PC power controls and the release criteria.
 
-The landscape Emulation tab discovers consoles from a [RomM server library](docs/ROMM_SETUP.md), with a horizontal console rail, cover browsing and a screenshot/metadata panel. Server and Local views stay separate, with offline fallback to files on the device. Library setup and RetroArch cores live in Settings > Emulation. GBA accepts individual one-game ZIPs as well as .gba files; saves remain in the emulator.
+The landscape Emulation tab discovers consoles from a [RomM server library](docs/ROMM_SETUP.md), with a compact horizontal console rail, artwork-focused cards and an uncropped screenshot/metadata panel. All / Favorites / Downloaded filters and title/filename search narrow the selected console. L2/R2 switch consoles; selection and scroll restore separately for Server and Local views. Server and Local views stay separate, with offline fallback to files on the device. Library setup and RetroArch cores live in Settings > Emulation. GBA accepts individual one-game ZIPs as well as .gba files; saves remain in the emulator.
 
 Production updates use an optimized release build. See [launcher performance](docs/PERFORMANCE.md) for memory/cache behavior and the focused verification pipeline.
 
@@ -26,7 +26,7 @@ Production updates use an optimized release build. See [launcher performance](do
 - A read-only connection report separates streaming readiness, UpSnap account/power status and updater access.
 - Verified APK recovery after app restart; failed checks preserve pending installs, and saved downloads can be removed.
 
-**Latest verified build:** [PocketHub 0.5.101 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48191036583/artifacts/16229754956), signed with the original permanent key. Optimized release APK, static backdrop, shared 8 MiB artwork cache, reused icons/catalogues and less polling. Unit tests, launcher lint, signing/identity, production navigation, four functional checks and server checks passed. See [measurements and limitations](docs/PERFORMANCE.md) and [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
+**Latest verified build:** [PocketHub 0.6.106 APK ZIP](https://github.com/Imigkos/pockethub/actions/runs/48279878220/artifacts/16271127956), signed with the original permanent key. Thinner navigation, artwork-focused game cards, an uncropped metadata preview, search/filters and L2/R2 console switching with restored selection/scroll. Unit tests, launcher lint, signing/identity, production navigation and four focused functional checks passed. The performance optimizations remain; see [verification](docs/VERIFICATION.md). Install over the existing app or check Settings > Updates after hserver syncs.
 
 ## Build and install on the POCO
 
