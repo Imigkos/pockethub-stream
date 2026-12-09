@@ -39,6 +39,7 @@ class PcLibraryTest {
         val alpha = parsed.games.first { it.name == "Alpha" }
         assertFalse(alpha.playable); assertEquals("2 h played", alpha.playtime)
         assertFailsWith<IllegalArgumentException> { PcLibraryContract.parse(JSONObject(library()).put("schema", 2).toString()) }
+        assertTrue(DesktopApp.playable); assertNull(DesktopApp.apolloUuid)
     }
 
     @Test fun syncsListAndVerifiedArtworkThenReusesTheCache() = runTest {

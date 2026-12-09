@@ -394,7 +394,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (!config.demo && !pcGame.playable) { notify("${pcGame.name} isn't in Apollo yet. Add it with ApolloSync in Playnite on your PC, then sync again."); return }
         val host = game.value
         if (!config.demo && host == null) { notify("Import your Apollo .art export in Settings > Advanced first. PocketHub uses it to find your PC in Artemis."); return }
-        val target = runCatching { host?.forApp(pcGame.apolloUuid ?: pcGame.id, pcGame.name) }.getOrNull()
+        // Apollo's Desktop app is matched by name, which Artemis's .art format allows without an app UUID.
+        val target = runCatching { if (pcGame.desktop) host?.let { ArtEntry.parse(ArtEntry(it.hostUuid, it.hostName, null, null, "Desktop").toArt()) }
+            else host?.forApp(pcGame.apolloUuid ?: pcGame.id, pcGame.name) }.getOrNull()
             ?: if (config.demo) ArtEntry(null, "Demo PC", null, null, pcGame.name) else { notify("Couldn't prepare ${pcGame.name} for Artemis"); return }
         play(true, target)
     }
