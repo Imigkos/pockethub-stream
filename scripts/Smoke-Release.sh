@@ -22,11 +22,34 @@ page() {
   echo "Release UI did not display $marker" >&2
   return 1
 }
+tap_text() {
+  local point
+  point=$(adb exec-out cat /sdcard/pockethub-smoke.xml | python3 -c '
+import re, sys, xml.etree.ElementTree as ET
+label = sys.argv[1]
+for node in ET.fromstring(sys.stdin.read()).iter("node"):
+    if node.get("text") == label or node.get("content-desc") == label:
+        x1,y1,x2,y2 = map(int, re.findall(r"\\d+", node.get("bounds")))
+        print((x1+x2)//2, (y1+y2)//2)
+        break
+else:
+    raise SystemExit("Missing control: " + label)
+' "$1")
+  adb shell input tap $point
+}
 page Playnite
-adb shell input keyevent 103
-page Recent
-adb shell input keyevent 103
-page 'No local games'
+tap_text 'Browse apps'
+page 'All apps'
+adb shell input keyevent 4
+page Playnite
+tap_text Emulation
+page 'Recently played'
+tap_text 'Recently played'
+page 'No recent games'
+adb shell input keyevent 4
+page 'Recently played'
+adb shell input keyevent 4
+page Playnite
 adb shell input keyevent 108
 page 'Media volume'
 adb shell am force-stop "$package"

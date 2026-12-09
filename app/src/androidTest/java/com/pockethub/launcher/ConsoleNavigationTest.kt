@@ -79,6 +79,13 @@ class ConsoleNavigationTest {
         rule.waitForIdle()
     }
     private fun visible(text: String) { rule.waitUntil(5_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+    private fun openEmulation() = touch(rule.onNodeWithTag("home-emulation"), 50)
+    private fun openApps() = touch(rule.onNodeWithTag("home-apps"), 50)
+    private fun openConsole(slug: String) {
+        if (rule.onAllNodesWithTag("console-picker").fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("console:$slug").performScrollTo()
+        touch(rule.onNodeWithTag("console:$slug"), 50)
+    }
     private fun shelf(value: AppShelf) {
         tap(value.title)
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
@@ -142,7 +149,26 @@ class ConsoleNavigationTest {
         bitmap.recycle()
     }
     @Test fun backgroundingReleasesArtworkAndRestoresNavigation() = evidence("background") {
-        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithTag("home-apps").assertExists()
+        rule.onNodeWithTag("home-emulation").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithTag("home-emulation").assertExists()
+        openApps()
+        visible("All apps")
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        rule.onNodeWithTag("home-emulation").assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        openEmulation()
+        rule.onNodeWithTag("console-picker").assertExists()
+        rule.onNodeWithTag("game-rail").assertDoesNotExist()
+        openConsole("recent")
+        visible("No recent games")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("console-picker").assertExists()
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("home-emulation").assertExists()
+        openEmulation()
+        screenshot("console-picker-empty")
         rule.onNodeWithTag("emulation-browser").assertExists()
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         val apps = model.apps.value
@@ -187,8 +213,9 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Playnite").assertExists()
     }
     @Test fun gbaTabAndSetupSupportControllerAndBack() = evidence("gba") {
-        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
-        visible("No local games")
+        openEmulation()
+        openConsole("recent")
+        visible("No recent games")
         rule.onNodeWithTag("emulation-browser").assertExists()
         rule.onNodeWithText("A  Select / Play     B  Back").assertDoesNotExist()
         rule.onNodeWithText("Choose main folder").assertDoesNotExist()
@@ -199,8 +226,10 @@ class ConsoleNavigationTest {
         rule.onNodeWithTag("emulation-browser").assertDoesNotExist()
         screenshot("gba-setup")
         key(KeyEvent.KEYCODE_BUTTON_B)
-        visible("No local games")
+        visible("No recent games")
         screenshot("gba-empty")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("console-picker").assertExists()
         key(KeyEvent.KEYCODE_BUTTON_B)
         visible("Playnite")
     }
@@ -233,14 +262,14 @@ class ConsoleNavigationTest {
         val fixture = "/sdcard/ROMs/GBA/PocketHub-test.gba"
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         try {
-            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            openEmulation()
             chooseMainFolderUi()
             check(device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim() == "directory")
             device.executeShellCommand("dd if=/dev/zero of=$fixture bs=32 count=1")
-            tap("Refresh")
+            rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].refreshLibrary() }
             val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
             rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.games.size == 1 }
-            tap("Game Boy Advance")
+            openConsole("gba")
             val tag = "gba:primary:ROMs/GBA/PocketHub-test.gba"
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("gba-library")
@@ -262,7 +291,7 @@ class ConsoleNavigationTest {
             visible("Recently played")
             rule.waitUntil(5_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
             device.executeShellCommand("rm $fixture")
-            tap("Refresh")
+            rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].refreshLibrary() }
             visible("No local games")
             rule.onNodeWithTag(tag).assertDoesNotExist()
         } finally { device.executeShellCommand("rm -f $fixture") }
@@ -300,7 +329,7 @@ class ConsoleNavigationTest {
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         val downloads = mutableListOf<com.pockethub.launcher.platform.GbaGame>()
         try {
-            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            openEmulation()
             chooseMainFolderUi()
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Original.gba bs=16 count=1")
             device.executeShellCommand("dd if=/dev/zero of=/sdcard/ROMs/GBA/Save.srm bs=8 count=1")
@@ -311,11 +340,15 @@ class ConsoleNavigationTest {
             rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertDoesNotExist()
             rule.onNodeWithTag("console:snes").assertExists()
             rule.onNodeWithTag("console:ps2").assertExists()
+            screenshot("console-picker-server")
             tap("Local")
-            rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertExists()
+            rule.onNodeWithTag("game-rail").assertDoesNotExist()
             rule.onNodeWithTag("console:snes").assertDoesNotExist()
+            openConsole("gba")
+            rule.onNodeWithTag("gba:primary:ROMs/GBA/Original.gba").assertExists()
+            key(KeyEvent.KEYCODE_BUTTON_B)
             tap("Server")
-            tap("Game Boy Advance")
+            openConsole("gba")
             val serverTag = model.server.value.entries.first { it.remote?.id == 7L }.key
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_X)
@@ -327,7 +360,7 @@ class ConsoleNavigationTest {
             tap("Favorites")
             rule.onNodeWithTag(serverTag).assertExists()
             tap("All")
-            tap("Game Boy Advance")
+            openConsole("gba")
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             rule.onNodeWithText("Test catalogue description").assertExists()
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Game screenshot").fetchSemanticsNodes().isNotEmpty() }
@@ -364,7 +397,7 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             screenshot("romm-library")
-            rule.onNodeWithTag("console:snes").performScrollTo(); tap("Super Nintendo")
+            openConsole("snes")
             val snesTag = model.server.value.entries.first { it.remote?.id == 8L }.key
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             visible("A second console from RomM")
@@ -388,15 +421,15 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             tap("Local")
             key(KeyEvent.KEYCODE_BUTTON_L2)
-            tap("Game Boy Advance")
+            openConsole("gba")
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
-            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_R2); key(KeyEvent.KEYCODE_BUTTON_L2)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_BUTTON_START); visible("Media volume"); key(KeyEvent.KEYCODE_BUTTON_B)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
-            tap("Server"); key(KeyEvent.KEYCODE_BUTTON_R2); tap("Super Nintendo")
+            tap("Server"); key(KeyEvent.KEYCODE_BUTTON_R2); openConsole("snes")
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             touch(rule.onNodeWithTag("game-search"), 50)
             rule.onNodeWithTag("game-search-input").performTextReplacement("nothing matches")
@@ -423,9 +456,9 @@ class ConsoleNavigationTest {
             model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
             check(!model.server.value.online)
-            rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
+            openConsole("gba")
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
-            key(KeyEvent.KEYCODE_DPAD_LEFT)
+            key(KeyEvent.KEYCODE_DPAD_UP)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
@@ -454,7 +487,7 @@ class ConsoleNavigationTest {
     @Test fun unverifiedServerDownloadNeverEntersThePlayableFolder() = evidence("romm-checksum") {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
-        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+        openEmulation()
         chooseMainFolderUi()
         // This isolated Store test owns its queued HTTP fixture; no UI probes may consume it.
         rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].stopConnectionChecks() }
@@ -477,6 +510,7 @@ class ConsoleNavigationTest {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
         rule.waitUntil(5_000) { !model.state.value.busy }
+        if (rule.onAllNodesWithTag("console-picker").fetchSemanticsNodes().isNotEmpty()) openConsole("recent")
         tap("Emulation settings")
         rule.onNodeWithText("Choose main folder").performScrollTo()
         rule.waitUntil(5_000) { !model.state.value.busy }
@@ -488,13 +522,15 @@ class ConsoleNavigationTest {
         check(model.state.value.error == null) { model.state.value.error.orEmpty() }
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("emulation-browser").fetchSemanticsNodes().isNotEmpty() && !model.state.value.busy }
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        rule.onNodeWithTag("console-picker").assertExists()
     }
     @Test fun previousReadOnlyGbaFolderRemainsReadable() = evidence("gba-legacy") {
         val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         val fixture = "/sdcard/ROMs/PocketHub-legacy.gba"
         device.executeShellCommand("mkdir -p /sdcard/ROMs")
         try {
-            key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R1)
+            openEmulation()
             chooseMainFolderUi()
             val prefs = rule.activity.getSharedPreferences(com.pockethub.launcher.platform.GbaLibrary.PREFERENCES, android.content.Context.MODE_PRIVATE)
             val uri = Uri.parse(prefs.getString(com.pockethub.launcher.platform.GbaLibrary.ROOT_KEY, null)!!)
@@ -505,11 +541,10 @@ class ConsoleNavigationTest {
             val legacy = runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).read() }
             check(legacy.legacyFolder && legacy.games.single().title == "PocketHub-legacy")
             check(!device.executeShellCommand("stat -c %F /sdcard/ROMs/GBA").trim().equals("directory"))
-            tap("Refresh")
+            rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java].refreshLibrary() }
             val model = rule.runOnIdle { ViewModelProvider(rule.activity)[GbaViewModel::class.java] }
             rule.waitUntil(5_000) { !model.state.value.busy && model.state.value.legacyFolder && model.state.value.games.size == 1 }
-            rule.onNodeWithTag("console:gba").performScrollTo()
-            tap("Game Boy Advance")
+            openConsole("gba")
             visible("PocketHub-legacy")
             screenshot("gba-legacy")
         } finally {
@@ -563,7 +598,7 @@ class ConsoleNavigationTest {
             val repository = SettingsRepository(rule.activity)
             repository.recordLaunch(first.component); repository.recordLaunch(last.component)
         }
-        key(KeyEvent.KEYCODE_BUTTON_R1)
+        openApps()
         shelf(AppShelf.RECENT)
         val tag = "app:${last.component}"
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
@@ -648,7 +683,7 @@ class ConsoleNavigationTest {
         val following = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(leading.left < following.left || leading.top < following.top)
         screenshot("home-pin-order")
-        key(KeyEvent.KEYCODE_BUTTON_R1); shelf(AppShelf.PINNED)
+        openApps(); shelf(AppShelf.PINNED)
         val shelfLeading = rule.onNodeWithTag("app:${second.component}").fetchSemanticsNode().boundsInRoot
         val shelfFollowing = rule.onNodeWithTag("app:${first.component}").fetchSemanticsNode().boundsInRoot
         check(shelfLeading.left < shelfFollowing.left || shelfLeading.top < shelfFollowing.top)
@@ -661,7 +696,7 @@ class ConsoleNavigationTest {
         val tag = "app:${target.component}"
         val savedOrder = model.favoriteOrder.value
         val resolvedOrder = orderedPinnedApps(installed, model.favorites.value, savedOrder).map { it.component }
-        key(KeyEvent.KEYCODE_BUTTON_R1)
+        openApps()
         key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
         rule.onNodeWithText("Pinned").assertIsSelected()
@@ -701,7 +736,7 @@ class ConsoleNavigationTest {
         screenshot("hidden-apps-restored")
         key(KeyEvent.KEYCODE_BUTTON_B); key(KeyEvent.KEYCODE_BUTTON_B)
         rule.onNodeWithTag(tag).assertExists()
-        key(KeyEvent.KEYCODE_BUTTON_R1); key(KeyEvent.KEYCODE_BUTTON_R2)
+        key(KeyEvent.KEYCODE_BUTTON_R2)
         rule.waitUntil(5_000) { model.libraryShelf.value == AppShelf.PINNED }
         check(runBlocking { SettingsRepository(rule.activity).libraryShelf.first() } == AppShelf.PINNED)
         rule.activityRule.scenario.recreate()
@@ -757,7 +792,7 @@ class ConsoleNavigationTest {
         val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
         val app = runBlocking { AppCatalog(rule.activity).load() }.first()
         val tag = "app:${app.component}"
-        key(KeyEvent.KEYCODE_BUTTON_R1)
+        openApps()
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
         key(KeyEvent.KEYCODE_BUTTON_SELECT)
         visible("Open app")

@@ -8,7 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -77,38 +77,37 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LazyRow(Modifier.weight(0.56f).fillMaxHeight().testTag("game-rail"), state = listState,
-                horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
+            LazyColumn(Modifier.weight(0.32f).fillMaxHeight().testTag("game-rail"), state = listState,
+                verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
                 items(entries, key = { it.key }) { entry ->
                     val tag = entry.local?.let { "${it.platformSlug}:${it.documentId}" } ?: entry.key
-                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(152.dp).fillMaxHeight().testTag(tag), restoreGeneration = focusRequest) { base, focused ->
-                        Column(base.clip(RoundedCornerShape(18.dp)).background(Panel)
-                            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) },
+                        Modifier.fillMaxWidth().height(86.dp).testTag(tag), restoreGeneration = focusRequest) { base, focused ->
+                        Row(base.clip(RoundedCornerShape(16.dp)).background(Panel.copy(alpha = if (focused) 1f else 0.65f))
+                            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
                             .onPreviewKeyEvent { key ->
                                 when (key.nativeKeyEvent.keyCode) {
                                     KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions = entry.key; true }
                                     KeyEvent.KEYCODE_BUTTON_X -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP && !state.busy) model.favorite(entry); true }
                                     else -> false
                                 }
-                            }.combinedClickable(onClick = { select(entry.key); activate(entry) }, onLongClick = { select(entry.key); actions = entry.key }).padding(8.dp)) {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                GameArtwork(entry, model, Modifier.fillMaxSize())
-                                Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    if (entry.favorite) Text("\u2605", color = Lime, fontSize = 15.sp,
-                                        modifier = Modifier.background(Panel, RoundedCornerShape(7.dp)).padding(4.dp).semantics { contentDescription = "Favorite" })
-                                    Text(if (entry.local != null) "\u2713" else "\u2193", color = if (entry.local != null) Lime else Cream, fontSize = 15.sp,
-                                        modifier = Modifier.background(Panel, RoundedCornerShape(7.dp)).padding(4.dp).semantics { contentDescription = if (entry.local != null) "On device" else "On server" })
+                            }.combinedClickable(onClick = { select(entry.key); activate(entry) }, onLongClick = { select(entry.key); actions = entry.key })
+                            .padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GameArtwork(entry, model, Modifier.width(44.dp).fillMaxHeight())
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(entry.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (entry.favorite) Text("\u2605", color = Lime, fontSize = 11.sp, modifier = Modifier.semantics { contentDescription = "Favorite" })
+                                    Text(if (entry.local != null) "On device" else "On server", color = if (entry.local != null) Lime else Muted, fontSize = 10.sp)
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(entry.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(34.dp))
                         }
                     }
                 }
             }
             GameDetailsPanel(current, model,
                 if (current.local == null && current.remote?.canDownload != true) "Details" else if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else "Download & play",
-                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.44f).fillMaxHeight())
+                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.68f).fillMaxHeight())
         }
         if (transfer.key.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

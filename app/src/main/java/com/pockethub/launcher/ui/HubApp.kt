@@ -85,20 +85,15 @@ fun HubApp(model: HubViewModel) {
         var appActions by remember { mutableStateOf<String?>(null) }
         var arrangeFor by remember { mutableStateOf<String?>(null) }
         var selected by rememberSaveable { mutableStateOf<String?>("pc-game") }
+        var homeSelection by rememberSaveable { mutableStateOf("pc-game") }
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
         val actionApp = apps.firstOrNull { it.component == appActions }
-        fun stepPage(delta: Int) {
-            val pages = listOf("Home", "Apps", "Emulation")
-            page = pages[Math.floorMod(pages.indexOf(page) + delta, pages.size)]
-        }
-        fun showAppActions(component: String) { selected = component; appActions = component }
-        fun settings(category: String = "Device") { settingsReturn = if (page == "Emulation") "Emulation" else "Home"; model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
+        fun showAppActions(component: String) { selected = component; if (page == "Home") homeSelection = component; appActions = component }
+        fun settings(category: String = "Device") { settingsReturn = page; model.wake.cancel(); settingsCategory = category; quick = false; appActions = null; arrangeFor = null; page = "Settings" }
         LaunchedEffect(apps, appActions) { if (appActions != null && actionApp == null) appActions = null }
         LaunchedEffect(model) {
             model.controllerEvents.collect { code ->
                 if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null) when (code) {
-                    KeyEvent.KEYCODE_BUTTON_L1 -> stepPage(-1)
-                    KeyEvent.KEYCODE_BUTTON_R1 -> stepPage(1)
                     KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                     KeyEvent.KEYCODE_BUTTON_START -> settings()
                 }
@@ -108,7 +103,7 @@ fun HubApp(model: HubViewModel) {
             if (wake.phase in listOf(WakePhase.READY, WakePhase.HANDED_OFF)) { delay(3_500); model.wake.reset() }
         }
         LaunchedEffect(page, libraryApps, pins) {
-            if (page == "Home" && selected != "pc-game" && libraryApps.none { it.component == selected && it.component in pins }) selected = "pc-game"
+            if (page == "Home" && homeSelection !in setOf("pc-game", "home-apps", "home-emulation") && libraryApps.none { it.component == homeSelection && it.component in pins }) homeSelection = "pc-game"
             if (page == "Apps" && libraryApps.none { it.component == selected }) selected = libraryApps.firstOrNull()?.component
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importGame) }
@@ -126,11 +121,9 @@ fun HubApp(model: HubViewModel) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize().onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
-                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
+                if (page != "Settings" && !quick && !tailscale && appActions == null && arrangeFor == null && message == null && code in listOf(KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_START)) {
                     if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) when (code) {
-                        KeyEvent.KEYCODE_BUTTON_L1 -> stepPage(-1)
-                        KeyEvent.KEYCODE_BUTTON_R1 -> stepPage(1)
-                        KeyEvent.KEYCODE_BUTTON_Y -> quick = true
+                                KeyEvent.KEYCODE_BUTTON_Y -> quick = true
                         KeyEvent.KEYCODE_BUTTON_START -> settings()
                     }
                     true
@@ -142,29 +135,40 @@ fun HubApp(model: HubViewModel) {
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
                 } else {
                     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ConsoleHeader(page, update.release != null, { page = it }, { quick = true }, { settings() }, { settings("Updates") })
+                        if (page != "Emulation") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            ConsoleHeader(update.release != null, { quick = true }, { settings() }, { settings("Updates") })
+                        }
                         if (page == "Home") {
-                            Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                PlayniteHero(status, config, route, wake.busy, game != null, selected == "pc-game", { selected = "pc-game" }, {
+                            Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                PlayniteHero(status, config, route, wake.busy, game != null, homeSelection == "pc-game", { homeSelection = "pc-game" }, {
                                     if (!config.demo && (game == null || status.power == PcPower.NOT_CONFIGURED)) settings("Advanced") else model.play()
-                                }, Modifier.weight(0.66f).fillMaxHeight())
-                                Column(Modifier.weight(0.34f).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("YOUR APPS", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                                    val favorites = orderedPins
-                                    if (favorites.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
-                                        Text("Keep your favorites close.", fontSize = 19.sp, fontWeight = FontWeight.Medium)
-                                        Spacer(Modifier.height(8.dp)); Text("Open Apps. Press X to pin, or hold a tile for its actions.", color = Muted, fontSize = 12.sp)
-                                        Spacer(Modifier.height(12.dp)); HubButton("Browse apps", { page = "Apps" })
-                                    } else LazyVerticalGrid(columns = GridCells.Adaptive(100.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        contentPadding = PaddingValues(4.dp), modifier = Modifier.weight(1f)) {
-                                        items(favorites, key = { it.component }) { app -> AppTile(app, true, selected == app.component, { selected = app.component }, { model.openApp(app.component) }, { model.pin(app.component) }, height = 94.dp, compact = true, actions = { showAppActions(app.component) }) }
+                                }, Modifier.weight(0.54f).fillMaxHeight())
+                                Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.6f)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("PINNED APPS", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp, modifier = Modifier.padding(start = 4.dp))
+                                        if (orderedPins.isEmpty()) Column(Modifier.weight(1f).padding(10.dp), verticalArrangement = Arrangement.Center) {
+                                            Text("Keep your favorites close.", fontSize = 19.sp)
+                                            Spacer(Modifier.height(8.dp))
+                                            Text("Open Browse apps and press X to pin.", color = Muted, fontSize = 12.sp)
+                                        } else LazyVerticalGrid(columns = GridCells.Adaptive(100.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                                            contentPadding = PaddingValues(4.dp), modifier = Modifier.weight(1f)) {
+                                            items(orderedPins, key = { it.component }) { app ->
+                                                AppTile(app, true, homeSelection == app.component, { homeSelection = app.component }, { model.openApp(app.component) },
+                                                    { model.pin(app.component) }, height = 94.dp, compact = true, actions = { showAppActions(app.component) })
+                                            }
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HomeDestination("Browse apps", "apps", homeSelection == "home-apps", { homeSelection = "home-apps" }, { homeSelection = "home-apps"; page = "Apps" }, Modifier.weight(1f).fillMaxHeight())
+                                        HomeDestination("Emulation", "emulation", homeSelection == "home-emulation", { homeSelection = "home-emulation" }, { homeSelection = "home-emulation"; page = "Emulation" }, Modifier.weight(1f).fillMaxHeight())
                                     }
                                 }
                             }
                         } else if (page == "Emulation") {
                             pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") },
-                                    events = model.controllerEvents, shortcutsEnabled = !quick && !tailscale && appActions == null && arrangeFor == null && message == null)
+                                    events = model.controllerEvents, shortcutsEnabled = !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
+                                    chrome = { ConsoleHeader(update.release != null, { quick = true }, { settings() }, { settings("Updates") }) })
                             }
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
@@ -203,29 +207,12 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
 }
 
 @Composable
-private fun ConsoleHeader(page: String, hasUpdate: Boolean, navigate: (String) -> Unit, quick: () -> Unit, settings: () -> Unit, updates: () -> Unit) {
-    var time by remember { mutableStateOf(LocalTime.now()) }
-    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val compact = maxWidth < 920.dp
-        LaunchedEffect(lifecycle, compact) {
-            if (!compact) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-                while (true) { time = LocalTime.now(); delay(60_000 - System.currentTimeMillis() % 60_000) }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(28.dp).background(Lime, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Text("P", color = Ink, fontWeight = FontWeight.Black, fontSize = 20.sp) }
-            if (!compact) { Text("pocket hub", fontWeight = FontWeight.SemiBold, fontSize = 19.sp); Spacer(Modifier.width(10.dp)) }
-            ConsoleControl("Home", { navigate("Home") }, selected = page == "Home", tab = true)
-            ConsoleControl("Apps", { navigate("Apps") }, selected = page == "Apps", tab = true)
-            ConsoleControl("Emulation", { navigate("Emulation") }, selected = page == "Emulation", tab = true)
-            Spacer(Modifier.weight(1f))
-            BatteryIndicator()
-            if (!compact) Text(time.format(DateTimeFormatter.ofPattern("HH:mm")), color = Cream, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 7.dp))
-            if (hasUpdate) ConsoleControl("Update", updates)
-            ConsoleControl("Y  Menu", quick)
-            ConsoleControl("Settings", settings)
-        }
+private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () -> Unit, updates: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        BatteryIndicator()
+        if (hasUpdate) ChromeButton("update", "Update available", updates)
+        ChromeButton("menu", "Quick menu", quick)
+        ChromeButton("settings", "Settings", settings)
     }
 }
 

@@ -50,7 +50,7 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
                     Text("${if (android.os.Build.VERSION.SDK_INT < 29) "Controller" else if (device.external) "External" else "Built-in"} · ${if (device.analog) "Stick navigation available" else "Button navigation"}", color = Muted, fontSize = 12.sp)
                 }
                 Text("POCKETHUB BUTTONS", color = Lime, fontSize = 11.sp)
-                Text("D-pad / left stick   Navigate; hold to scroll\nA / Enter   Select or open\nB / Back   Close or return; hide the keyboard first\nX   Pin an app / favorite a ROM\nSelect / Menu   Actions for the focused tile\nY   Quick menu\nStart   Settings\nL1 / R1   Home / Apps / Emulation; settings categories\nL2 / R2   App shelves / emulation consoles", fontSize = 13.sp, lineHeight = 24.sp)
+                Text("D-pad / left stick   Navigate; hold to scroll\nA / Enter   Select or open\nB / Back   Games > consoles > Home; close dialogs or hide keyboard first\nX   Pin an app / favorite a ROM\nSelect / Menu   Actions for the focused tile\nY   Quick menu\nStart   Settings\nL1 / R1   Settings categories\nL2 / R2   App shelves / emulation consoles", fontSize = 13.sp, lineHeight = 24.sp)
                 Text("In settings, left / right adjusts the focused volume, brightness or play-location row. A touch long press opens app actions.", color = Muted, fontSize = 13.sp)
                 Text("These shortcuts apply inside PocketHub. RetroArch, Artemis and games use their own controls. Controller names update as devices connect or disconnect.", color = Muted, fontSize = 12.sp)
             }

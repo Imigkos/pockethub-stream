@@ -30,19 +30,17 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun GameDetailsPanel(entry: GameEntry, model: GbaViewModel, primary: String, busy: Boolean, play: () -> Unit, more: () -> Unit, modifier: Modifier) {
     val facts = gameFacts(entry)
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(22.dp)).background(Panel.copy(alpha = 0.72f)).padding(12.dp).testTag("game-preview")) {
-        val heroHeight = (maxHeight * 0.33f).coerceIn(60.dp, 148.dp)
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            GameArtwork(entry, model, Modifier.fillMaxWidth().height(heroHeight),
+    BoxWithConstraints(modifier.clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.55f)).padding(14.dp).testTag("game-preview")) {
+        val descriptionLines = if (maxHeight > 320.dp) 2 else 1
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            GameArtwork(entry, model, Modifier.weight(1f).fillMaxWidth(),
                 screenshot = entry.remote?.screenshot?.isNotBlank() == true, scale = ContentScale.Fit)
-            Text(entry.title, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
-                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(entry.title, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text((if (entry.local != null) "On device" else "On server") + "  /  " + facts,
                 color = Lime, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                entry.remote?.summary?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+            entry.remote?.summary?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = descriptionLines, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HubButton(primary, play, Modifier.weight(1f).testTag("game-primary"), enabled = !busy)
