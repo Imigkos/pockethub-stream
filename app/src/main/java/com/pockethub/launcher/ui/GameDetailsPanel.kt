@@ -31,19 +31,18 @@ import kotlinx.coroutines.launch
 internal fun GameDetailsPanel(entry: GameEntry, model: GbaViewModel, primary: String, busy: Boolean, play: () -> Unit, more: () -> Unit, modifier: Modifier) {
     val facts = gameFacts(entry)
     BoxWithConstraints(modifier.clip(RoundedCornerShape(22.dp)).background(Panel.copy(alpha = 0.72f)).padding(12.dp).testTag("game-preview")) {
-        val heroHeight = (maxHeight * 0.46f).coerceIn(88.dp, 180.dp)
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (entry.remote?.screenshot?.isNotBlank() == true) Box(Modifier.fillMaxWidth().height(heroHeight).clip(RoundedCornerShape(14.dp))) {
-                GameArtwork(entry, model, Modifier.fillMaxSize(), screenshot = true, scale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)), startY = 12f)))
-                Text(entry.title, color = Color.White, fontSize = 20.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
-            } else Text(entry.title, fontSize = 22.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (facts.isNotBlank()) Text(facts, color = Lime, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 13.sp, lineHeight = 18.sp) }
-                if (entry.remote != null && !entry.remote.canDownload && entry.local == null)
-                    Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", color = Muted, fontSize = 11.sp)
+        val heroHeight = (maxHeight * 0.33f).coerceIn(60.dp, 148.dp)
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            GameArtwork(entry, model, Modifier.fillMaxWidth().height(heroHeight),
+                screenshot = entry.remote?.screenshot?.isNotBlank() == true, scale = ContentScale.Fit)
+            Text(entry.title, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
+                minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text((if (entry.local != null) "On device" else "On server") + "  /  " + facts,
+                color = Lime, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                entry.remote?.summary?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HubButton(primary, play, Modifier.weight(1f).testTag("game-primary"), enabled = !busy)
@@ -76,6 +75,8 @@ internal fun FullGameDetails(entry: GameEntry, model: GbaViewModel, dismiss: () 
             Text(gameFacts(entry), color = Lime, fontSize = 12.sp)
             if (entry.remote?.screenshot?.isNotBlank() == true) GameArtwork(entry, model, Modifier.fillMaxWidth().aspectRatio(1.5f), screenshot = true)
             entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = Cream, fontSize = 14.sp, lineHeight = 20.sp) }
+            if (entry.remote != null && !entry.remote.canDownload && entry.local == null)
+                Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", color = Muted, fontSize = 12.sp)
         }
     }, confirmButton = { TextButton(onClick = dismiss) { Text("Close") } })
 }

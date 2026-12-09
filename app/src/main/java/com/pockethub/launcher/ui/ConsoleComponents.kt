@@ -10,6 +10,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -51,6 +53,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,6 +110,29 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
                     dismissButton?.invoke(); Spacer(Modifier.width(8.dp)); Box(Modifier.focusRequester(confirmFocus)) { confirmButton() }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun ConsoleControl(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    selected: Boolean? = null, enabled: Boolean = true, tab: Boolean = false) {
+    val accent = Lime
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    FocusSound(focused)
+    Box(modifier.height(40.dp).semantics { selected?.let { this.selected = it } }
+        .clip(RoundedCornerShape(9.dp))
+        .background(if (selected == true && !tab) Lime.copy(alpha = 0.13f) else Color.Transparent)
+        .border(if (focused) 2.dp else 0.dp, if (focused) Lime else Color.Transparent, RoundedCornerShape(9.dp))
+        .clickable(interactionSource = interaction, indication = LocalIndication.current,
+            enabled = enabled, role = if (tab) Role.Tab else Role.Button, onClick = onClick)
+        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = if (!enabled) Muted.copy(alpha = 0.45f) else if (selected == true) Lime else Cream,
+            fontSize = 13.sp, fontWeight = if (selected == true) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (tab && selected == true) Canvas(Modifier.matchParentSize()) {
+            drawRect(accent, topLeft = Offset(0f, size.height - 2.dp.toPx()), size = Size(size.width, 2.dp.toPx()))
         }
     }
 }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +29,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,30 +48,42 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, selected: String?, browsing: Boolean,
-    select: (String) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier) {
+    select: (String) -> Unit, onSettings: () -> Unit, modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(), onModalChanged: (Boolean) -> Unit = {}) {
     val state by model.state.collectAsStateWithLifecycle()
     val transfer by model.transfer.collectAsStateWithLifecycle()
     var actions by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(entries) { if (entries.none { it.key == actions }) actions = null; if (entries.none { it.key == details }) details = null }
-    val current = entries.firstOrNull { it.key == selected } ?: entries.first()
+    val positions = remember(entries) { entries.withIndex().associate { it.value.key to it.index } }
+    val current = selected?.let { positions[it] }?.let(entries::get) ?: entries.first()
+    SideEffect { onModalChanged(actions != null || details != null || remove) }
+    DisposableEffect(Unit) { onDispose { onModalChanged(false) } }
+    LaunchedEffect(positions, selected, browsing, actions, details) {
+        // Let the restored viewport measure before deciding a selection is offscreen.
+        withFrameNanos { }
+        if (browsing && actions == null && details == null) selected?.let(positions::get)?.let { index ->
+            if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) listState.scrollToItem(index)
+        }
+    }
     fun activate(entry: GameEntry) {
         if (state.busy) return
-        if (model.core(entry.platformSlug).isBlank()) onSettings()
+        if (entry.local == null && entry.remote?.canDownload != true) actions = entry.key
+        else if (model.core(entry.platformSlug).isBlank()) onSettings()
         else if (entry.local != null) model.play(entry.local)
-        else if (entry.remote?.canDownload != true) actions = entry.key
         else if (state.folder == null || state.legacyFolder) onSettings()
         else model.download(entry, true)
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            LazyRow(Modifier.weight(0.54f).fillMaxHeight().testTag("game-rail"), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
+        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            LazyRow(Modifier.weight(0.56f).fillMaxHeight().testTag("game-rail"), state = listState,
+                horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(4.dp)) {
                 items(entries, key = { it.key }) { entry ->
                     val tag = entry.local?.let { "${it.platformSlug}:${it.documentId}" } ?: entry.key
-                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(148.dp).fillMaxHeight().testTag(tag)) { base, focused ->
+                    TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) }, Modifier.width(152.dp).fillMaxHeight().testTag(tag)) { base, focused ->
                         Column(base.clip(RoundedCornerShape(18.dp)).background(Panel)
-                            .border(if (focused) 3.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                            .border(if (focused) 2.dp else 1.dp, if (focused) Lime else Muted.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
                             .onPreviewKeyEvent { key ->
                                 when (key.nativeKeyEvent.keyCode) {
                                     KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions = entry.key; true }
@@ -77,18 +93,22 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                             }.combinedClickable(onClick = { select(entry.key); activate(entry) }, onLongClick = { select(entry.key); actions = entry.key }).padding(8.dp)) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 GameArtwork(entry, model, Modifier.fillMaxSize())
-                                if (entry.favorite) Text("\u2605", color = Lime, fontSize = 18.sp, modifier = Modifier.align(Alignment.TopEnd).background(Panel, RoundedCornerShape(8.dp)).padding(4.dp))
+                                Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (entry.favorite) Text("\u2605", color = Lime, fontSize = 15.sp,
+                                        modifier = Modifier.background(Panel, RoundedCornerShape(7.dp)).padding(4.dp).semantics { contentDescription = "Favorite" })
+                                    Text(if (entry.local != null) "\u2713" else "\u2193", color = if (entry.local != null) Lime else Cream, fontSize = 15.sp,
+                                        modifier = Modifier.background(Panel, RoundedCornerShape(7.dp)).padding(4.dp).semantics { contentDescription = if (entry.local != null) "On device" else "On server" })
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(entry.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(34.dp))
-                            Text(if (entry.local != null) "On device" else "On server", color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
                         }
                     }
                 }
             }
             GameDetailsPanel(current, model,
-                if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else if (current.remote?.canDownload == true) "Download & play" else "Details",
-                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.46f).fillMaxHeight())
+                if (current.local == null && current.remote?.canDownload != true) "Details" else if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else "Download & play",
+                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.44f).fillMaxHeight())
         }
         if (transfer.key.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

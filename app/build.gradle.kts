@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = providers.gradleProperty("pocketVersionCode").orElse("1").get().toInt()
-        versionName = providers.gradleProperty("pocketVersionName").orElse("0.5.0").get()
+        versionName = providers.gradleProperty("pocketVersionName").orElse("0.6.0").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true; buildConfig = true }

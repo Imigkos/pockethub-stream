@@ -321,6 +321,14 @@ class ConsoleNavigationTest {
             key(KeyEvent.KEYCODE_BUTTON_X)
             rule.waitUntil(5_000) { !model.state.value.busy && model.server.value.entries.first { it.remote?.id == 7L }.favorite }
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            tap("Downloaded")
+            visible("No matching games")
+            rule.onNodeWithTag(serverTag).assertDoesNotExist()
+            tap("Favorites")
+            rule.onNodeWithTag(serverTag).assertExists()
+            tap("All")
+            tap("Game Boy Advance")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(serverTag) and isFocused()).fetchSemanticsNodes().size == 1 }
             rule.onNodeWithText("Test catalogue description").assertExists()
             rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Game screenshot").fetchSemanticsNodes().isNotEmpty() }
             screenshot("romm-details")
@@ -369,6 +377,43 @@ class ConsoleNavigationTest {
             check(snes.size == 32L) { "SNES document size differs from the verified download." }
             check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(snes, "SHA-1") } == digest) { "SNES document checksum differs from the server fixture." }
             rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            val snesLocalTag = "snes:${snes.documentId}"
+            key(KeyEvent.KEYCODE_BUTTON_L2)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_R2)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_START)
+            visible("Media volume")
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            tap("Local")
+            key(KeyEvent.KEYCODE_BUTTON_L2)
+            tap("Game Boy Advance")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_R2); key(KeyEvent.KEYCODE_BUTTON_L2)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_START); visible("Media volume"); key(KeyEvent.KEYCODE_BUTTON_B)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            tap("Server"); key(KeyEvent.KEYCODE_BUTTON_R2); tap("Super Nintendo")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            touch(rule.onNodeWithTag("game-search"), 50)
+            rule.onNodeWithTag("game-search-input").performTextReplacement("nothing matches")
+            dialogTap("Search")
+            visible("No matching games")
+            tap("Reset filters")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            touch(rule.onNodeWithTag("game-search"), 50)
+            rule.onNodeWithTag("game-search-input").performTextReplacement("Super.sfc")
+            dialogTap("Search")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(snesLocalTag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            screenshot("emulation-search")
+            touch(rule.onNodeWithTag("game-search"), 50)
+            dialogTap("Clear")
+            tap("Downloaded")
+            rule.onNodeWithTag(snesLocalTag).assertExists()
+            tap("All")
             available.set(false)
             rule.runOnIdle { model.refreshLibrary() }
             rule.waitUntil(10_000) { !model.state.value.busy && !model.server.value.online }
@@ -379,6 +424,8 @@ class ConsoleNavigationTest {
             rule.waitUntil(10_000) { !model.state.value.busy && model.server.value.entries.any { it.title == "Server Adventure" && it.owned && it.favorite } }
             check(!model.server.value.online)
             rule.onNodeWithTag("console:gba").performScrollTo(); tap("Game Boy Advance")
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_DPAD_LEFT)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:primary:ROMs/GBA/Original.gba") and isFocused()).fetchSemanticsNodes().size == 1 }
             key(KeyEvent.KEYCODE_DPAD_RIGHT)
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("gba:${downloaded.documentId}") and isFocused()).fetchSemanticsNodes().size == 1 }

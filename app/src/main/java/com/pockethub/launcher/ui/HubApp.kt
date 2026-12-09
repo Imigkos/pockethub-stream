@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,6 +76,7 @@ fun HubApp(model: HubViewModel) {
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         var page by rememberSaveable { mutableStateOf("Home") }
+        val pageStates = rememberSaveableStateHolder()
         LaunchedEffect(page) { if (page == "GBA") page = "Emulation" }
         var settingsReturn by rememberSaveable { mutableStateOf("Home") }
         var settingsCategory by rememberSaveable { mutableStateOf("Device") }
@@ -139,7 +141,7 @@ fun HubApp(model: HubViewModel) {
                     SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory)
                 } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ConsoleHeader(page, update.release != null, { page = it }, { quick = true }, { settings() }, { settings("Updates") })
                         if (page == "Home") {
                             Row(Modifier.weight(1f).fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -160,7 +162,10 @@ fun HubApp(model: HubViewModel) {
                                 }
                             }
                         } else if (page == "Emulation") {
-                            EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") })
+                            pageStates.SaveableStateProvider("emulation") {
+                                EmulationLibraryPane(Modifier.weight(1f).fillMaxWidth(), onSettings = { settings("Emulation") },
+                                    events = model.controllerEvents, shortcutsEnabled = !quick && !tailscale && appActions == null && arrangeFor == null && message == null)
+                            }
                         } else {
                             AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf, selected, { selected = it }, model::openApp, model::pin, model::clearRecentApps, ::showAppActions,
                                 model.controllerEvents, !quick && !tailscale && appActions == null && arrangeFor == null && message == null,
@@ -211,15 +216,15 @@ private fun ConsoleHeader(page: String, hasUpdate: Boolean, navigate: (String) -
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(28.dp).background(Lime, RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) { Text("P", color = Ink, fontWeight = FontWeight.Black, fontSize = 20.sp) }
             if (!compact) { Text("pocket hub", fontWeight = FontWeight.SemiBold, fontSize = 19.sp); Spacer(Modifier.width(10.dp)) }
-            HubButton("Home", { navigate("Home") }, selected = page == "Home")
-            HubButton("Apps", { navigate("Apps") }, selected = page == "Apps")
-            HubButton("Emulation", { navigate("Emulation") }, selected = page == "Emulation")
+            ConsoleControl("Home", { navigate("Home") }, selected = page == "Home", tab = true)
+            ConsoleControl("Apps", { navigate("Apps") }, selected = page == "Apps", tab = true)
+            ConsoleControl("Emulation", { navigate("Emulation") }, selected = page == "Emulation", tab = true)
             Spacer(Modifier.weight(1f))
             BatteryIndicator()
             if (!compact) Text(time.format(DateTimeFormatter.ofPattern("HH:mm")), color = Cream, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 7.dp))
-            if (hasUpdate) HubButton("↑", updates)
-            HubButton("Y  Menu", quick)
-            HubButton("Settings", settings)
+            if (hasUpdate) ConsoleControl("Update", updates)
+            ConsoleControl("Y  Menu", quick)
+            ConsoleControl("Settings", settings)
         }
     }
 }
