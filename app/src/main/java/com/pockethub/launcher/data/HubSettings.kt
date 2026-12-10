@@ -58,16 +58,16 @@ data class HubSettings(
     val streamFps: Int = StreamQuality.DEFAULT_FPS,
     /** 0 picks a bitrate from the resolution and frame rate. */
     val streamBitrateMbps: Int = 0,
-    /** The last custom resolution typed (WIDTHxHEIGHT), kept as its own choice on the Resolution row; blank for none. */
-    val streamCustomResolution: String = "",
-    /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
-    val streamCustomBitrate: Int = 0,
     val streamStats: Boolean = false,
     val streamCodec: String = "auto",
     val streamHostAudio: Boolean = false,
     val streamFlipButtons: Boolean = false,
     /** Android key code of the controller button that opens the in-stream quick menu; 0 for none. */
     val streamMenuKey: Int = 0,
+    /** The last custom resolution typed (WIDTHxHEIGHT), kept as its own choice on the Resolution row; blank for none. */
+    val streamCustomResolution: String = "",
+    /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
+    val streamCustomBitrate: Int = 0,
     /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
     val streamWithArtemisApp: Boolean = false
 ) {
