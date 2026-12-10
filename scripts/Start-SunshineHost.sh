@@ -35,7 +35,7 @@ PY
     asset=$(basename "$url")
     curl -fsSL --retry 3 -o "$work/$asset" "$url"
     sudo apt-get update -qq
-    sudo apt-get install -y -qq xvfb x11-xserver-utils pulseaudio "$work/$asset" > "$work/apt.log" 2>&1 || { tail -50 "$work/apt.log"; exit 1; }
+    sudo apt-get install -y -qq xvfb x11-xserver-utils pulseaudio dbus-x11 "$work/$asset" > "$work/apt.log" 2>&1 || { tail -50 "$work/apt.log"; exit 1; }
     sunshine --version 2>/dev/null | head -1 || dpkg -s sunshine | grep '^Version'
 
     # Virtual input devices for the client's controller, mouse and keyboard.
@@ -58,6 +58,8 @@ encoder = software
 sw_preset = ultrafast
 origin_web_ui_allowed = wan
 upnp = disabled
+# No desktop session on the runner: the tray icon aborts Sunshine without one.
+system_tray = disabled
 min_log_level = info
 file_state = $work/sunshine_state.json
 credentials_file = $work/sunshine_state.json
@@ -76,7 +78,8 @@ EOF
     mkdir -p "$work/credentials"
     sunshine "$conf" --creds "$user" "$password" > "$work/creds.log" 2>&1 || { cat "$work/creds.log"; exit 1; }
     ulimit -c 0
-    DISPLAY=:99 nohup sunshine "$conf" > "$work/stdout.log" 2>&1 &
+    # A D-Bus session as well, in case this Sunshine version ignores system_tray.
+    DISPLAY=:99 nohup dbus-run-session -- sunshine "$conf" > "$work/stdout.log" 2>&1 &
     for _ in $(seq 1 60); do
       if curl -fsk -o /dev/null https://localhost:47990/ 2>/dev/null || curl -fs -o /dev/null http://localhost:47989/serverinfo; then
         echo "Sunshine is up"; curl -s http://localhost:47989/serverinfo | head -c 600; echo; exit 0
