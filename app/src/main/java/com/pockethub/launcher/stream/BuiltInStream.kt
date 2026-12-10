@@ -27,7 +27,14 @@ import java.security.cert.X509Certificate
  * the built-in client's own store, so a PC paired from the earlier trial screens is already known.
  */
 class BuiltInStream(private val context: Context) {
-    /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
+    /** Apollo's answers from the last background check, so Play can skip the handshake while they are fresh. */
+    private class Warm(val readinessUrl: String, val at: Long, val pc: ComputerDetails, val apps: List<NvApp>, val cert: X509Certificate)
+    @Volatile private var warm: Warm? = null
+
+    /** Forgets the warm state: the app went to the background or the PC stopped answering. */
+    fun dropWarm() { warm = null }
+
+        /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
     data class Target(val appUuid: String?, val appName: String)
 
     /**
@@ -36,8 +43,16 @@ class BuiltInStream(private val context: Context) {
      */
     suspend fun prepare(profile: HubSettings, target: Target, progress: (String) -> Unit): Intent = runInterruptible(Dispatchers.IO) {
         val address = hostAddress(profile.readinessUrl)
-        val crypto = AndroidCryptoProvider(context)
         val uniqueId = IdentityManager(context).uniqueId
+        // Instant start: Home checked Apollo in the last few seconds, so go straight to the stream.
+        warm?.takeIf { it.readinessUrl == profile.readinessUrl && System.currentTimeMillis() - it.at < WARM_MS }?.let { w ->
+            val app = runCatching { findApp(w.apps, target) }.getOrNull()
+            if (app != null && (w.pc.runningGameId == 0 || w.pc.runningGameId == app.appId)) {
+                warm = null // one use: the next Play re-checks
+                return@runInterruptible streamIntent(address, w.pc, app, uniqueId, w.cert)
+            }
+        }
+        val crypto = AndroidCryptoProvider(context)
         val database = ComputerDatabaseManager(context)
         try {
             // The certificate saved at pairing time; Apollo's identity comes from its own answer, not from the address.
@@ -73,21 +88,24 @@ class BuiltInStream(private val context: Context) {
                 progress("Closing the game already running on your PC…")
                 http.quitApp()
             }
-            Intent(context, Game::class.java)
-                .putExtra(Game.EXTRA_HOST, address.address).putExtra(Game.EXTRA_PORT, address.port)
-                .putExtra(Game.EXTRA_HTTPS_PORT, pc.httpsPort)
-                .putExtra(Game.EXTRA_APP_NAME, app.appName).putExtra(Game.EXTRA_APP_UUID, app.appUUID)
-                .putExtra(Game.EXTRA_APP_ID, app.appId).putExtra(Game.EXTRA_APP_HDR, app.isHdrSupported)
-                .putExtra(Game.EXTRA_UNIQUEID, uniqueId).putExtra(Game.EXTRA_PC_UUID, pc.uuid)
-                .putExtra(Game.EXTRA_PC_NAME, pc.name)
-                .putExtra(Game.EXTRA_VDISPLAY, true)
-                .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(pc.serverCommands ?: emptyList()))
-                .putExtra(Game.EXTRA_SERVER_CERT, (saved?.serverCert ?: pc.serverCert)?.encoded)
-                .putExtra(Game.EXTRA_HOSTED_BY_POCKETHUB, true)
+            streamIntent(address, pc, app, uniqueId, saved?.serverCert ?: pc.serverCert)
         } finally {
             database.close()
         }
     }
+
+    private fun streamIntent(address: ComputerDetails.AddressTuple, pc: ComputerDetails, app: NvApp, uniqueId: String, cert: X509Certificate?): Intent =
+        Intent(context, Game::class.java)
+            .putExtra(Game.EXTRA_HOST, address.address).putExtra(Game.EXTRA_PORT, address.port)
+            .putExtra(Game.EXTRA_HTTPS_PORT, pc.httpsPort)
+            .putExtra(Game.EXTRA_APP_NAME, app.appName).putExtra(Game.EXTRA_APP_UUID, app.appUUID)
+            .putExtra(Game.EXTRA_APP_ID, app.appId).putExtra(Game.EXTRA_APP_HDR, app.isHdrSupported)
+            .putExtra(Game.EXTRA_UNIQUEID, uniqueId).putExtra(Game.EXTRA_PC_UUID, pc.uuid)
+            .putExtra(Game.EXTRA_PC_NAME, pc.name)
+            .putExtra(Game.EXTRA_VDISPLAY, true)
+            .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(pc.serverCommands ?: emptyList()))
+            .putExtra(Game.EXTRA_SERVER_CERT, cert?.encoded)
+            .putExtra(Game.EXTRA_HOSTED_BY_POCKETHUB, true)
 
     /** A game Apollo is running on the PC right now. */
     data class Running(val appId: Int, val appUuid: String?, val name: String)
@@ -97,10 +115,12 @@ class BuiltInStream(private val context: Context) {
      * running game to a paired client, so this never starts pairing.
      */
     suspend fun running(profile: HubSettings): Running? = runInterruptible(Dispatchers.IO) {
-        pairedHost(profile) { http, pc ->
+        pairedHost(profile) { http, pc, cert ->
+            val apps = runCatching { http.appList }.getOrNull()
+            warm = apps?.let { Warm(profile.readinessUrl, System.currentTimeMillis(), pc, it, cert) }
             if (pc.runningGameId == 0) null
             else {
-                val app = runCatching { http.appList }.getOrNull()?.firstOrNull { it.appId == pc.runningGameId }
+                val app = apps?.firstOrNull { it.appId == pc.runningGameId }
                 Running(pc.runningGameId, app?.appUUID, app?.appName ?: "A game")
             }
         }
@@ -108,10 +128,10 @@ class BuiltInStream(private val context: Context) {
 
     /** Closes whatever is running on the PC. */
     suspend fun quitRunning(profile: HubSettings) = runInterruptible(Dispatchers.IO) {
-        checkNotNull(pairedHost(profile) { http, pc -> if (pc.runningGameId != 0) http.quitApp() else true }) { "Your PC isn't paired yet" }
+        checkNotNull(pairedHost(profile) { http, pc, _ -> warm = null; if (pc.runningGameId != 0) http.quitApp() else true }) { "Your PC isn't paired yet" }
     }
 
-    private fun <T> pairedHost(profile: HubSettings, block: (NvHTTP, ComputerDetails) -> T?): T? {
+    private fun <T> pairedHost(profile: HubSettings, block: (NvHTTP, ComputerDetails, X509Certificate) -> T?): T? {
         val address = hostAddress(profile.readinessUrl)
         val crypto = AndroidCryptoProvider(context)
         val uniqueId = IdentityManager(context).uniqueId
@@ -124,7 +144,7 @@ class BuiltInStream(private val context: Context) {
             val http = NvHTTP(address, saved.httpsPort, uniqueId, cert, crypto)
             val pc = http.getComputerDetails(true)
             if (pc.pairState != PairingManager.PairState.PAIRED) return null
-            return block(http, pc)
+            return block(http, pc, cert)
         } finally {
             database.close()
         }
@@ -136,6 +156,17 @@ class BuiltInStream(private val context: Context) {
             ?: error("${target.appName} isn't in Apollo's app list on your PC")
 
     companion object {
+        /** How long a background check counts as fresh enough to start without a new handshake. */
+        private const val WARM_MS = 20_000L
+        @Volatile private var decodersWarmed = false
+
+        /** Lists the device's video decoders once in the background, so the stream screen doesn't wait on it. */
+        fun warmDecoders() {
+            if (decodersWarmed) return
+            decodersWarmed = true
+            Thread({ runCatching { android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos } }, "pockethub-codec-warm").start()
+        }
+
         /** Apollo's address from PocketHub's serverinfo URL, such as http://100.83.184.83:47989/serverinfo. */
         fun hostAddress(readinessUrl: String): ComputerDetails.AddressTuple {
             require(readinessUrl.isNotBlank()) { "Set your PC's Apollo address in Settings > Connection > PC & network setup" }

@@ -215,6 +215,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 .distinctUntilChanged()
                 .collectLatest { watching ->
                     if (!pcStatus.value.streamReady) mutablePcRunning.value = null
+                    // Instant start: each check also keeps Apollo's answers warm for Play. Dropped when Home can't see a ready PC.
+                    if (!watching) builtInStream.dropWarm() else BuiltInStream.warmDecoders()
                     while (watching) { refreshRunning(); delay(15_000) }
                 }
         }

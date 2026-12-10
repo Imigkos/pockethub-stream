@@ -8,6 +8,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ### Added
 - **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.
+- **Instant start.** While Home shows a ready PC, PocketHub keeps Apollo's answers (pairing, PC details, app list) fresh in the background and lists the device's decoders once, so Play goes straight into the stream. Nothing is kept while the app is in the background or the PC is off.
 - **Quick menu button.** Settings › Connection › Quick menu button: press any spare controller button (a back paddle, L3, Select) to open the in-stream menu with it. Swiping still works.
 
 ### Fixed
