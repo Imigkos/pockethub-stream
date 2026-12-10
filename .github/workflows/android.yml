@@ -348,16 +348,18 @@ jobs:
         timeout-minutes: 4
         run: bash scripts/Start-Emulator.sh ready
       - name: Pair, stream 60 s and close
-        timeout-minutes: 6
+        timeout-minutes: 8
         shell: bash
         run: |
           set -euo pipefail
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb logcat -c
-          adb shell am instrument -w -r -e class com.pockethub.launcher.StreamTrialTest \
+          # Bounded so a hung pairing still leaves time to print the logs below.
+          timeout 330 adb shell am instrument -w -r -e class com.pockethub.launcher.StreamTrialTest \
             -e streamHost 10.0.2.2 -e hostUser "$HOST_USER" -e hostPassword "$HOST_PASSWORD" -e streamSeconds 60 \
-            com.pockethub.stream.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/stream-trial.log"
+            com.pockethub.stream.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/stream-trial.raw" || echo "Instrumentation ended with $?"
+          tr -d '\r' < "$RUNNER_TEMP/stream-trial.raw" | tee "$RUNNER_TEMP/stream-trial.log"
           adb logcat -d > "$RUNNER_TEMP/stream-logcat.txt" || true
           adb exec-out screencap -p > "$RUNNER_TEMP/stream-screen.png" || true
           echo '--- test notes and streaming log (logcat)'

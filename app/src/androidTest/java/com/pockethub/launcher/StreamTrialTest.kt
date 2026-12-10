@@ -66,7 +66,13 @@ class StreamTrialTest {
         val pin = PairingManager.generatePinString()
         val submitter = thread(name = "pin-submit") {
             Thread.sleep(2_000)
-            note("PIN submitted, host answered ${submitPin(host!!, user, password, pin)}")
+            // Retry a few times: the host may not have registered the request yet.
+            for (attempt in 1..5) {
+                val answer = runCatching { submitPin(host!!, user, password, pin) }.getOrElse { "error $it" }
+                note("PIN attempt $attempt, host answered $answer")
+                if (answer.startsWith("200") && !answer.contains("\"status\":false")) break
+                Thread.sleep(3_000)
+            }
         }
         val state = unpaired.pairingManager.pair(serverInfo, pin, null)
         submitter.join(30_000)
