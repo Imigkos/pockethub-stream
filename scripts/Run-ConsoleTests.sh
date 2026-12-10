@@ -19,9 +19,15 @@ attempt() { # $1 = classes, $2.. = extra runner args; output appended to the sha
   if ! grep -q '^INSTRUMENTATION_CODE' "$out"; then
     # Timed out: show where the app's main thread is stuck, and its last log lines.
     local pid; pid=$(adb shell pidof com.pockethub.stream | tr -d '\r' || true)
-    if [ -n "$pid" ]; then adb shell kill -3 "$pid" || true; sleep 3; fi
     echo '--- main thread at timeout'
-    adb logcat -d | tr -d '\r' | grep -A45 '"main" prio' | head -60 || true
+    if [ -n "$pid" ]; then
+      # The emulator image allows root, which can ask ART for every thread's stack.
+      adb root > /dev/null 2>&1 || true; adb wait-for-device; sleep 2
+      adb shell kill -3 "$pid" || true; sleep 4
+      latest=$(adb shell 'ls -t /data/anr 2>/dev/null | head -1' | tr -d '\r' || true)
+      if [ -n "$latest" ]; then adb shell cat "/data/anr/$latest" | tr -d '\r' | grep -A50 '^"main"' | head -70 || true; fi
+      adb logcat -d | tr -d '\r' | grep -A50 '"main" prio' | head -60 || true
+    fi
     echo '--- last app log lines'
     adb logcat -d | tr -d '\r' | grep -E "pockethub|AndroidRuntime|TestRunner|Compose|Espresso" | tail -40 || true
   fi
