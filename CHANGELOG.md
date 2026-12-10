@@ -4,6 +4,24 @@ PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.12`) is set i
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.1 (trial, unreleased)
+
+The first build of the separate PocketHub Stream edition. It is based on PocketHub 0.12 plus the unreleased streaming handoff below, and installs next to PocketHub.
+
+### Added
+- **Built-in streaming trial.** Artemis's streaming client (commit `c5cf27f`) with the Moonlight C core runs inside the app. Open it from Settings › Advanced › Demo & troubleshooting › Built-in streaming (trial) to add a PC, pair with Apollo and stream. See [docs/STREAMING.md](docs/STREAMING.md).
+- **Copy settings from PocketHub.** On first start PocketHub Stream asks the regular PocketHub for its settings. You confirm in PocketHub, and addresses, tokens, theme, pins, the Playnite launcher, RomM and the background come across. The same option is in Settings › Advanced.
+- **Stream test in CI.** An emulator pairs with a Sunshine host, streams for 60 seconds, checks for decoded frames and quits the app on the host.
+
+### Changed
+- App ID `com.pockethub.stream`, named "PocketHub Stream". Licence GPLv3.
+- Build tools: Android Gradle Plugin 8.13, Gradle 8.13, compile SDK 36, NDK 27.
+
+### Known limits
+- Not yet tested on the Mangmi Pocket Max or with Apollo itself (CI uses Sunshine).
+- The APK is larger than PocketHub's, because Artemis brings its 3D and upscaling libraries.
+- In-app updates still check the regular PocketHub's update service, and they refuse its APKs because the app ID differs.
+
 ## Unreleased: Seamless streaming handoff
 
 ### Changed

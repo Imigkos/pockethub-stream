@@ -1,10 +1,42 @@
 # PocketHub Stream
 
-> **This is PocketHub Stream**, a separate GPLv3 edition of PocketHub that is gaining built-in game streaming from Artemis's open-source client. It installs next to the regular PocketHub as `com.pockethub.stream`. The streaming work is a trial for now: see [Built-in streaming](docs/STREAMING.md). Everything below describes PocketHub as a whole.
+PocketHub Stream is a personal, hobby edition of [PocketHub](#what-it-does), a controller-first Android launcher for gaming handhelds. It adds **built-in PC game streaming**, using the open-source streaming client from [Artemis](https://github.com/ClassicOldSong/moonlight-android), so a game can stream inside the launcher without handing off to another app. It installs next to the regular PocketHub as `com.pockethub.stream`.
+
+> [!IMPORTANT]
+> **Personal project, shared as is.** It is built for one person's own handheld (a Mangmi Pocket Max), gaming PC and home server. There are no releases, no support, and no promise that it works on your setup. Use it at your own risk.
+>
+> **Not affiliated** with Moonlight, Artemis, Apollo, Sunshine, LizardByte, NVIDIA or Mangmi. Their names appear only to describe compatibility and credit their work.
+>
+> **Streaming is a trial.** It is milestone M2 of the plan in [docs/STREAMING.md](docs/STREAMING.md). The regular launch flow still hands games to the Artemis app.
+
+## Status
+
+| Part | State |
+| --- | --- |
+| Launcher (Home, PC wake, Playnite library, RomM, apps, themes) | Same as PocketHub, used daily |
+| Built-in streaming | Trial: Artemis's client runs inside the app from Settings › Advanced › Demo & troubleshooting |
+| Settings copy from PocketHub | New: offered on first start (needs a matching PocketHub) |
+| Automated checks | Unit tests, lint, console UI tests, a release smoke test and an emulator stream test against a Sunshine host |
+| Tested on the real handheld and PC | Not yet |
+
+## Licence and credits
+
+PocketHub Stream is licensed under the **GNU General Public License v3** ([LICENSE](LICENSE)), because it contains GPLv3 code:
+
+- **Artemis** (ClassicOldSong/moonlight-android), a fork of **Moonlight for Android** by Cameron Gutman and the Moonlight contributors: the streaming client in [`stream/`](stream/), unmodified apart from the build changes listed in [stream/UPSTREAM.md](stream/UPSTREAM.md).
+- **moonlight-common-c** (ClassicOldSong's fork of the Moonlight core), with **ENet** (MIT), and prebuilt **OpenSSL** and **Opus** from moonlight-mobile-deps.
+
+**No Apollo or Sunshine code is in this app.** [Apollo](https://github.com/ClassicOldSong/Apollo) and [Sunshine](https://github.com/LizardByte/Sunshine) (both GPLv3) are the streaming hosts it talks to over the network. CI downloads an unmodified Sunshine release to test against, and none of it is redistributed here.
+
+The GPL lets anyone use, study, change and share this code under its terms. "Personal use" above describes how the project is meant and maintained, not an extra licence restriction. If you share a build, share its source under the GPL too.
+
+## About PocketHub
+
+Everything below describes the launcher that this edition is built on.
 
 PocketHub is a controller-first Android launcher for gaming handhelds. It puts PC game streaming, local emulation and your Android apps behind one console-style Home screen, and it talks to a small home server so you can wake your gaming PC and stream from it whether you are at home or away.
 
-**Latest version: 0.9.130** (0.9 series, "Console-style Settings"). See the [changelog](CHANGELOG.md) for what changed in each release.
+See the [changelog](CHANGELOG.md) for what changed in each version, including PocketHub Stream's own entries.
 
 PocketHub runs as a normal app. It only becomes your Home app if you pick it in Android's default-apps settings, and it never switches that on its own.
 
