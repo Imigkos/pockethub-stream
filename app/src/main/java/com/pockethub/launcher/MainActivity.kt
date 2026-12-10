@@ -30,6 +30,9 @@ import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
     private val model: HubViewModel by viewModels()
+    /** PocketHub Stream: copies settings from the regular PocketHub (offered once, and from Settings). */
+    lateinit var settingsImport: SettingsImport
+        private set
     private val packageChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) { model.refreshApps(invalidate = true) }
     }
@@ -46,6 +49,8 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        settingsImport = SettingsImport(this)
+        if (savedInstanceState == null) settingsImport.offerOnFirstStart()
         ContextCompat.registerReceiver(this, packageChanges, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")
         }, ContextCompat.RECEIVER_NOT_EXPORTED)

@@ -13,6 +13,8 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.limelight.noir" />
+        <!-- PocketHub Stream copies its settings from the regular PocketHub. -->
+        <package android:name="com.pockethub.launcher" />
         <package android:name="com.tailscale.ipn" />
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />

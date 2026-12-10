@@ -4,6 +4,20 @@ PocketHub Stream is a separate edition of PocketHub that will stream games itsel
 
 This is milestone **M2** of the plan: a trial build that answers whether Artemis's streaming code can be reused inside PocketHub. Nothing about the normal Home, wake or Playnite flow has changed yet: picking a game still opens it in Artemis.
 
+## Your settings come with you
+
+On its first start, PocketHub Stream asks the regular PocketHub for its settings. PocketHub shows a **Copy settings to PocketHub Stream?** dialog, and **Copy** brings over:
+
+- the PC and server addresses, wake service and UpSnap PC
+- saved tokens and sign-ins (bridge, update service, UpSnap, RomM)
+- theme, sounds, motion and the other preferences
+- pinned, hidden and recent apps
+- the imported Playnite launcher `.art`, the RomM server and the background image
+
+PocketHub Stream then restarts with them. Two things don't come across: the ROM folder (Android ties folder access to the app that picked it, so pick it again) and downloaded ROMs. The PC and RomM libraries are fetched again.
+
+To copy again later, use **Settings › Advanced › Demo & troubleshooting › Copy settings from PocketHub**. This needs a PocketHub version with the matching export (pockethub PR "Let PocketHub Stream copy PocketHub's settings"). Nothing leaves the handheld: the settings go from one app straight to the other, and only after you confirm in PocketHub.
+
 ## Trying it on the handheld
 
 1. Install the `PocketHubStream-preview` APK from the pull request's checks. It is signed with a temporary key, so it is for trying out only.
