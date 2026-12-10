@@ -196,10 +196,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val running = mutablePcRunning.value ?: return
         val config = settings.value
         val profile = config.activeProfile(mutableRoute.value ?: config.location)
-        action {
-            builtInStream.quitRunning(profile)
-            mutablePcRunning.value = null
-            inform("Closed ${running.name} on your PC")
+        viewModelScope.launch {
+            try {
+                builtInStream.quitRunning(profile)
+                mutablePcRunning.value = null
+                inform("Closed ${running.name} on your PC")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notify(e.message ?: "Couldn't close ${running.name} on your PC")
+            }
         }
     }
 
