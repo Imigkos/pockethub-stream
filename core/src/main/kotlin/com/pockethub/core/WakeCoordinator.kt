@@ -18,8 +18,9 @@ data class WakeState(val phase: WakePhase = WakePhase.IDLE, val detail: String =
     val busy: Boolean get() = phase in setOf(WakePhase.CHECKING, WakePhase.WAKING, WakePhase.WAITING, WakePhase.LAUNCHING)
 }
 data class Probe(val ready: Boolean, val detail: String)
-data class WakeTiming(val timeoutMs: Long = 90_000, val pollMs: Long = 2_000) {
-    init { require(timeoutMs in 1_000..300_000); require(pollMs in 100..10_000) }
+/** [handoffMs] holds LAUNCHING on screen before the handoff, so the launch screen can fade in first. */
+data class WakeTiming(val timeoutMs: Long = 90_000, val pollMs: Long = 2_000, val handoffMs: Long = 0) {
+    init { require(timeoutMs in 1_000..300_000); require(pollMs in 100..10_000); require(handoffMs in 0..2_000) }
 }
 interface WakeEnvironment {
     suspend fun probe(): Probe
@@ -71,6 +72,12 @@ class WakeCoordinator(private val scope: CoroutineScope) {
                     currentCoroutineContext().ensureActive()
                     if (id != generation) return@launch
                     emit(WakePhase.LAUNCHING, "Opening your game…")
+                    if (timing.handoffMs > 0) {
+                        // Cancelling (B, or leaving PocketHub) during this beat still stops the launch.
+                        delay(timing.handoffMs)
+                        currentCoroutineContext().ensureActive()
+                        if (id != generation) return@launch
+                    }
                     // Synchronous handoff on the UI dispatcher. Never replay a StateFlow event.
                     val result = launch()
                     emit(WakePhase.HANDED_OFF, result)

@@ -86,6 +86,7 @@ fun HubApp(model: HubViewModel) {
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
+        val launching by model.launching.collectAsStateWithLifecycle()
         var selectedPcGame by rememberSaveable { mutableStateOf<String?>(null) }
 
         var page by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -204,6 +205,8 @@ fun HubApp(model: HubViewModel) {
                     // Settings draws its own button legend.
                     if (shortcutsEnabled && toast == null && page != Page.SETTINGS) IdleHint(page, model.inputs)
                 }
+                // Over everything: Artemis opens over the game's launch screen, never over Home.
+                LaunchCurtain(wake, launching, config.demo, model.pcArtwork)
             }
         }
         when (val open = overlay) {
