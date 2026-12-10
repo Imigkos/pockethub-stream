@@ -69,7 +69,13 @@ EOF
     cat > "$work/apps.json" <<'EOF'
 { "env": {}, "apps": [ { "name": "Desktop", "image-path": "desktop.png" } ] }
 EOF
+    # The package grants cap_sys_admin for KMS capture. This host captures X11, and with the capability
+    # Sunshine probes DRM devices the runner doesn't have, so run it as a plain user process.
+    bin=$(readlink -f "$(command -v sunshine)")
+    sudo setcap -r "$bin" 2>/dev/null || true
+    mkdir -p "$work/credentials"
     sunshine "$conf" --creds "$user" "$password" > "$work/creds.log" 2>&1 || { cat "$work/creds.log"; exit 1; }
+    ulimit -c 0
     DISPLAY=:99 nohup sunshine "$conf" > "$work/stdout.log" 2>&1 &
     for _ in $(seq 1 60); do
       if curl -fsk -o /dev/null https://localhost:47990/ 2>/dev/null || curl -fs -o /dev/null http://localhost:47989/serverinfo; then
@@ -78,7 +84,9 @@ EOF
       sleep 1
     done
     echo 'Sunshine did not start' >&2
-    tail -80 "$work/stdout.log" "$log" 2>/dev/null || true
+    echo '--- stdout'; tail -120 "$work/stdout.log" 2>/dev/null || true
+    echo '--- log'; tail -120 "$log" 2>/dev/null || true
+    echo '--- creds'; cat "$work/creds.log" 2>/dev/null || true
     exit 1
     ;;
   logs)
