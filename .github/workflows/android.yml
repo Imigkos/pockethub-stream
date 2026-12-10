@@ -337,6 +337,8 @@ jobs:
         run: bash scripts/Start-Emulator.sh launch
       - name: Start Sunshine test host
         timeout-minutes: 8
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/Start-SunshineHost.sh start "$HOST_USER" "$HOST_PASSWORD"
       - name: Build debug and test APKs
         run: |

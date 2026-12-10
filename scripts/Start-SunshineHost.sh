@@ -16,8 +16,23 @@ case "${1:-}" in
   start)
     user=$2 password=$3
     mkdir -p "$work"
-    if [ "$release" = latest ]; then url="https://github.com/LizardByte/Sunshine/releases/latest/download/$asset"
-    else url="https://github.com/LizardByte/Sunshine/releases/download/$release/$asset"; fi
+    # Asset names change between releases, so pick the Ubuntu 22.04 amd64 .deb from the release's asset list.
+    api="https://api.github.com/repos/LizardByte/Sunshine/releases/$([ "$release" = latest ] && echo latest || echo "tags/$release")"
+    auth=(); [ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+    curl -fsSL --retry 3 "${auth[@]}" "$api" > "$work/release.json"
+    url=$(python3 - "$work/release.json" "$asset" <<'PY'
+import json, re, sys
+release = json.load(open(sys.argv[1])); wanted = sys.argv[2]
+names = [a['name'] for a in release['assets']]
+pick = [a for a in release['assets'] if a['name'] == wanted] or \
+       [a for a in release['assets'] if re.search(r'ubuntu[-_]?22\.04.*amd64.*\.deb$', a['name'])]
+if not pick:
+    sys.exit('No Ubuntu 22.04 amd64 .deb in Sunshine ' + release['tag_name'] + ': ' + ', '.join(names))
+print(pick[0]['browser_download_url'])
+PY
+)
+    echo "Sunshine package: $url"
+    asset=$(basename "$url")
     curl -fsSL --retry 3 -o "$work/$asset" "$url"
     sudo apt-get update -qq
     sudo apt-get install -y -qq xvfb x11-xserver-utils pulseaudio "$work/$asset" > "$work/apt.log" 2>&1 || { tail -50 "$work/apt.log"; exit 1; }
