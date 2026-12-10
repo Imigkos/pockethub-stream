@@ -12,6 +12,8 @@ import com.pockethub.launcher.platform.RommStore
 import com.pockethub.launcher.platform.RommState
 import com.pockethub.launcher.platform.RomTransfer
 import com.pockethub.launcher.data.ServerGame
+import com.pockethub.launcher.data.ServerPlatform
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -130,7 +132,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         if (!libraryVisible || connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
         connectionJob = viewModelScope.launch {
             try {
-                val platforms = store.probe()
+                val platforms = probeWithRetry()
                 if (mutableState.value.busy) return@launch
                 if (refreshCatalog || mutableServer.value.lastSync == 0L ||
                     System.currentTimeMillis() - mutableServer.value.lastSync > 300_000 || platforms != mutableServer.value.platforms) {
@@ -142,6 +144,31 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
                 mutableServer.value = mutableServer.value.copy(online = false, note = "Offline")
             } finally { if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false) }
         }
+    }
+    /**
+     * Right after the handheld wakes or PocketHub returns, Wi-Fi or Tailscale may still be reconnecting, so one
+     * failed probe doesn't mean RomM is down: try three times over about five seconds before showing Offline.
+     */
+    private suspend fun probeWithRetry(): List<ServerPlatform> {
+        var last: Exception? = null
+        for (wait in listOf(0L, 1_500L, 3_000L)) {
+            if (wait > 0) delay(wait)
+            try { return store.probe() }
+            catch (e: Exception) { if (e is CancellationException) throw e; last = e }
+        }
+        throw last ?: IllegalStateException("RomM didn't answer")
+    }
+    // A network coming up (Wi-Fi after sleep, Tailscale connecting) re-checks RomM at once while Emulation is open.
+    private val networkWatch = object : android.net.ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            viewModelScope.launch { delay(500); if (mutableServer.value.online.not()) checkConnection() }
+        }
+    }
+    private val connectivity = application.getSystemService(android.net.ConnectivityManager::class.java)
+    init { runCatching { connectivity?.registerDefaultNetworkCallback(networkWatch) } }
+    override fun onCleared() {
+        runCatching { connectivity?.unregisterNetworkCallback(networkWatch) }
+        super.onCleared()
     }
     fun stopConnectionChecks() { libraryVisible = false; connectionJob?.cancel() }
     fun disconnectServer() = operation { store.disconnect(); apply(library.read()) }
