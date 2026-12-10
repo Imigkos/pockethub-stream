@@ -121,7 +121,7 @@ data class HubSettings(
                 j.optString("streamResolution", StreamQuality.DEFAULT_RESOLUTION).takeIf { StreamQuality.validResolution(it) } ?: StreamQuality.DEFAULT_RESOLUTION,
                 j.optInt("streamFps", StreamQuality.DEFAULT_FPS).takeIf { it in StreamQuality.FRAME_RATES } ?: StreamQuality.DEFAULT_FPS,
                 j.optInt("streamBitrateMbps", 0).takeIf { StreamQuality.validBitrate(it) } ?: 0,
-                j.optBoolean("streamStats", false), j.optBoolean("streamWithArtemisApp", false),
+                j.optBoolean("streamStats", false), streamWithArtemisApp = j.optBoolean("streamWithArtemisApp", false),
                 streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
                 streamPacing = j.optString("streamPacing").takeIf { it in StreamQuality.PACING } ?: "latency",
                 streamScale = j.optString("streamScale").takeIf { it in StreamQuality.SCALING } ?: "fit",
