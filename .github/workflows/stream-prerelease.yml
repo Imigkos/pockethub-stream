@@ -1,0 +1,52 @@
+name: PocketHub Stream pre-release
+
+# Push a tag named stream-preview-r<run id> to publish the preview APK that the
+# "Android checks and APK" run <run id> built as a GitHub pre-release.
+on:
+  push:
+    tags: ['stream-preview-r*']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the preview APK and publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_id=${TAG#stream-preview-r}
+          mkdir -p apk
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n PocketHubStream-preview -D apk
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" --jq .head_sha)
+          cp apk/app-debug.apk PocketHubStream-preview.apk
+          digest=$(sha256sum PocketHubStream-preview.apk | cut -d' ' -f1)
+          cat > notes.md <<EOF
+          **Personal project, for personal use only.** Provided as is, with no support or warranty. This is a trial build of PocketHub with Artemis (Moonlight) streaming built in. It is not affiliated with or endorsed by Moonlight, Artemis, Apollo, Sunshine, LizardByte, NVIDIA or Mangmi.
+
+          ### What this is
+          - A preview of PocketHub Stream, built from commit \`${sha:0:7}\` by run $run_id.
+          - It installs next to your current PocketHub (app ID \`com.pockethub.stream\`) and does not replace it.
+          - Settings: Settings > Demo & troubleshooting > Copy settings from PocketHub. This needs a PocketHub build that includes the settings export.
+          - Streaming trial: Settings > Demo & troubleshooting > Built-in streaming (trial).
+
+          ### Signing
+          This APK is signed with a temporary CI debug key, not your permanent PocketHub key. A later preview may not install over it; if Android refuses, uninstall PocketHub Stream first. Your normal PocketHub is not affected.
+
+          ### Tested
+          The automated CI trial passes: an Android emulator pairs with a Sunshine host, streams for 60 seconds and quits cleanly. Not yet tested on the real Pocket Max or with Apollo: hardware decoding and latency, Apollo pairing, controller, rumble and gyro, audio, battery and heat, and streaming over Tailscale.
+
+          ### Licence and credits
+          GPLv3, like the Artemis and Moonlight code it contains (moonlight-common-c, ENet, OpenSSL and Opus are included under their own licences). The full source is this repository. **No Apollo or Sunshine code is in this app**: Apollo is only the host you stream from, and CI downloads Sunshine just to test against. "Personal use only" describes what this project is for; it doesn't add any restriction to the GPL.
+
+          SHA-256 of the APK: \`$digest\`
+          EOF
+          gh release create "$TAG" PocketHubStream-preview.apk --repo "$GITHUB_REPOSITORY" \
+            --prerelease --title "PocketHub Stream preview (run $run_id)" --notes-file notes.md
