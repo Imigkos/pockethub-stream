@@ -301,7 +301,8 @@ public class GameMenu implements Game.GameMenuCallbacks {
         options.add(new MenuOption("Quit game", game::quit));
         options.add(new MenuOption("Back to PocketHub (game keeps running)", game::disconnect));
         options.add(new MenuOption("Resume", null));
-        options.add(new MenuOption("Keyboard", true, game::toggleKeyboard));
+        // The full PC keyboard overlay (what a four-finger tap shows), not Android's text keyboard.
+        options.add(new MenuOption("Keyboard", true, game::toggleFullKeyboard));
         options.add(new MenuOption("Send keys", () -> {
             hideMenu();
             showSpecialKeysMenu();

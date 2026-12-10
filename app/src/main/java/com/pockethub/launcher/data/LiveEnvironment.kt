@@ -46,6 +46,16 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
             .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
         Unit
     }
+    /** Sleeps, restarts or shuts down the PC through UpSnap ("sleep", "reboot" or "shutdown"). */
+    suspend fun power(device: String, action: String) = withContext(Dispatchers.IO) {
+        require(action in setOf("sleep", "reboot", "shutdown"))
+        require(Regex("[a-zA-Z0-9_-]{1,80}").matches(device)) { "Select the Apollo device in Settings" }
+        require(token.isNotBlank()) { "Sign in to UpSnap in Settings first" }
+        // A mutation like wake: sent once, never retried. UpSnap runs it in the background and answers at once.
+        PrivateHttp.text(client, Request.Builder().url(endpoint("/api/upsnap/$action/$device?async=true"))
+            .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
+        Unit
+    }
     suspend fun status(device: String): String = withContext(Dispatchers.IO) {
         require(Regex("[a-zA-Z0-9_-]{1,80}").matches(device)) { "Select Apollo in Settings" }
         require(token.isNotBlank()) { "Sign in to this UpSnap address in Settings" }

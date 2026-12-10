@@ -80,6 +80,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.PowerManager;
 import android.os.IBinder;
 import android.os.PersistableBundle;
 import android.os.VibrationEffect;
@@ -331,6 +332,34 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             LimeLog.warning("PocketHub: couldn't record stream stats: " + e);
         }
         sessionStartMs = 0;
+    }
+
+    /** PocketHub Stream: how many reconnects in a row led to this screen. */
+    public static final String EXTRA_RECONNECT_ATTEMPT = "PocketHubReconnectAttempt";
+    private static final int MAX_RECONNECTS = 4;
+    private boolean everConnected;
+
+    private boolean hostedByPocketHub() {
+        return getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false);
+    }
+
+    /**
+     * PocketHub Stream: after a dropped connection, open the same stream again (the game keeps running on the PC).
+     * Up to MAX_RECONNECTS tries in a row, a little longer apart each time. False when out of tries.
+     */
+    private boolean reconnect() {
+        if (!hostedByPocketHub() || quitOnStop) return false;
+        final int attempt = everConnected ? 0 : getIntent().getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0);
+        if (attempt >= MAX_RECONNECTS) return false;
+        LimeLog.info("PocketHub: reconnecting, attempt " + (attempt + 1));
+        Toast.makeText(this, "Connection lost. Reconnecting\u2026", Toast.LENGTH_SHORT).show();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            Intent again = new Intent(getIntent()).putExtra(EXTRA_RECONNECT_ATTEMPT, attempt + 1);
+            startActivity(again);
+            finish();
+            overridePendingTransition(0, 0);
+        }, 1500L * (attempt + 1));
+        return true;
     }
     /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
     public static final String PREF_MENU_KEY = "pockethub_menu_key";
@@ -1833,6 +1862,17 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onStop() {
         super.onStop();
+
+        // PocketHub Stream: the screen went off mid-stream (not a quit, Back or the Home button), so reopen it on return.
+        if (hostedByPocketHub() && conn != null && (connected || connecting) && !isFinishing()) {
+            PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (power != null && !power.isInteractive()) {
+                Intent resume = new Intent(getIntent());
+                resume.removeExtra(EXTRA_RECONNECT_ATTEMPT);
+                PocketHubResume.intent = resume;
+                PocketHubResume.at = System.currentTimeMillis();
+            }
+        }
 
         SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
@@ -3594,6 +3634,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     displayedFailureDialog = true;
                     LimeLog.severe(stage + " failed: " + errorCode);
 
+                    // PocketHub Stream: while reconnecting, the network may still be coming back; keep trying.
+                    if (getIntent().getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0) > 0 && reconnect()) {
+                        return;
+                    }
+
                     // If video initialization failed and the surface is still valid, display extra information for the user
                     Surface currentSurface = streamContainer.getSurface();
                     if (stage.contains("video") && currentSurface != null && currentSurface.isValid()) {
@@ -3672,6 +3717,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     LimeLog.severe("Connection terminated: " + errorCode);
                     lastTerminationCode = errorCode;
                     stopConnection();
+
+                    if (errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION && reconnect()) {
+                        return;
+                    }
 
                     // Display the error dialog if it was an unexpected termination.
                     // Otherwise, just finish the activity immediately.
@@ -3773,6 +3822,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 }
 
                 connected = true;
+                everConnected = true;
+                PocketHubResume.intent = null;
                 connecting = false;
                 updatePipAutoEnter();
                 sessionStartMs = System.currentTimeMillis();

@@ -33,6 +33,7 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
     val device by model.device.collectAsStateWithLifecycle()
     val wake by model.wake.state.collectAsStateWithLifecycle()
     var controllerGuide by remember { mutableStateOf(false) }
+    var power by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { model.refreshDevice() }
     // A side panel: everything fits on screen, and Home stays visible beside it.
@@ -43,6 +44,7 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
             SettingsAction("Play location", "Automatic, Home or Remote", { model.cycleConnectionMode(1) }, value = config.connectionMode.label,
                 enabled = !wake.busy, onAdjust = model::cycleConnectionMode)
             SettingsAction("Wake PC", "Wake without opening a stream", { dismiss(); model.play(false) }, enabled = !wake.busy)
+            SettingsAction("PC power", "Sleep, restart or shut down the PC", { power = true }, enabled = !wake.busy)
             SettingsAction("Tailscale", "Connection controls", tailscale)
             SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true })
             if (config.streamWithArtemisApp) SettingsAction("Open Artemis", "Streaming client", { dismiss(); model.action { model.external.openPackage(ExternalApps.ARTEMIS_PACKAGE) } })
@@ -50,6 +52,32 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
     if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
+    if (power) PcPowerDialog({ power = false }) { action -> power = false; dismiss(); model.pcPower(action) }
+}
+
+/** Sleep, Restart or Shut down, then a second press to confirm. Cancel holds focus, so a stray A does nothing. */
+@Composable
+internal fun PcPowerDialog(dismiss: () -> Unit, run: (HubViewModel.PcPowerAction) -> Unit) {
+    var chosen by remember { mutableStateOf<HubViewModel.PcPowerAction?>(null) }
+    val first = remember { FocusRequester() }
+    val cancel = remember { FocusRequester() }
+    val pick = chosen
+    if (pick == null) {
+        ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = first, title = { Text("PC power") }, text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Sent through UpSnap, like Wake.", color = Muted)
+                HubButton("Sleep", { chosen = HubViewModel.PcPowerAction.SLEEP }, Modifier.fillMaxWidth().focusRequester(first))
+                HubButton("Restart", { chosen = HubViewModel.PcPowerAction.RESTART }, Modifier.fillMaxWidth())
+                HubButton("Shut down", { chosen = HubViewModel.PcPowerAction.SHUT_DOWN }, Modifier.fillMaxWidth())
+            }
+        }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
+    } else {
+        ConsoleAlertDialog(onDismissRequest = { chosen = null }, focusConfirm = false, initialFocus = cancel,
+            title = { Text("${pick.label} your PC?") },
+            text = { Text("A game running on the PC closes, and anything unsaved in it is lost.", color = Muted) },
+            dismissButton = { DialogButton(onClick = { chosen = null }, modifier = Modifier.focusRequester(cancel)) { Text("Cancel") } },
+            confirmButton = { DialogButton(onClick = { run(pick) }) { Text(pick.label) } })
+    }
 }
 
 /** Volume with an inline level: left / right or the touch buttons change it, no extra dialog. */

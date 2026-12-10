@@ -75,6 +75,8 @@ import com.pockethub.launcher.stream.StreamSkin
 
 data class Toast(val text: String, val id: Long)
 private const val HANDOFF_MS = 450L
+/** How long after the screen goes off mid-stream PocketHub still reopens the stream on return. */
+private const val RESUME_WINDOW_MS = 15 * 60 * 1000L
 /** What the full-screen launch screen shows while PocketHub hands a game to Artemis. */
 data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
 /** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
@@ -192,6 +194,31 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), desktop))
     }
 
+    enum class PcPowerAction(val upsnap: String, val label: String, val done: String) {
+        SLEEP("sleep", "Sleep", "Putting your PC to sleep"),
+        RESTART("reboot", "Restart", "Restarting your PC"),
+        SHUT_DOWN("shutdown", "Shut down", "Shutting down your PC")
+    }
+
+    /** Sleeps, restarts or shuts down the PC through UpSnap, on the route Home is using. */
+    fun pcPower(action: PcPowerAction) {
+        val config = settings.value
+        if (config.demo) { inform("Demo · would ${action.label.lowercase()} your PC. Nothing was sent."); return }
+        val profile = config.activeProfile(mutableRoute.value ?: config.location)
+        viewModelScope.launch {
+            try {
+                check(profile.backend == WakeBackend.UPSNAP) { "PC power uses UpSnap. Choose UpSnap as the wake method in Settings." }
+                UpSnapApi(profile.upsnapUrl, vault.upSnapToken(profile.upsnapUrl), profile.requestSeconds).power(profile.deviceId, action.upsnap)
+                mutablePcRunning.value = null
+                builtInStream.dropWarm()
+                inform("${action.done}. UpSnap reports any problem on its own page.")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notify(e.message ?: "Couldn't ${action.label.lowercase()} your PC")
+            }
+        }
+    }
+
     /** Closes the game running on the PC. */
     fun quitRunning() {
         val running = mutablePcRunning.value ?: return
@@ -266,6 +293,16 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onForeground() {
+        // The handheld slept mid-stream: go straight back into the game, which kept running on the PC.
+        val resume = com.limelight.PocketHubResume.intent
+        if (resume != null) {
+            com.limelight.PocketHubResume.intent = null
+            if (System.currentTimeMillis() - com.limelight.PocketHubResume.at < RESUME_WINDOW_MS && !settings.value.streamWithArtemisApp) {
+                val app = getApplication<Application>()
+                runCatching { app.startActivity(Intent(resume).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(settings.value.reducedMotion)) }
+                    .onSuccess { handedOff = null }
+            }
+        }
         handedOff?.let { inform("Welcome back from ${if (it.desktop) "your Desktop" else it.title}") }
         handedOff = null
         wake.returnedToHub()
