@@ -13,8 +13,18 @@ attempt() { # $1 = classes, $2.. = extra runner args; output appended to the sha
   local out="$RUNNER_TEMP/attempt.log"
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard
+  adb logcat -c || true
   timeout "${limit}s" adb shell am instrument -w -r -e class "$classes" "$@" ${TEST_PACKAGE:-com.pockethub.stream.test}/androidx.test.runner.AndroidJUnitRunner \
     | stdbuf -oL tr -d '\r' | tee "$out" || true
+  if ! grep -q '^INSTRUMENTATION_CODE' "$out"; then
+    # Timed out: show where the app's main thread is stuck, and its last log lines.
+    local pid; pid=$(adb shell pidof com.pockethub.stream | tr -d '\r' || true)
+    if [ -n "$pid" ]; then adb shell kill -3 "$pid" || true; sleep 3; fi
+    echo '--- main thread at timeout'
+    adb logcat -d | tr -d '\r' | grep -A45 '"main" prio' | head -60 || true
+    echo '--- last app log lines'
+    adb logcat -d | tr -d '\r' | grep -E "pockethub|AndroidRuntime|TestRunner|Compose|Espresso" | tail -40 || true
+  fi
   cat "$out" >> "$log"
 }
 passed_count() { sed -n 's/^OK (\([0-9]*\) tests\?)$/\1/p' "$RUNNER_TEMP/attempt.log" | tail -1; }

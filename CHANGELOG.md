@@ -4,6 +4,18 @@ PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.12`) is set i
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.3 (unreleased)
+
+### Added
+- **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.
+- **Instant start.** While Home shows a ready PC, PocketHub keeps Apollo's answers (pairing, PC details, app list) fresh in the background and lists the device's decoders once, so Play goes straight into the stream. Nothing is kept while the app is in the background or the PC is off.
+- **Quick menu button.** Settings › Connection › Quick menu button: press any spare controller button (a back paddle, L3, Select) to open the in-stream menu with it. Swiping still works.
+
+### Fixed
+- The focus outline on buttons such as Play and Wake & Play now fits the button instead of sitting outside it.
+- Play no longer flips to Wake & Play when one status check misses; the PC must miss three in a row.
+- The quick menu's focus outline no longer touches the text. Quit game and Back to PocketHub are now the first two options.
+
 ## PocketHub Stream 0.2 (unreleased)
 
 ### Changed

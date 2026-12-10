@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.Role
@@ -273,6 +275,10 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec)
     ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio) { on -> set { it.copy(streamHostAudio = on) } }
+    var capturing by remember { mutableStateOf(false) }
+    SettingsAction("Quick menu button", "A: press the controller button that should open the menu during a stream. ◀▶ turns it off. Swiping on the screen still works.",
+        { capturing = true }, value = StreamQuality.keyLabel(config.streamMenuKey), onAdjust = { set { it.copy(streamMenuKey = 0) } })
+    if (capturing) ButtonCaptureDialog(onDismiss = { capturing = false }) { code -> capturing = false; set { it.copy(streamMenuKey = code) } }
     ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons) { on -> set { it.copy(streamFlipButtons = on) } }
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> set { it.copy(streamStats = on) } }
 }
@@ -333,3 +339,36 @@ private fun ButtonMap() {
         }
     }
 }
+
+/** Waits up to ten seconds for one controller button. B cancels; A and the D-pad stay for navigating. */
+@Composable
+private fun ButtonCaptureDialog(onDismiss: () -> Unit, onButton: (Int) -> Unit) {
+    val p = LocalConsolePalette.current
+    val focus = remember { FocusRequester() }
+    var left by remember { mutableIntStateOf(10) }
+    LaunchedEffect(Unit) {
+        runCatching { focus.requestFocus() }
+        while (left > 0) { delay(1_000); left-- }
+        onDismiss()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(Modifier.clip(RoundedCornerShape(22.dp)).background(p.surface).border(1.dp, p.accent.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+            .focusRequester(focus).focusable()
+            .onPreviewKeyEvent { key ->
+                val code = key.nativeKeyEvent.keyCode
+                val ignored = code in listOf(android.view.KeyEvent.KEYCODE_BUTTON_A, android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+                if (key.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP && !ignored) {
+                    if (code == android.view.KeyEvent.KEYCODE_BUTTON_B || code == android.view.KeyEvent.KEYCODE_BACK) onDismiss() else onButton(code)
+                }
+                true
+            }
+            .padding(horizontal = 32.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("QUICK MENU BUTTON", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
+            Text("Press the button to use", color = p.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text("Any spare button works, such as a back paddle, L3 or Select. B cancels.", color = p.muted, fontSize = 13.sp)
+            Text("$left s", color = p.muted, fontSize = 12.sp)
+        }
+    }
+}
+

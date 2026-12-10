@@ -62,6 +62,8 @@ data class HubSettings(
     val streamCodec: String = "auto",
     val streamHostAudio: Boolean = false,
     val streamFlipButtons: Boolean = false,
+    /** Android key code of the controller button that opens the in-stream quick menu; 0 for none. */
+    val streamMenuKey: Int = 0,
     /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
     val streamWithArtemisApp: Boolean = false
 ) {
@@ -93,7 +95,7 @@ data class HubSettings(
         put("navigationSounds", navigationSounds)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
-        put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons)
+        put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -115,7 +117,8 @@ data class HubSettings(
                 j.optBoolean("streamStats", false), streamWithArtemisApp = j.optBoolean("streamWithArtemisApp", false),
                 streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
                 streamHostAudio = j.optBoolean("streamHostAudio", false),
-                streamFlipButtons = j.optBoolean("streamFlipButtons", false))
+                streamFlipButtons = j.optBoolean("streamFlipButtons", false),
+                streamMenuKey = j.optInt("streamMenuKey", 0).coerceIn(0, 1_000))
         }.getOrDefault(HubSettings())
     }
 }
@@ -153,6 +156,15 @@ object StreamQuality {
     }
     fun fpsLabel(fps: Int) = if (fps == 0) "Native" else "$fps fps"
     fun bitrateLabel(mbps: Int) = if (mbps == 0) "Auto" else "$mbps Mbps"
+    /** A button's name from its Android key code, such as "L2" or "Select". */
+    fun keyLabel(code: Int): String {
+        if (code == 0) return "Off"
+        val name = android.view.KeyEvent.keyCodeToString(code).removePrefix("KEYCODE_").removePrefix("BUTTON_")
+        return when (name) {
+            "MODE" -> "Home / Guide"; "THUMBL" -> "L3"; "THUMBR" -> "R3"; "SELECT" -> "Select"; "START" -> "Start"; "BACK" -> "Back"
+            else -> name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }.let { if (it.length <= 3) it.uppercase() else it }
+        }
+    }
     fun codecLabel(value: String) = when (value) { "neverh265" -> "H.264"; "forceh265" -> "HEVC"; "forceav1" -> "AV1"; else -> "Auto" }
     /** ◀▶ on a row: a custom value not in [options] steps from the start of the list. */
     fun <T> step(options: List<T>, current: T, by: Int): T {

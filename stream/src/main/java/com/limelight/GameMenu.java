@@ -161,16 +161,18 @@ public class GameMenu implements Game.GameMenuCallbacks {
                 row.setText(getItem(position));
                 row.setTextColor(text);
                 row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-                row.setMinHeight(dp(themed, 52));
+                row.setMinHeight(dp(themed, 56));
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(themed, 18), 0, dp(themed, 18), 0);
+                // The ring is inset 12 dp from the row's edges; 32 dp of padding keeps the text well clear of it.
+                row.setPadding(dp(themed, 32), dp(themed, 6), dp(themed, 32), dp(themed, 6));
+                row.setIncludeFontPadding(true);
                 StateListDrawable states = new StateListDrawable();
                 int glow = (accent & 0x00FFFFFF) | 0x33000000;
                 states.addState(new int[]{android.R.attr.state_pressed}, rounded(themed, glow, accent));
                 states.addState(new int[]{android.R.attr.state_focused}, rounded(themed, glow, accent));
                 states.addState(new int[]{android.R.attr.state_selected}, rounded(themed, glow, accent));
                 states.addState(new int[]{}, rounded(themed, Color.TRANSPARENT, Color.TRANSPARENT));
-                row.setBackground(new InsetDrawable(states, dp(themed, 10), dp(themed, 3), dp(themed, 10), dp(themed, 3)));
+                row.setBackground(new InsetDrawable(states, dp(themed, 12), dp(themed, 4), dp(themed, 12), dp(themed, 4)));
                 return row;
             }
         };
@@ -204,7 +206,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
         Window window = currentDialog.getWindow();
 
         if (window != null) {
-            window.setLayout(Math.min(dp(themed, 440), themed.getResources().getDisplayMetrics().widthPixels), WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setLayout(Math.min(dp(themed, 480), themed.getResources().getDisplayMetrics().widthPixels), WindowManager.LayoutParams.WRAP_CONTENT);
             window.setDimAmount(0.6f);
             View decorView = window.getDecorView();
             decorView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
@@ -296,6 +298,8 @@ public class GameMenu implements Game.GameMenuCallbacks {
         // rotation, clipboard and on-screen controller options were removed.
         List<MenuOption> options = new ArrayList<>();
 
+        options.add(new MenuOption("Quit game", game::quit));
+        options.add(new MenuOption("Back to PocketHub (game keeps running)", game::disconnect));
         options.add(new MenuOption("Resume", null));
         options.add(new MenuOption("Keyboard", true, game::toggleKeyboard));
         options.add(new MenuOption("Send keys", () -> {
@@ -316,8 +320,6 @@ public class GameMenu implements Game.GameMenuCallbacks {
         if (device != null) {
             options.addAll(device.getGameMenuOptions());
         }
-        options.add(new MenuOption("Back to PocketHub (game keeps running)", game::disconnect));
-        options.add(new MenuOption("Quit game", game::quit));
 
         showMenuDialog("Stream", options.toArray(new MenuOption[options.size()]));
     }

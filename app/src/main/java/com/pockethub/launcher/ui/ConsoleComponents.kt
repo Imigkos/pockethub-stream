@@ -187,12 +187,16 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     FocusSound(focused)
-    Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
-        modifier = modifier.heightIn(min = 46.dp).semantics { selected?.let { this.selected = it } }.focusRing(focused, RoundedCornerShape(14.dp), idle = Color.Transparent),
-        shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Second.copy(alpha = 0.6f)) else null,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (selected == true) Second else Panel, contentColor = if (selected == true) Ink else Cream)) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    // Material pads a button out to a 48 dp touch target outside its shape, and the ring drew around that padding,
+    // so it sat larger than the button. The button is 48 dp tall itself, so the ring now hugs it.
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
+            modifier = modifier.heightIn(min = 48.dp).semantics { selected?.let { this.selected = it } }.focusRing(focused, RoundedCornerShape(14.dp), idle = Color.Transparent),
+            shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Second.copy(alpha = 0.6f)) else null,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = if (selected == true) Second else Panel, contentColor = if (selected == true) Ink else Cream)) {
+            Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
     }
 }
 
