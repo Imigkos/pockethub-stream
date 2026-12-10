@@ -6,6 +6,7 @@ This module is the streaming client from **Artemis** (ClassicOldSong/moonlight-a
 | --- | --- | --- | --- |
 | Java client, resources, manifest | https://github.com/ClassicOldSong/moonlight-android | `c5cf27f4dc822db0e863c4691e7a70c74bea977a` (9 Sep 2026) | `src/main/java`, `src/main/res`, `src/main/assets`, `src/main/AndroidManifest.xml` |
 | Moonlight C core | https://github.com/ClassicOldSong/moonlight-common-c | `c999436858471dfefa7617af3b7dc03ec1644ce4` (1 Sep 2025), the submodule commit of the Artemis commit above | `src/main/jni/moonlight-core/moonlight-common-c` (vendored, not a submodule) |
+| ENet (MIT) | https://github.com/cgutman/enet, the submodule of moonlight-common-c | `115a10baa1d7f291ff5b870765610fd3b4a6e43c` (4 Jul 2025) | `src/main/jni/moonlight-core/moonlight-common-c/enet` (vendored) |
 | Prebuilt OpenSSL and Opus | https://github.com/cgutman/moonlight-mobile-deps, as shipped in Artemis | same Artemis commit | `src/main/jni/moonlight-core/openssl`, `.../libopus` |
 | ProGuard rules | Artemis `app/proguard-rules.pro` | same | `consumer-rules.pro` |
 
@@ -32,5 +33,5 @@ The plan hoped to copy only the protocol (`com.limelight.nvstream`) and the deco
 
 1. Check out the new Artemis commit and its `moonlight-common-c` submodule.
 2. Copy `app/src/main` over `src/main`, then redo the manifest changes listed above (a diff against the previous Artemis commit shows exactly what moved).
-3. Copy the submodule's files into `src/main/jni/moonlight-core/moonlight-common-c` without its `.git`.
+3. Copy the submodule's files into `src/main/jni/moonlight-core/moonlight-common-c`, including its own `enet` submodule, without any `.git`.
 4. Update the commit hashes in this file and in `build.gradle.kts`.
