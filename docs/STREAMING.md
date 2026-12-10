@@ -38,6 +38,9 @@ To copy again later, use **Settings › Advanced › Demo & troubleshooting › 
 
 ## What the trial found
 
+- **The trial passes in CI.** On the GitHub runner, the emulator (Android 11, x86_64) paired with Sunshine 2026.914 by PIN, streamed its desktop for 60 seconds with 3,099 frames decoded (about 52 fps, software decoding, 1 Mbps), then closed the stream and quit the app on the host. The whole test took 68 seconds.
+- **Current Sunshine changed its PIN API.** Since 2026, `POST /api/pin` needs the waiting request's `pairing_id`, which `GET /api/pin` lists. The CI test sends it when the host offers one and falls back to the PIN alone for older Sunshine and Apollo. The app itself is unaffected: on a real host you type the PIN in the host's web page as usual.
+- **The preview build is about 95 MB zipped**, because of the items below.
 - **The client can't be cut down to `nvstream` and `binding` yet.** The stream screen (`Game.java`) reaches 143 of Artemis's 152 classes, and `binding` itself depends on `Game`, `GameMenu` and the preferences. So the whole client was copied, unmodified, and only the build file and manifest were changed. Shrinking it, and replacing Artemis's screens with PocketHub's, is M3 work.
 - **The package stays `com.limelight`.** The native library's JNI functions are named after `com.limelight.nvstream.jni.MoonBridge`, so renaming would mean editing the C side too. The library's namespace is `com.limelight`; the app's install ID is `com.pockethub.stream`.
 - **The APK is larger.** Artemis brings LiteRT, OpenCV and a 17 MB depth model for its 3D and upscaling features, plus native code for two ABIs (arm64-v8a for the handheld, x86_64 for the emulator). These can be dropped once the stream screen is trimmed.
