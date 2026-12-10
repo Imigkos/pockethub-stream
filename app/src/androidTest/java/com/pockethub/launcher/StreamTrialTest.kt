@@ -11,6 +11,7 @@ import com.limelight.binding.crypto.AndroidCryptoProvider
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -153,7 +154,11 @@ class StreamTrialTest {
         return total
     }
 
-    /** Enters the PIN in the host's web API (Sunshine and Apollo both serve /api/pin on 47990). */
+    /**
+     * Enters the PIN in the host's web API on 47990. Current Sunshine lists waiting
+     * requests at GET /api/pin and wants the request's pairing_id with the PIN; older
+     * Sunshine and Apollo take the PIN alone, so that body is the fallback.
+     */
     private fun submitPin(host: String, user: String, password: String, pin: String): String {
         val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -161,16 +166,41 @@ class StreamTrialTest {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         })
         val ssl = SSLContext.getInstance("TLS").apply { init(null, trustAll, SecureRandom()) }
-        val connection = URL("https://$host:47990/api/pin").openConnection() as HttpsURLConnection
-        connection.sslSocketFactory = ssl.socketFactory
-        connection.setHostnameVerifier { _, _ -> true }
-        connection.requestMethod = "POST"
-        connection.doOutput = true
-        connection.setRequestProperty("Content-Type", "application/json")
-        connection.setRequestProperty("Authorization", "Basic " + Base64.encodeToString("$user:$password".toByteArray(), Base64.NO_WRAP))
-        connection.outputStream.use { it.write("""{"pin":"$pin","name":"PocketHub Stream CI"}""".toByteArray()) }
-        val code = connection.responseCode
-        val body = (if (code < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty()
-        return "$code $body"
+        val auth = "Basic " + Base64.encodeToString("$user:$password".toByteArray(), Base64.NO_WRAP)
+        fun call(method: String, body: String?): Pair<Int, String> {
+            val connection = URL("https://$host:47990/api/pin").openConnection() as HttpsURLConnection
+            connection.sslSocketFactory = ssl.socketFactory
+            connection.setHostnameVerifier { _, _ -> true }
+            connection.requestMethod = method
+            connection.setRequestProperty("Authorization", auth)
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val code = connection.responseCode
+            val text = (if (code < 400) connection.inputStream else connection.errorStream)?.bufferedReader()?.readText().orEmpty()
+            return code to text
+        }
+
+        var pairingId: String? = null
+        for (attempt in 1..20) {
+            val (code, text) = call("GET", null)
+            val pairings = if (code == 200) JSONObject(text).optJSONArray("pairings") else null
+            if (pairings == null) {
+                note("GET /api/pin answered $code without a pairings list; sending the PIN alone")
+                break
+            }
+            if (pairings.length() > 0) {
+                pairingId = pairings.getJSONObject(pairings.length() - 1).getString("id")
+                note("Host is waiting on pairing $pairingId (${pairings.length()} pending)")
+                break
+            }
+            Thread.sleep(1_000)
+        }
+        val body = JSONObject().put("pin", pin).put("name", "PocketHub Stream CI")
+        pairingId?.let { body.put("pairing_id", it) }
+        val (code, text) = call("POST", body.toString())
+        return "$code $text"
     }
 }
