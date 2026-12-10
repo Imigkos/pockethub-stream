@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -249,16 +250,18 @@ private fun SettingsStatus(text: String, warning: Boolean = false) {
 }
 
 /**
- * Theme is one row: left / right steps through the themes and applies each at once, so you see it
- * while you choose. The swatches beneath are for touch and preview each theme's colours.
+ * Theme is one row: left / right steps through the themes and applies each at once, so the whole
+ * console is the live preview while you choose. The swatches beneath are for touch and show each
+ * theme's background, focus and selection colours in its own typeface.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeSetting(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, modifier: Modifier) {
     val themes = ConsoleTheme.entries
     fun step(by: Int) = choose(themes[Math.floorMod(current.ordinal + by, themes.size)])
-    SettingsAction("Theme", "Applies right away. Accent marks focus; secondary marks your current choice. AMOLED keeps unlit pixels off.",
+    SettingsAction("Theme", "${current.tagline} ◀▶ browses all ${themes.size} themes; each applies right away.",
         { step(1) }, modifier, value = current.title, onAdjust = ::step) {
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             themes.forEach { theme ->
                 val p = palette(theme)
                 val chosen = theme == current
@@ -269,7 +272,8 @@ private fun ThemeSetting(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, 
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(10.dp).background(p.accent, CircleShape))
                     Box(Modifier.size(10.dp).background(p.secondary, CircleShape))
-                    Text(theme.title, fontSize = 11.sp, color = p.foreground, maxLines = 1)
+                    Text(theme.title, fontSize = 11.sp, color = p.foreground, maxLines = 1,
+                        fontFamily = if (p.mono) FontFamily.Monospace else null)
                 }
             }
         }

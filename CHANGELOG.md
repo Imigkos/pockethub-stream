@@ -1,6 +1,6 @@
 # Changelog
 
-PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.11`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. The [update service](docs/UPDATES.md) picks up a signed main build once its console checks pass, and the handheld shows it under Settings > Updates with the text from `release-notes.md`.
+PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.12`) is set in `.github/workflows/android.yml` as `RELEASE_SERIES`; the build number is the GitHub Actions run number, and the version code is `run × 100 + attempt`, so every main build installs over the last one. The [update service](docs/UPDATES.md) picks up a signed main build once its console checks pass, and the handheld shows it under Settings > Updates with the text from `release-notes.md`.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
@@ -11,6 +11,28 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Launch screen.** When the PC is ready, a full-screen card with the game's artwork, its name and a progress line fades in, and Artemis fades in over it. Desktop gets its monitor art. Reduced motion skips the fades.
 - **Welcome back.** Returning from a stream shows a short "Welcome back from …" note and refreshes the PC status and Playnite list.
 - **Artemis is checked first.** If Artemis is missing or can't take launch files, PocketHub says so before waking the PC.
+
+## 0.12: Theme pack
+
+### Added
+- **12 new themes**, for 16 in all. Each has its own palette, and several have their own backdrop or typeface:
+  - **Neon**: hot pink focus and cyan selection over a synthwave grid.
+  - **Phosphor**: a green CRT terminal with scanlines, dark tube corners and monospace text.
+  - **Dot Matrix**: a light olive LCD with a pixel grid and monospace text.
+  - **Paper**: light theme, warm paper with ink blue focus.
+  - **Sakura**: cherry blossom pink and mint over soft bokeh.
+  - **Moss**: forest green with a golden cursor.
+  - **Abyss**: deep sea waves, aqua focus, gold selection.
+  - **Sunset**: a striped retro sun on violet dusk.
+  - **Crimson**: competitive red on charcoal.
+  - **Grape**: purple handheld shell with lemon highlights, over bokeh.
+  - **Mocha**: coffee browns with a latte cursor.
+  - **Volt**: hazard yellow and electric blue over diagonal stripes.
+
+### Changed
+- **Theme picker.** Left / right on Settings > Appearance > Theme still applies each theme as you pass it, so the whole console is the preview. The side pane names the theme's character, and the swatches wrap onto several lines, each in its theme's own colours and typeface.
+- Light themes use a light Material scheme, so dialogs and progress bars match.
+- A unit test checks every theme's text, focus, selection and warning contrast on both its background and its panels.
 
 ## 0.11: Polish pass
 
