@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pockethub.core.DemoScenario
 import com.pockethub.core.PrivateEndpoints
 import com.pockethub.core.ConnectionMode
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -139,6 +141,28 @@ class SettingsRepository(context: Context) {
         store.edit { prefs -> prefs[pinOrderKey] = org.json.JSONArray(PinnedOrder.moveVisible(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), all, hidden, component, direction)).toString() }
     }
     suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
+
+    /** Every stored preference (settings, pins, order, hidden and recent apps, shelf) for a settings transfer. */
+    suspend fun exportAll(): JSONObject = JSONObject().apply {
+        for ((key, value) in store.data.first().asMap()) when (value) {
+            is String -> put(key.name, JSONObject().put("s", value))
+            is Set<*> -> put(key.name, JSONObject().put("set", JSONArray(value.filterIsInstance<String>())))
+        }
+    }
+    /** Replaces every stored preference with [snapshot] (from [exportAll]). Settings are validated first. */
+    suspend fun importAll(snapshot: JSONObject) {
+        snapshot.optJSONObject(configKey.name)?.optString("s")?.let { HubSettings.fromJson(it).validate() }
+        store.edit { prefs ->
+            prefs.clear()
+            for (name in snapshot.keys()) {
+                val entry = snapshot.optJSONObject(name) ?: continue
+                when {
+                    entry.has("s") -> prefs[stringPreferencesKey(name)] = entry.getString("s")
+                    entry.has("set") -> entry.getJSONArray("set").let { list -> prefs[stringSetPreferencesKey(name)] = (0 until list.length()).map(list::getString).toSet() }
+                }
+            }
+        }
+    }
 }
 
 /** Tokens are encrypted with an Android Keystore AES key; neither tokens nor passwords enter DataStore. */
@@ -172,4 +196,6 @@ class SecretVault(context: Context) {
         if (get("upsnap-origin") == baseUrl.trimEnd('/')) get("upsnap") else ""
     }
     fun putUpSnapToken(baseUrl: String, token: String) = put(upSnapKey(baseUrl), token)
+    /** Names of every stored secret, for a settings transfer. */
+    fun names(): Set<String> = preferences.all.keys.toSet()
 }
