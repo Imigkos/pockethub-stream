@@ -268,10 +268,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onForeground() {
         // The handheld slept mid-stream: go straight back into the game, which kept running on the PC.
-        val resume = com.limelight.Game.pockethubResumeIntent
+        val resume = com.limelight.PocketHubResume.intent
         if (resume != null) {
-            com.limelight.Game.pockethubResumeIntent = null
-            if (System.currentTimeMillis() - com.limelight.Game.pockethubResumeAt < RESUME_WINDOW_MS && !settings.value.streamWithArtemisApp) {
+            com.limelight.PocketHubResume.intent = null
+            if (System.currentTimeMillis() - com.limelight.PocketHubResume.at < RESUME_WINDOW_MS && !settings.value.streamWithArtemisApp) {
                 val app = getApplication<Application>()
                 runCatching { app.startActivity(Intent(resume).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(settings.value.reducedMotion)) }
                     .onSuccess { handedOff = null }

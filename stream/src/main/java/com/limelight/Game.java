@@ -274,9 +274,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     /** PocketHub Stream: how many reconnects in a row led to this screen. */
     public static final String EXTRA_RECONNECT_ATTEMPT = "PocketHubReconnectAttempt";
     private static final int MAX_RECONNECTS = 4;
-    /** PocketHub Stream: the stream to reopen when PocketHub returns after the screen went off mid-game. */
-    public static volatile Intent pockethubResumeIntent;
-    public static volatile long pockethubResumeAt;
     private boolean everConnected;
 
     private boolean hostedByPocketHub() {
@@ -1809,8 +1806,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             if (power != null && !power.isInteractive()) {
                 Intent resume = new Intent(getIntent());
                 resume.removeExtra(EXTRA_RECONNECT_ATTEMPT);
-                pockethubResumeIntent = resume;
-                pockethubResumeAt = System.currentTimeMillis();
+                PocketHubResume.intent = resume;
+                PocketHubResume.at = System.currentTimeMillis();
             }
         }
 
@@ -3760,7 +3757,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
                 connected = true;
                 everConnected = true;
-                pockethubResumeIntent = null;
+                PocketHubResume.intent = null;
                 connecting = false;
                 updatePipAutoEnter();
 
