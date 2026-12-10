@@ -252,25 +252,28 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     fun set(change: (HubSettings) -> HubSettings) = model.preferences(change)
     fun <T> stepper(options: List<T>, current: (HubSettings) -> T, update: HubSettings.(T) -> HubSettings): (Int) -> Unit =
         { by -> set { settings -> settings.update(StreamQuality.step(options, current(settings), by)) } }
-    val resolution = stepper(StreamQuality.RESOLUTIONS, { it.streamResolution }) { copy(streamResolution = it) }
+    val resolution = stepper(StreamQuality.resolutionChoices(config.streamCustomResolution), { it.streamResolution }) { copy(streamResolution = it) }
     val fps = stepper(StreamQuality.FRAME_RATES, { it.streamFps }) { copy(streamFps = it) }
-    val bitrate = stepper(StreamQuality.BITRATES, { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
+    val bitrate = stepper(StreamQuality.bitrateChoices(config.streamCustomBitrate), { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
 
     Text("STREAM", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
     SettingsAction("Resolution", "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
         { resolution(1) }, value = if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
+            else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
             else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution)
-    TextSetting("Custom resolution", if (config.streamResolution in StreamQuality.RESOLUTIONS) "" else config.streamResolution,
-        { text -> model.action { val value = StreamQuality.parseResolution(text); set { it.copy(streamResolution = value) } } },
+    TextSetting("Custom resolution", config.streamCustomResolution,
+        { text -> model.action { val value = StreamQuality.parseResolution(text)
+            set { it.copy(streamResolution = value, streamCustomResolution = if (value == StreamQuality.NATIVE) it.streamCustomResolution else value) } } },
         hint = "Width x height, such as 2400x1080. Type native to follow this screen.")
     SettingsAction("Frame rate", "Native follows this screen${screen?.let { " (${it.refreshRate} Hz)" } ?: ""}. Higher needs a strong connection and a PC that keeps up.",
         { fps(1) }, value = if (config.streamFps == 0 && screen != null) "Native · ${screen.refreshRate} fps" else StreamQuality.fpsLabel(config.streamFps), onAdjust = fps)
     SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.",
-        { bitrate(1) }, value = StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate)
-    TextSetting("Custom bitrate (Mbps)", if (config.streamBitrateMbps in StreamQuality.BITRATES) "" else config.streamBitrateMbps.toString(),
-        { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value) } } },
+        { bitrate(1) }, value = if (config.streamBitrateMbps !in StreamQuality.BITRATES) "Custom · ${config.streamBitrateMbps} Mbps"
+            else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate)
+    TextSetting("Custom bitrate (Mbps)", if (config.streamCustomBitrate == 0) "" else config.streamCustomBitrate.toString(),
+        { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value, streamCustomBitrate = value) } } },
         hint = "1 to 500, such as 35")
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec)

@@ -58,6 +58,10 @@ data class HubSettings(
     val streamFps: Int = StreamQuality.DEFAULT_FPS,
     /** 0 picks a bitrate from the resolution and frame rate. */
     val streamBitrateMbps: Int = 0,
+    /** The last custom resolution typed (WIDTHxHEIGHT), kept as its own choice on the Resolution row; blank for none. */
+    val streamCustomResolution: String = "",
+    /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
+    val streamCustomBitrate: Int = 0,
     val streamStats: Boolean = false,
     val streamCodec: String = "auto",
     val streamHostAudio: Boolean = false,
@@ -94,6 +98,7 @@ data class HubSettings(
         put("artworkDimPercent", artworkDimPercent)
         put("navigationSounds", navigationSounds)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
+        put("streamCustomResolution", streamCustomResolution); put("streamCustomBitrate", streamCustomBitrate)
         put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
     }.toString()
@@ -118,7 +123,14 @@ data class HubSettings(
                 streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
                 streamHostAudio = j.optBoolean("streamHostAudio", false),
                 streamFlipButtons = j.optBoolean("streamFlipButtons", false),
-                streamMenuKey = j.optInt("streamMenuKey", 0).coerceIn(0, 1_000))
+                streamMenuKey = j.optInt("streamMenuKey", 0).coerceIn(0, 1_000),
+                streamCustomResolution = j.optString("streamCustomResolution").takeIf { it.isNotEmpty() && it != StreamQuality.NATIVE && StreamQuality.validResolution(it) } ?: "",
+                streamCustomBitrate = j.optInt("streamCustomBitrate", 0).takeIf { it in 1..500 } ?: 0)
+                .let { s ->
+                    // Settings saved before the custom choice was kept: the active custom value becomes the saved one.
+                    s.copy(streamCustomResolution = s.streamCustomResolution.ifEmpty { s.streamResolution.takeIf { it !in StreamQuality.RESOLUTIONS }.orEmpty() },
+                        streamCustomBitrate = if (s.streamCustomBitrate == 0 && s.streamBitrateMbps !in StreamQuality.BITRATES) s.streamBitrateMbps else s.streamCustomBitrate)
+                }
         }.getOrDefault(HubSettings())
     }
 }
@@ -166,7 +178,11 @@ object StreamQuality {
         }
     }
     fun codecLabel(value: String) = when (value) { "neverh265" -> "H.264"; "forceh265" -> "HEVC"; "forceav1" -> "AV1"; else -> "Auto" }
-    /** ◀▶ on a row: a custom value not in [options] steps from the start of the list. */
+    /** The Resolution row's choices: the presets, then the saved custom size if there is one. */
+    fun resolutionChoices(custom: String) = if (custom.isEmpty()) RESOLUTIONS else RESOLUTIONS + custom
+    /** The Bitrate row's choices: the presets, then the saved custom bitrate if there is one. */
+    fun bitrateChoices(custom: Int) = if (custom == 0 || custom in BITRATES) BITRATES else BITRATES + custom
+        /** ◀▶ on a row: a custom value not in [options] steps from the start of the list. */
     fun <T> step(options: List<T>, current: T, by: Int): T {
         val at = options.indexOf(current)
         return if (at < 0) options[if (by > 0) 0 else options.size - 1] else options[Math.floorMod(at + by, options.size)]

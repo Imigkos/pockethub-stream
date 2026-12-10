@@ -15,7 +15,7 @@ class StreamSettingsTest {
     }
 
     @Test fun streamChoicesSurviveSaving() {
-        val chosen = HubSettings(streamResolution = "2400x1080", streamFps = 0, streamBitrateMbps = 35, streamStats = true, streamWithArtemisApp = true,
+        val chosen = HubSettings(streamResolution = "2400x1080", streamFps = 0, streamBitrateMbps = 35, streamCustomResolution = "2400x1080", streamCustomBitrate = 35, streamStats = true, streamWithArtemisApp = true,
             streamCodec = "forceh265", streamHostAudio = true, streamFlipButtons = true, streamMenuKey = 106)
         assertEquals(chosen, HubSettings.fromJson(chosen.json()))
     }
@@ -57,5 +57,21 @@ class StreamSettingsTest {
         assertEquals(47989, tuple.port)
         assertEquals(47989, BuiltInStream.hostAddress("http://192.168.1.20/serverinfo").port)
         assertFailsWith<IllegalArgumentException> { BuiltInStream.hostAddress("") }
+    }
+    @Test fun customValuesStayAChoiceAfterCyclingAway() {
+        val custom = "2400x1080"
+        val choices = StreamQuality.resolutionChoices(custom)
+        assertEquals(custom, choices.last())
+        val away = StreamQuality.step(choices, custom, 1)
+        assertEquals("native", away)
+        assertEquals(custom, StreamQuality.step(choices, away, -1))
+        assertEquals(35, StreamQuality.bitrateChoices(35).last())
+        assertEquals(StreamQuality.BITRATES, StreamQuality.bitrateChoices(40))
+        val saved = HubSettings(streamResolution = "1920x1080", streamCustomResolution = custom, streamBitrateMbps = 0, streamCustomBitrate = 35)
+        assertEquals(saved, HubSettings.fromJson(saved.json()))
+        // Settings from before: the active custom value is kept as the saved one.
+        val old = HubSettings.fromJson("""{"streamResolution":"2400x1080","streamBitrateMbps":35}""")
+        assertEquals(custom, old.streamCustomResolution)
+        assertEquals(35, old.streamCustomBitrate)
     }
 }
