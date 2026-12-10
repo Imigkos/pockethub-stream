@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -274,13 +273,9 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
 @Composable
 private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
     val p = LocalConsolePalette.current
-    val glow = 0.16f
     Box(Modifier.fillMaxSize().background(p.background)) {
         if (wallpaper != null) FadeInImage(wallpaper, null, Modifier.fillMaxSize())
-        else if (p.glow.alpha > 0f) Canvas(Modifier.fillMaxSize()) {
-            drawCircle(p.glow.copy(alpha = glow), size.width * 0.5f, Offset(size.width * 0.70f, size.height * 0.4f))
-            drawCircle(p.accent.copy(alpha = 0.035f), size.width * 0.28f, Offset(size.width * 0.80f, size.height * 0.80f))
-        }
+        else if (p.backdrop != Backdrop.NONE) Canvas(Modifier.fillMaxSize()) { drawBackdrop(p) }
         val middle = if (wallpaper == null) 0.1f else artworkDimPercent / 100f
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = middle), p.background.copy(alpha = 0.92f)))))

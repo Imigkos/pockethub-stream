@@ -603,6 +603,17 @@ class ConsoleNavigationTest {
         rule.waitForIdle()
         savedTheme(ConsoleTheme.EMBER)
         key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-ember")
+        // The new themes include a light one and a monospace one; both must still navigate.
+        for ((name, theme) in listOf("Paper" to ConsoleTheme.PAPER, "Phosphor" to ConsoleTheme.PHOSPHOR)) {
+            key(KeyEvent.KEYCODE_BUTTON_START)
+            tap("Appearance")
+            rule.onNodeWithText(name).performScrollTo()
+            tap(name)
+            savedTheme(theme)
+            screenshot("settings-${name.lowercase()}")
+            key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-${name.lowercase()}")
+            rule.onNodeWithText("Playnite").assertExists()
+        }
         key(KeyEvent.KEYCODE_BUTTON_START)
         tap("Advanced")
         rule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
