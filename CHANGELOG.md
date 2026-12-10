@@ -4,6 +4,17 @@ PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.12`) is set i
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.2 (unreleased)
+
+### Changed
+- **PC games stream inside PocketHub.** Playing a PC game or the Desktop wakes the PC as before, then streams it with the built-in client instead of opening the Artemis app. The PC is the one in Settings; the first stream shows a one-time PIN on the launch screen to enter in Apollo.
+- **One app.** Artemis's PC list, app grid, stream settings, profiles, help and discovery screens are gone. The stream screen, its menu and its messages use your PocketHub theme, the launch screen stays up while the stream connects, and the stream fades in with PocketHub's ready sound and fades back out.
+- The trial entry in Settings › Advanced is gone. **Open Artemis** leaves the quick menu unless the fallback below is on.
+
+### Added
+- **Stream quality** in Settings › Connection: resolution (1080p), frame rate (60 fps), bitrate (Auto) and stream stats (Off).
+- **Stream with the Artemis app**, a fallback in Settings › Advanced › Demo & troubleshooting, off by default.
+
 ## PocketHub Stream 0.1 (trial, unreleased)
 
 The first build of the separate PocketHub Stream edition. It is based on PocketHub 0.12 plus the unreleased streaming handoff below, and installs next to PocketHub.

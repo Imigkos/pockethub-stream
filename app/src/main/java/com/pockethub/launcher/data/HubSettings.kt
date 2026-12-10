@@ -51,7 +51,15 @@ data class HubSettings(
     val reducedMotion: Boolean = false,
     val checkUpdatesOnStart: Boolean = true,
     val artworkDimPercent: Int = 50,
-    val navigationSounds: Boolean = true
+    val navigationSounds: Boolean = true,
+    /** Built-in stream quality. Defaults suit the Pocket Max's 7" 1080p screen and Snapdragon 865. */
+    val streamResolution: String = StreamQuality.DEFAULT_RESOLUTION,
+    val streamFps: Int = StreamQuality.DEFAULT_FPS,
+    /** 0 picks a bitrate from the resolution and frame rate. */
+    val streamBitrateMbps: Int = 0,
+    val streamStats: Boolean = false,
+    /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
+    val streamWithArtemisApp: Boolean = false
 ) {
     val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
     val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
@@ -64,6 +72,9 @@ data class HubSettings(
         require(pollSeconds in 1..10) { "Poll interval must be 1–10 seconds" }
         require(requestSeconds in 1..15) { "Request timeout must be 1–15 seconds" }
         require(artworkDimPercent in 20..85) { "Artwork dimming must be 20–85 percent" }
+        require(streamResolution in StreamQuality.RESOLUTIONS) { "Unsupported stream resolution" }
+        require(streamFps in StreamQuality.FRAME_RATES) { "Unsupported stream frame rate" }
+        require(streamBitrateMbps in StreamQuality.BITRATES) { "Unsupported stream bitrate" }
         require(deviceId.isBlank() || Regex("[a-zA-Z0-9_-]{1,80}").matches(deviceId)) { "Invalid UpSnap device ID" }
     }
     fun json() = JSONObject().apply {
@@ -76,6 +87,8 @@ data class HubSettings(
         put("reducedMotion", reducedMotion); put("checkUpdatesOnStart", checkUpdatesOnStart)
         put("artworkDimPercent", artworkDimPercent)
         put("navigationSounds", navigationSounds)
+        put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
+        put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -90,9 +103,24 @@ data class HubSettings(
                 runCatching { ConnectionMode.valueOf(j.optString("connectionMode", "AUTO")) }.getOrDefault(ConnectionMode.AUTO),
                 runCatching { ConsoleTheme.valueOf(j.optString("theme", "MIDNIGHT")) }.getOrDefault(ConsoleTheme.MIDNIGHT),
                 j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true),
-                j.optInt("artworkDimPercent", 50).coerceIn(20, 85), j.optBoolean("navigationSounds", true))
+                j.optInt("artworkDimPercent", 50).coerceIn(20, 85), j.optBoolean("navigationSounds", true),
+                j.optString("streamResolution", StreamQuality.DEFAULT_RESOLUTION).takeIf { it in StreamQuality.RESOLUTIONS } ?: StreamQuality.DEFAULT_RESOLUTION,
+                j.optInt("streamFps", StreamQuality.DEFAULT_FPS).takeIf { it in StreamQuality.FRAME_RATES } ?: StreamQuality.DEFAULT_FPS,
+                j.optInt("streamBitrateMbps", 0).takeIf { it in StreamQuality.BITRATES } ?: 0,
+                j.optBoolean("streamStats", false), j.optBoolean("streamWithArtemisApp", false))
         }.getOrDefault(HubSettings())
     }
+}
+/** The choices the Settings rows step through. */
+object StreamQuality {
+    const val DEFAULT_RESOLUTION = "1920x1080"
+    const val DEFAULT_FPS = 60
+    val RESOLUTIONS = listOf("1280x720", "1920x1080")
+    val FRAME_RATES = listOf(30, 60, 90, 120)
+    val BITRATES = listOf(0, 10, 15, 20, 30, 40, 50)
+    fun resolutionLabel(value: String) = when (value) { "1280x720" -> "720p"; "1920x1080" -> "1080p"; else -> value }
+    fun bitrateLabel(mbps: Int) = if (mbps == 0) "Auto" else "$mbps Mbps"
+    fun <T> step(options: List<T>, current: T, by: Int): T = options[Math.floorMod(options.indexOf(current).coerceAtLeast(0) + by, options.size)]
 }
 class SettingsRepository(context: Context) {
     private val store = context.hubStore

@@ -41,6 +41,7 @@ import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
@@ -49,7 +50,7 @@ import kotlin.math.sign
 internal enum class SettingsCategory(val summary: String) {
     DEVICE("Volume, brightness, network, controllers and power for this handheld."),
     APPEARANCE("Theme, background artwork, motion and sounds."),
-    CONNECTION("How PocketHub reaches your gaming PC at home and away."),
+    CONNECTION("How PocketHub reaches your gaming PC at home and away, and how the stream looks."),
     UPDATES("New PocketHub builds from hserver."),
     EMULATION("ROM folder, RomM server, RetroArch and cores."),
     ADVANCED("Addresses, accounts and troubleshooting. Changes here are saved with Start."),
@@ -179,6 +180,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
                                 dialog = SettingsDialog.CONNECTION_CHECK; model.runConnectionCheck()
                             }, enabled = !wake.busy)
+                            StreamQualitySettings(model, config)
                             SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn)
                             SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" })
                         }
@@ -236,6 +238,21 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
 }
 
 internal fun onOff(on: Boolean) = if (on) "On" else "Off"
+
+/** Stream quality for PC games, applied the next time a stream starts. ◀▶ steps each value in place. */
+@Composable
+private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
+    fun resolution(by: Int) = model.preferences { it.copy(streamResolution = StreamQuality.step(StreamQuality.RESOLUTIONS, it.streamResolution, by)) }
+    fun fps(by: Int) = model.preferences { it.copy(streamFps = StreamQuality.step(StreamQuality.FRAME_RATES, it.streamFps, by)) }
+    fun bitrate(by: Int) = model.preferences { it.copy(streamBitrateMbps = StreamQuality.step(StreamQuality.BITRATES, it.streamBitrateMbps, by)) }
+    SettingsAction("Stream resolution", "1080p matches this screen. 720p is lighter on a weak connection.", { resolution(1) },
+        value = StreamQuality.resolutionLabel(config.streamResolution), onAdjust = ::resolution)
+    SettingsAction("Stream frame rate", "60 fps suits most games. Higher needs a strong connection and a PC that keeps up.", { fps(1) },
+        value = "${config.streamFps} fps", onAdjust = ::fps)
+    SettingsAction("Stream bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.", { bitrate(1) },
+        value = StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = ::bitrate)
+    ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> model.preferences { it.copy(streamStats = on) } }
+}
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */
 @Composable

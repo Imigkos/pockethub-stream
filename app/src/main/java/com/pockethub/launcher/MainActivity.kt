@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settingsImport = SettingsImport(this)
+        com.pockethub.launcher.stream.StreamSkin.install(application)
         if (savedInstanceState == null) settingsImport.offerOnFirstStart()
         ContextCompat.registerReceiver(this, packageChanges, IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addAction(Intent.ACTION_PACKAGE_CHANGED); addDataScheme("package")

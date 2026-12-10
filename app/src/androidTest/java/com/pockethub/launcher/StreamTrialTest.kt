@@ -11,6 +11,13 @@ import com.limelight.binding.crypto.AndroidCryptoProvider
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import com.pockethub.launcher.data.ConsoleTheme
+import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.platform.ArtworkMemory
+import com.pockethub.launcher.stream.BuiltInStream
+import com.pockethub.launcher.stream.StreamSkin
+import kotlinx.coroutines.runBlocking
+import java.security.cert.CertificateFactory
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -21,7 +28,6 @@ import org.junit.runner.RunWith
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
-import java.util.UUID
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
@@ -32,8 +38,8 @@ import javax.net.ssl.X509TrustManager
 import kotlin.concurrent.thread
 
 /**
- * Milestone M2 exit check: the copied Artemis client pairs with a GameStream host, streams one app
- * for a minute with decoded frames, and closes the session cleanly, all inside PocketHub Stream.
+ * The built-in streaming check: PocketHub's launch path pairs with a GameStream host, finds the app, and the
+ * stream screen (dressed as PocketHub) streams it for a minute with decoded frames, then closes cleanly.
  *
  * Needs a host. CI runs Sunshine on the runner (reached from the emulator at 10.0.2.2) and passes:
  *   -e streamHost 10.0.2.2 -e hostUser USER -e hostPassword PASSWORD [-e streamSeconds 60] [-e streamApp Desktop]
@@ -55,42 +61,8 @@ class StreamTrialTest {
         val appName = args.getString("streamApp") ?: "Desktop"
         captureLimeLog()
 
-        val crypto = AndroidCryptoProvider(context)
-        val uniqueId = "0123456789ABCDEF"
-        val address = ComputerDetails.AddressTuple(host, NvHTTP.DEFAULT_HTTP_PORT)
-
-        // 1. Pair. The host holds the first pairing request until the PIN is entered, so the
-        //    PIN is submitted to the host's web API from a second thread, as a person would type it.
-        val unpaired = NvHTTP(address, 0, uniqueId, null, crypto)
-        val serverInfo = unpaired.getServerInfo(true)
-        val pin = PairingManager.generatePinString()
-        val submitter = thread(name = "pin-submit") {
-            Thread.sleep(2_000)
-            // Retry a few times: the host may not have registered the request yet.
-            for (attempt in 1..5) {
-                val answer = runCatching { submitPin(host!!, user, password, pin) }.getOrElse { "error $it" }
-                note("PIN attempt $attempt, host answered $answer")
-                if (answer.startsWith("200") && !answer.contains("\"status\":false")) break
-                Thread.sleep(3_000)
-            }
-        }
-        val state = unpaired.pairingManager.pair(serverInfo, pin, null)
-        submitter.join(30_000)
-        assertEquals("Pairing state. Log:\n$log", PairingManager.PairState.PAIRED, state)
-        val serverCert = unpaired.pairingManager.pairedCert
-        assertNotNull("Host certificate after pairing", serverCert)
-        note("Paired")
-
-        // 2. Find the app over the paired, certificate-checked HTTPS channel.
-        val http = NvHTTP(address, 0, uniqueId, serverCert, crypto)
-        val details = http.getComputerDetails(true)
-        assertEquals("Host reports this client as paired", com.limelight.nvstream.http.PairingManager.PairState.PAIRED, details.pairState)
-        val apps = http.appList
-        note("Host apps: ${apps.joinToString { it.appName }}")
-        val app = apps.firstOrNull { it.appName.equals(appName, ignoreCase = true) } ?: apps.first()
-
-        // The stream screen lists the device's video decoders on its main thread. Right after the
-        // emulator boots, the media service can take minutes to answer, so wait for it here.
+        // The media service can take minutes to answer right after the emulator boots, and the stream
+        // screen lists video decoders on its main thread, so wait for it before anything else.
         val codecs = arrayOfNulls<Int>(1)
         val probe = thread(name = "codec-probe") {
             codecs[0] = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.size
@@ -99,17 +71,43 @@ class StreamTrialTest {
         assertNotNull("Media codec service did not answer within 180 s. Log:\n$log", codecs[0])
         note("Media codecs available: ${codecs[0]}")
 
-        // 3. Start the copied stream screen exactly as Artemis's own launcher does.
-        val intent = Intent(context, Game::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra(Game.EXTRA_HOST, host).putExtra(Game.EXTRA_PORT, NvHTTP.DEFAULT_HTTP_PORT)
-            .putExtra(Game.EXTRA_HTTPS_PORT, details.httpsPort)
-            .putExtra(Game.EXTRA_APP_NAME, app.appName).putExtra(Game.EXTRA_APP_UUID, app.appUUID)
-            .putExtra(Game.EXTRA_APP_ID, app.appId).putExtra(Game.EXTRA_APP_HDR, false)
-            .putExtra(Game.EXTRA_UNIQUEID, uniqueId).putExtra(Game.EXTRA_PC_UUID, details.uuid ?: UUID.randomUUID().toString())
-            .putExtra(Game.EXTRA_PC_NAME, details.name ?: "CI host").putExtra(Game.EXTRA_VDISPLAY, false)
-            .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(details.serverCommands ?: emptyList()))
-            .putExtra(Game.EXTRA_SERVER_CERT, serverCert!!.encoded)
-        context.startActivity(intent)
+        // 1-3. PocketHub's own launch path: the PC address from Settings, pairing once with the PIN the launch
+        //      screen shows (entered in the host's web page from a second thread, as a person would type it),
+        //      finding the app and building the stream intent.
+        val profile = HubSettings(demo = false, readinessUrl = "http://$host:${NvHTTP.DEFAULT_HTTP_PORT}/serverinfo")
+        var submitter: Thread? = null
+        val intent = runBlocking {
+            BuiltInStream(context).prepare(profile, BuiltInStream.Target(null, appName)) { line ->
+                note("Launch screen: $line")
+                Regex("PIN (\\d{4})").find(line)?.groupValues?.get(1)?.let { pin ->
+                    submitter = thread(name = "pin-submit") {
+                        Thread.sleep(2_000)
+                        // Retry a few times: the host may not have registered the request yet.
+                        for (attempt in 1..5) {
+                            val answer = runCatching { submitPin(host!!, user, password, pin) }.getOrElse { "error $it" }
+                            note("PIN attempt $attempt, host answered $answer")
+                            if (answer.startsWith("200") && !answer.contains("\"status\":false")) break
+                            Thread.sleep(3_000)
+                        }
+                    }
+                }
+            }
+        }
+        submitter?.join(30_000)
+        note("Paired and found ${intent.getStringExtra(Game.EXTRA_APP_NAME)}")
+        val serverCert = CertificateFactory.getInstance("X.509")
+            .generateCertificate(intent.getByteArrayExtra(Game.EXTRA_SERVER_CERT)!!.inputStream()) as X509Certificate
+        val http = NvHTTP(ComputerDetails.AddressTuple(host, NvHTTP.DEFAULT_HTTP_PORT), intent.getIntExtra(Game.EXTRA_HTTPS_PORT, 0),
+            intent.getStringExtra(Game.EXTRA_UNIQUEID), serverCert, AndroidCryptoProvider(context))
+        assertEquals("Host reports this client as paired", PairingManager.PairState.PAIRED, http.getComputerDetails(true).pairState)
+        val app = object { val appName = intent.getStringExtra(Game.EXTRA_APP_NAME) }
+
+        // The stream screen dressed as PocketHub: theme, connecting curtain and ready sound.
+        val application = context.applicationContext as android.app.Application
+        StreamSkin.install(application)
+        StreamSkin.session = StreamSkin.Session(LaunchCard(app.appName ?: appName, desktop = true), ConsoleTheme.MIDNIGHT,
+            reducedMotion = false, sounds = true, artwork = ArtworkMemory())
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
         // 4. Stream, sampling the decoder's own frame counters.
         val game = waitForGame(30_000)

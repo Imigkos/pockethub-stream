@@ -1,8 +1,8 @@
-# Built-in streaming (trial)
+# Built-in streaming
 
-PocketHub Stream is a separate edition of PocketHub that will stream games itself instead of handing off to the Artemis app. This repository is that edition. The regular PocketHub (`com.pockethub.launcher`) is untouched and keeps working; this one installs next to it as **PocketHub Stream** (`com.pockethub.stream`).
+PocketHub Stream is a separate edition of PocketHub that streams PC games itself instead of handing off to the Artemis app. This repository is that edition. The regular PocketHub (`com.pockethub.launcher`) is untouched and keeps working; this one installs next to it as **PocketHub Stream** (`com.pockethub.stream`).
 
-This is milestone **M2** of the plan: a trial build that answers whether Artemis's streaming code can be reused inside PocketHub. Nothing about the normal Home, wake or Playnite flow has changed yet: picking a game still opens it in Artemis.
+Picking a PC game works as before (wake the PC, launch screen), but the stream now opens inside PocketHub: there is one PC, so there is no PC list, app grid or separate stream settings. Artemis's other screens are left out of the app; only its stream screen remains, dressed in PocketHub's theme.
 
 ## Your settings come with you
 
@@ -18,21 +18,39 @@ PocketHub Stream then restarts with them. Two things don't come across: the ROM 
 
 To copy again later, use **Settings › Advanced › Demo & troubleshooting › Copy settings from PocketHub**. This needs a PocketHub version with the matching export (pockethub PR "Let PocketHub Stream copy PocketHub's settings"). Nothing leaves the handheld: the settings go from one app straight to the other, and only after you confirm in PocketHub.
 
-## Trying it on the handheld
+## Playing
 
-1. Install the `PocketHubStream-preview` APK from the pull request's checks. It is signed with a temporary key, so it is for trying out only.
-2. Open **Settings › Advanced › Demo & troubleshooting › Built-in streaming (trial)**.
-3. This opens Artemis's own PC list, running inside PocketHub Stream. Your PC should appear by itself on the home network. Otherwise use **Add PC manually** with its LAN or Tailscale IP.
-4. Select the PC. A PIN appears. Enter it in Apollo's web page (`https://<PC>:47990`, **PIN** tab). Pairing is separate from the Artemis app, so you pair once more for PocketHub Stream.
-5. Pick a game or the Desktop. The stream screen, the in-stream menu and the stream settings are Artemis's.
+1. Pick a PC game or the Desktop on Home, as before. PocketHub wakes the PC if needed and shows the game's launch screen.
+2. **First time only:** the launch screen shows a 4-digit PIN. Enter it in Apollo's web page on your PC (`https://<PC>:47990`, **Pairing** tab). PocketHub remembers the pairing; a PC already paired from the earlier trial screen needs no PIN.
+3. The launch screen stays up while the stream connects, then fades into the game with PocketHub's ready sound.
+4. The in-stream menu (Select + Start, or Back) and any error message use your PocketHub theme. Ending the stream fades back to PocketHub.
+
+The PC is the one in **Settings › Connection › PC & network setup**: the Apollo address for the current play location (Home or Remote). If another game is already running on the PC, PocketHub closes it before starting the new one.
+
+### Stream quality
+
+**Settings › Connection** has four rows, changed in place with ◀▶ and used from the next stream:
+
+| Row | Choices | Default |
+| --- | --- | --- |
+| Stream resolution | 720p, 1080p | 1080p (the Pocket Max's screen) |
+| Stream frame rate | 30, 60, 90, 120 fps | 60 fps |
+| Stream bitrate | Auto, 10–50 Mbps | Auto (about 20 Mbps at 1080p60) |
+| Stream stats | On, Off | Off |
+
+### Fallback to the Artemis app
+
+**Settings › Advanced › Demo & troubleshooting › Stream with the Artemis app** hands games to the separate Artemis app the old way. It is off by default and only there in case the built-in stream misbehaves. With it on, **Open Artemis** returns to the quick menu.
 
 ## How it fits together
 
 | Piece | Where | What it is |
 | --- | --- | --- |
 | `:stream` module | `stream/` | Artemis's client copied whole (Java, resources, Moonlight's C core, prebuilt OpenSSL and Opus), built as an Android library. See [stream/UPSTREAM.md](../stream/UPSTREAM.md). |
-| Trial entry | `AdvancedSettingsScreen.kt` | One row that opens the copied PC list (`com.limelight.PcView`). |
-| Stream trial test | `app/src/androidTest/.../StreamTrialTest.kt` | Pairs with a host, streams one app for 60 seconds, checks that frames were decoded, leaves the stream and quits the app on the host. |
+| Launch | `stream/BuiltInStream.kt`, `HubViewModel.play` | After the wake, pairs once with the saved PC, finds the game by Apollo's app UUID (or Desktop by name) and opens the stream screen. Copies the quality rows into the client's preferences. |
+| Look | `stream/StreamSkin.kt`, `res/values/stream_themes.xml` | Gives the stream screen's dialogs and menu the current theme, covers the connection with the launch curtain, plays the ready sound and fades in and out. |
+| Removed screens | `app/src/main/AndroidManifest.xml` | Artemis's PC list, app grid, settings, profiles, help, discovery and shortcut screens are removed from the app with `tools:node="remove"`. |
+| Stream test | `app/src/androidTest/.../StreamTrialTest.kt` | Runs PocketHub's launch code against a host (pairing with the PIN it shows), streams for 60 seconds through the dressed stream screen, checks that frames were decoded, leaves the stream and quits the app on the host. |
 | Test host | `scripts/Start-SunshineHost.sh` | Sunshine on the CI runner with a virtual X display and software H.264. |
 | CI | `.github/workflows/android.yml` | The usual checks, plus the **Stream trial (emulator + Sunshine)** job. |
 

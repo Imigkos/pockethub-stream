@@ -7,14 +7,14 @@ PocketHub Stream is a personal, hobby edition of [PocketHub](#what-it-does), a c
 >
 > **Not affiliated** with Moonlight, Artemis, Apollo, Sunshine, LizardByte, NVIDIA or Mangmi. Their names appear only to describe compatibility and credit their work.
 >
-> **Streaming is a trial.** It is milestone M2 of the plan in [docs/STREAMING.md](docs/STREAMING.md). The regular launch flow still hands games to the Artemis app.
+> **Streaming is new.** PC games now stream inside the app; see [docs/STREAMING.md](docs/STREAMING.md). The Artemis app handoff is kept as a hidden fallback.
 
 ## Status
 
 | Part | State |
 | --- | --- |
 | Launcher (Home, PC wake, Playnite library, RomM, apps, themes) | Same as PocketHub, used daily |
-| Built-in streaming | Trial: Artemis's client runs inside the app from Settings › Advanced › Demo & troubleshooting |
+| Built-in streaming | PC games stream inside the app, with quality in Settings › Connection |
 | Settings copy from PocketHub | New: offered on first start (needs a matching PocketHub) |
 | Automated checks | Unit tests, lint, console UI tests, a release smoke test and an emulator stream test against a Sunshine host |
 | Tested on the real handheld and PC | Not yet |

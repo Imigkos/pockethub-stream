@@ -424,7 +424,7 @@ internal fun WakeStrip(state: WakeState, demo: Boolean, onCancel: () -> Unit, on
         WakePhase.WAKING, WakePhase.WAITING -> "Waking"
         WakePhase.READY -> "Ready"
         WakePhase.LAUNCHING -> "Launching"
-        WakePhase.HANDED_OFF -> if (demo) "Demo complete" else "Opened Artemis"
+        WakePhase.HANDED_OFF -> if (demo) "Demo complete" else "Streaming"
         WakePhase.TIMED_OUT -> "Timed out"
         WakePhase.CANCELLED -> "Cancelled"
         WakePhase.ERROR -> "Couldn't start"

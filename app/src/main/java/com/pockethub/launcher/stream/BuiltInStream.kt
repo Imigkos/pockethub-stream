@@ -1,0 +1,117 @@
+package com.pockethub.launcher.stream
+
+import android.content.Context
+import android.content.Intent
+import com.limelight.Game
+import com.limelight.binding.crypto.AndroidCryptoProvider
+import com.limelight.computers.ComputerDatabaseManager
+import com.limelight.computers.IdentityManager
+import com.limelight.nvstream.http.ComputerDetails
+import com.limelight.nvstream.http.NvApp
+import com.limelight.nvstream.http.NvHTTP
+import com.limelight.nvstream.http.PairingManager
+import com.pockethub.launcher.data.HubSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import java.net.URI
+import java.security.cert.X509Certificate
+
+/**
+ * Streams a PC game inside PocketHub with the built-in Artemis client, instead of handing it to the Artemis app.
+ *
+ * There is one PC: the address comes from the Apollo address PocketHub already uses to check that the PC is
+ * awake. The first time, PocketHub pairs with it and shows the PIN on the launch screen; the pairing is kept in
+ * the built-in client's own store, so a PC paired from the earlier trial screens is already known.
+ */
+class BuiltInStream(private val context: Context) {
+    /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
+    data class Target(val appUuid: String?, val appName: String)
+
+    /**
+     * Pairs if needed, finds [target] on the PC and returns the intent that opens the stream screen.
+     * [progress] updates the launch screen's line, including the one-time PIN.
+     */
+    suspend fun prepare(profile: HubSettings, target: Target, progress: (String) -> Unit): Intent = runInterruptible(Dispatchers.IO) {
+        val address = hostAddress(profile.readinessUrl)
+        val crypto = AndroidCryptoProvider(context)
+        val uniqueId = IdentityManager(context).uniqueId
+        val database = ComputerDatabaseManager(context)
+        try {
+            // The certificate saved at pairing time; Apollo's identity comes from its own answer, not from the address.
+            val unpinned = NvHTTP(address, 0, uniqueId, null, crypto)
+            val info = unpinned.getServerInfo(true)
+            val hostUuid = unpinned.getComputerDetails(info).uuid
+            var saved = hostUuid?.let { database.getComputerByUUID(it) }
+            var http = NvHTTP(address, saved?.httpsPort ?: 0, uniqueId, saved?.serverCert, crypto)
+            var details = runCatching { http.getComputerDetails(true) }.getOrNull()
+            if (saved?.serverCert == null || details?.pairState != PairingManager.PairState.PAIRED) {
+                val pin = PairingManager.generatePinString()
+                progress("First time only: enter PIN $pin in Apollo's web page on your PC (Pairing tab)")
+                val pairing = NvHTTP(address, 0, uniqueId, null, crypto)
+                when (val state = pairing.pairingManager.pair(pairing.getServerInfo(true), pin, null)) {
+                    PairingManager.PairState.PAIRED -> Unit
+                    PairingManager.PairState.PIN_WRONG -> error("The PIN didn't match. Press Play again for a new one.")
+                    PairingManager.PairState.ALREADY_IN_PROGRESS -> error("Your PC is already pairing with another device. Try again in a minute.")
+                    else -> error("Pairing with your PC failed ($state). Press Play to try again.")
+                }
+                val cert: X509Certificate = pairing.pairingManager.pairedCert ?: error("Your PC didn't send its certificate")
+                http = NvHTTP(address, 0, uniqueId, cert, crypto)
+                details = http.getComputerDetails(true)
+                details.serverCert = cert
+                details.manualAddress = address
+                database.updateComputer(details)
+                saved = details
+            }
+            val pc = checkNotNull(details) { "Your PC stopped answering" }
+            progress("Connecting to ${pc.name ?: "your PC"}…")
+            val app = findApp(http.appList, target)
+            // One game at a time: Apollo refuses a new game while another runs, so close the old one first.
+            if (pc.runningGameId != 0 && pc.runningGameId != app.appId) {
+                progress("Closing the game already running on your PC…")
+                http.quitApp()
+            }
+            val prefs = streamPreferences(context)
+            Intent(context, Game::class.java)
+                .putExtra(Game.EXTRA_HOST, address.address).putExtra(Game.EXTRA_PORT, address.port)
+                .putExtra(Game.EXTRA_HTTPS_PORT, pc.httpsPort)
+                .putExtra(Game.EXTRA_APP_NAME, app.appName).putExtra(Game.EXTRA_APP_UUID, app.appUUID)
+                .putExtra(Game.EXTRA_APP_ID, app.appId).putExtra(Game.EXTRA_APP_HDR, app.isHdrSupported)
+                .putExtra(Game.EXTRA_UNIQUEID, uniqueId).putExtra(Game.EXTRA_PC_UUID, pc.uuid)
+                .putExtra(Game.EXTRA_PC_NAME, pc.name)
+                .putExtra(Game.EXTRA_VDISPLAY, prefs.getBoolean("checkbox_use_virtual_display", false))
+                .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(pc.serverCommands ?: emptyList()))
+                .putExtra(Game.EXTRA_SERVER_CERT, (saved?.serverCert ?: pc.serverCert)?.encoded)
+                .putExtra(Game.EXTRA_HOSTED_BY_POCKETHUB, true)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun findApp(apps: List<NvApp>, target: Target): NvApp =
+        target.appUuid?.let { uuid -> apps.firstOrNull { it.appUUID.equals(uuid, ignoreCase = true) } }
+            ?: apps.firstOrNull { it.appName.equals(target.appName, ignoreCase = true) }
+            ?: error("${target.appName} isn't in Apollo's app list on your PC")
+
+    companion object {
+        /** Apollo's address from PocketHub's serverinfo URL, such as http://100.83.184.83:47989/serverinfo. */
+        fun hostAddress(readinessUrl: String): ComputerDetails.AddressTuple {
+            require(readinessUrl.isNotBlank()) { "Set your PC's Apollo address in Settings > Connection > PC & network setup" }
+            val uri = URI(readinessUrl.trim())
+            val host = requireNotNull(uri.host) { "Apollo's address in Settings has no host" }
+            return ComputerDetails.AddressTuple(host, if (uri.port == -1) NvHTTP.DEFAULT_HTTP_PORT else uri.port)
+        }
+
+        /** The built-in client reads its settings from the app's default preferences file. */
+        fun streamPreferences(context: Context) = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
+
+        /** Copies PocketHub's stream quality rows into the built-in client's preferences before each stream. */
+        fun applyQuality(context: Context, settings: HubSettings) {
+            streamPreferences(context).edit()
+                .putString("list_resolution", settings.streamResolution)
+                .putString("list_fps", settings.streamFps.toString())
+                .putInt("seekbar_bitrate_kbps", settings.streamBitrateMbps * 1000)
+                .putBoolean("checkbox_enable_perf_overlay", settings.streamStats)
+                .apply()
+        }
+    }
+}

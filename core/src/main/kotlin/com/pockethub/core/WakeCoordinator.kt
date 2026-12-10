@@ -34,7 +34,11 @@ class WakeCoordinator(private val scope: CoroutineScope) {
     private var generation = 0L
     private var job: Job? = null
 
-    fun start(environment: WakeEnvironment, timing: WakeTiming, launch: (() -> String)?): Boolean {
+    /**
+     * [launch] runs once the PC is ready. It may suspend (built-in streaming pairs and looks up the game first)
+     * and reports what it is doing through its argument, which updates the LAUNCHING detail.
+     */
+    fun start(environment: WakeEnvironment, timing: WakeTiming, launch: (suspend (progress: (String) -> Unit) -> String)?): Boolean {
         if (job?.isActive == true) return false
         val id = ++generation
         fun emit(phase: WakePhase, detail: String) {
@@ -78,8 +82,10 @@ class WakeCoordinator(private val scope: CoroutineScope) {
                         currentCoroutineContext().ensureActive()
                         if (id != generation) return@launch
                     }
-                    // Synchronous handoff on the UI dispatcher. Never replay a StateFlow event.
-                    val result = launch()
+                    // Handoff on the UI dispatcher. Never replay a StateFlow event.
+                    val result = launch.invoke { detail -> emit(WakePhase.LAUNCHING, detail) }
+                    currentCoroutineContext().ensureActive()
+                    if (id != generation) return@launch
                     emit(WakePhase.HANDED_OFF, result)
                 }
             } catch (cancelled: CancellationException) {

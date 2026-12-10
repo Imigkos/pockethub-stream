@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -54,5 +55,20 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- PocketHub is the only way in: Artemis's own PC list, app grid, settings, profiles, help and
+             discovery screens duplicate PocketHub, so they are left out of the app. Only its stream screen stays. -->
+        <activity android:name="com.limelight.PcView" tools:node="remove" />
+        <activity android:name="com.limelight.ShortcutTrampoline" tools:node="remove" />
+        <activity android:name="com.limelight.AppView" tools:node="remove" />
+        <activity android:name="com.limelight.ProfilesActivity" tools:node="remove" />
+        <activity android:name="com.limelight.EditProfileActivity" tools:node="remove" />
+        <activity android:name="com.limelight.preferences.StreamSettings" tools:node="remove" />
+        <activity android:name="com.limelight.preferences.AddComputerManually" tools:node="remove" />
+        <activity android:name="com.limelight.HelpActivity" tools:node="remove" />
+        <activity android:name="com.limelight.DebugInfoActivity" tools:node="remove" />
+        <service android:name="com.limelight.discovery.DiscoveryService" tools:node="remove" />
+        <service android:name="com.limelight.computers.ComputerManagerService" tools:node="remove" />
+        <service android:name="com.limelight.KeyboardAccessibilityService" tools:node="remove" />
+        <provider android:name="com.limelight.PosterContentProvider" tools:node="remove" />
     </application>
 </manifest>
