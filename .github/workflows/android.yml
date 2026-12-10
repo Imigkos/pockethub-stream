@@ -263,13 +263,14 @@ jobs:
           test -n "$actual"
           printf 'sha256=%s\n' "$actual" >> "$GITHUB_OUTPUT"
           if [ "$PERMANENT" = 'true' ]; then
-            expected=106cd5380df50d30f0860f0bdf92698443c830d5c8cecf7caf353c5a9261a463
+            # PocketHub Stream's own permanent key (not PocketHub's): updates must always carry this certificate.
+            expected=a481f532804fb6815d38f4215a592f5f8642f924ae208fe61d12faeb6d1b42ae
             if [ "$actual" != "$expected" ]; then
-              echo 'APK signing certificate differs from the original Pocket Hub permanent key.' >&2
+              echo 'APK signing certificate differs from the PocketHub Stream permanent key.' >&2
               exit 1
             fi
             printf 'Permanent signing certificate verified: `%s`\n' "$actual" >> "$GITHUB_STEP_SUMMARY"
-            echo 'APK uses your permanent Pocket Hub signing key and can update earlier builds signed with that key.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'APK uses the permanent PocketHub Stream signing key and can update earlier builds signed with that key.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'PREVIEW ONLY: built without the permanent signing key. Do not use it as your everyday installation.' >> "$GITHUB_STEP_SUMMARY"
           fi

@@ -2,7 +2,8 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { SIGNING_CERT } from '../bridge/auto-publisher.mjs';
+// PocketHub Stream's own permanent key, separate from PocketHub's (bridge/auto-publisher.mjs).
+const SIGNING_CERT = 'a481f532804fb6815d38f4215a592f5f8642f924ae208fe61d12faeb6d1b42ae';
 
 const apkPath = 'app/build/outputs/apk/debug/app-debug.apk';
 const apk = await readFile(apkPath);
