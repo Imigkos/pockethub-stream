@@ -191,6 +191,31 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), desktop))
     }
 
+    enum class PcPowerAction(val upsnap: String, val label: String, val done: String) {
+        SLEEP("sleep", "Sleep", "Putting your PC to sleep"),
+        RESTART("reboot", "Restart", "Restarting your PC"),
+        SHUT_DOWN("shutdown", "Shut down", "Shutting down your PC")
+    }
+
+    /** Sleeps, restarts or shuts down the PC through UpSnap, on the route Home is using. */
+    fun pcPower(action: PcPowerAction) {
+        val config = settings.value
+        if (config.demo) { inform("Demo · would ${action.label.lowercase()} your PC. Nothing was sent."); return }
+        val profile = config.activeProfile(mutableRoute.value ?: config.location)
+        viewModelScope.launch {
+            try {
+                check(profile.backend == WakeBackend.UPSNAP) { "PC power uses UpSnap. Choose UpSnap as the wake method in Settings." }
+                UpSnapApi(profile.upsnapUrl, vault.upSnapToken(profile.upsnapUrl), profile.requestSeconds).power(profile.deviceId, action.upsnap)
+                mutablePcRunning.value = null
+                builtInStream.dropWarm()
+                inform("${action.done}. UpSnap reports any problem on its own page.")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notify(e.message ?: "Couldn't ${action.label.lowercase()} your PC")
+            }
+        }
+    }
+
     /** Closes the game running on the PC. */
     fun quitRunning() {
         val running = mutablePcRunning.value ?: return
