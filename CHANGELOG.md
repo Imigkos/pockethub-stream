@@ -4,6 +4,14 @@ PocketHub versions are `MAJOR.MINOR.BUILD`. The release series (`0.11`) is set i
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## Unreleased: Seamless streaming handoff
+
+### Changed
+- **Play goes straight into the stream.** PocketHub now opens Artemis in a fresh task, so only the stream is there: no Artemis PC list or app grid left over from an earlier visit, and when the stream ends you land back in PocketHub instead of in Artemis's menus.
+- **Launch screen.** When the PC is ready, a full-screen card with the game's artwork, its name and a progress line fades in, and Artemis fades in over it. Desktop gets its monitor art. Reduced motion skips the fades.
+- **Welcome back.** Returning from a stream shows a short "Welcome back from …" note and refreshes the PC status and Playnite list.
+- **Artemis is checked first.** If Artemis is missing or can't take launch files, PocketHub says so before waking the PC.
+
 ## 0.11: Polish pass
 
 ### Added

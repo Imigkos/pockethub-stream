@@ -65,8 +65,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import android.app.ActivityOptions
+import android.os.Bundle
 
 data class Toast(val text: String, val id: Long)
+private const val HANDOFF_MS = 450L
+/** What the full-screen launch screen shows while PocketHub hands a game to Artemis. */
+data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
 /** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
 data class PcLibraryState(val library: PcLibrary? = null, val syncing: Boolean = false, val error: String? = null)
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
@@ -120,6 +125,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var catalogJob: Job? = null
     private var lastPlay = true
     private var lastTarget: ArtEntry? = null
+    private var lastCard: LaunchCard? = null
+    private val mutableLaunching = MutableStateFlow<LaunchCard?>(null)
+    val launching = mutableLaunching.asStateFlow()
+    /** Set once Artemis has taken the stream; the next return to PocketHub greets you back. */
+    private var handedOff: LaunchCard? = null
     private val pcStore = PcLibraryStore(File(application.filesDir, "pc-library"))
     private val mutablePcLibrary = MutableStateFlow(PcLibraryState())
     val pcLibrary = mutablePcLibrary.asStateFlow()
@@ -195,6 +205,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onForeground() {
+        handedOff?.let { inform("Welcome back from ${if (it.desktop) "your Desktop" else it.title}") }
+        handedOff = null
         wake.returnedToHub()
         foreground.value = true
         authRevision.value++
@@ -338,19 +350,27 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             finally { mutableSigningIn.value = false }
         }
     }
-    fun play(play: Boolean = true, target: ArtEntry? = null) {
+    fun play(play: Boolean = true, target: ArtEntry? = null, card: LaunchCard? = null) {
         if (wake.state.value.busy) return
         val config = settings.value
         lastPlay = play
         lastTarget = target
+        lastCard = card
+        mutableLaunching.value = if (play) card ?: LaunchCard(target?.title ?: game.value?.title ?: if (config.demo) "Demo game" else "your PC game") else null
+        // A short beat on LAUNCHING lets the launch screen fade in before Artemis opens over it.
+        val handoff = if (config.reducedMotion) 0L else HANDOFF_MS
         if (config.demo) {
-            wake.start(DemoEnvironment(config.scenario), WakeTiming(if (config.scenario == DemoScenario.TIMEOUT) 6_000 else 12_000, 1_000),
+            wake.start(DemoEnvironment(config.scenario), WakeTiming(if (config.scenario == DemoScenario.TIMEOUT) 6_000 else 12_000, 1_000, handoff),
                 if (play) ({ "Demo complete · would launch ${target?.title ?: game.value?.title ?: "your PC game"}. No real request was sent." }) else null)
             return
         }
         action {
             config.validate()
-            if (play) check(game.value != null) { "Import your real .art game export in Settings first" }
+            if (play) {
+                check(game.value != null) { "Import your real .art game export in Settings first" }
+                // Before any wake request: a PC woken for an Artemis that can't take the game helps no one.
+                external.checkArtemisLauncher()
+            }
             val resolver = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid)
             val environment = object : WakeEnvironment {
                 private var chosen: LiveEnvironment? = null
@@ -366,11 +386,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 override suspend fun wake() { checkNotNull(chosen) { "No connection route was selected" }.wake() }
             }
-            wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L),
-                if (play) ({ external.launchGame(target) }) else null)
+            val card = mutableLaunching.value
+            wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L, handoff),
+                if (play) ({ external.launchGame(target, handoffAnimation(config.reducedMotion)).also { handedOff = card } }) else null)
         }
     }
-    fun retry() = play(lastPlay, lastTarget)
+    fun retry() = play(lastPlay, lastTarget, lastCard)
+    /** Artemis fades in over the launch screen instead of sliding across Home. */
+    private fun handoffAnimation(reduced: Boolean): Bundle? = if (reduced) null
+        else ActivityOptions.makeCustomAnimation(getApplication<Application>(), android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
 
     fun pcImage(hash: String?): File? = pcStore.image(hash)
     /** Fetches the Playnite list from the bridge if it changed. [quiet] skips the request when nothing is set up yet. */
@@ -403,7 +427,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val target = runCatching { if (pcGame.desktop) host?.let { ArtEntry.parse(ArtEntry(it.hostUuid, it.hostName, null, null, "Desktop").toArt()) }
             else host?.forApp(pcGame.apolloUuid ?: pcGame.id, pcGame.name) }.getOrNull()
             ?: if (config.demo) ArtEntry(null, "Demo PC", null, null, pcGame.name) else { notify("Couldn't prepare ${pcGame.name} for Artemis"); return }
-        play(true, target)
+        play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), pcGame.desktop))
     }
     fun tailscale(connect: Boolean) = action {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }

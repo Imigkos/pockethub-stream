@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.pockethub.core.ArtEntry
@@ -32,27 +33,40 @@ class ExternalApps(private val context: Context) {
         entry
     }
     fun removeGame() { artFile.delete() }
-    /** Hands the imported .art to Artemis, or [target] (another app on the same host, such as one Playnite game). */
-    fun launchGame(target: ArtEntry? = null): String {
+    /**
+     * Hands the imported .art to Artemis, or [target] (another app on the same host, such as one Playnite game).
+     *
+     * Artemis's trampoline starts only its stream activity for a game, but it lands in Artemis's existing task,
+     * so a PC list left open there from an earlier visit would show when the stream ends. Clearing that task
+     * first leaves the stream alone in it: ending the stream drops straight back to PocketHub.
+     */
+    fun launchGame(target: ArtEntry? = null, options: Bundle? = null): String {
         check(importedGame() != null) { "Import a real Apollo/Artemis .art export in Settings" }
         val file = if (target == null) artFile else File(context.filesDir, "game/launch.art").also { launch ->
             val temporary = File(launch.parentFile, "launch.tmp")
             temporary.writeText(target.toArt())
             check(temporary.renameTo(launch)) { "Could not prepare the game for Artemis" }
         }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        // Verified exported upstream activity: reads ACTION_VIEW's content URI directly, no invented extras.
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            component = ComponentName(ARTEMIS_PACKAGE, "com.limelight.ShortcutTrampoline")
-            setDataAndType(uri, "application/octet-stream")
-            clipData = ClipData.newRawUri("Artemis game", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val activity = context.packageManager.resolveActivity(intent, 0)?.activityInfo
-        check(activity != null && activity.exported) { "Installed Artemis has no supported .art launcher. Use Open Artemis." }
-        try { context.startActivity(intent) }
+        val intent = artemisIntent(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+        checkArtemisLauncher(intent)
+        try { context.startActivity(intent, options) }
         catch (_: Exception) { error("Android could not open this .art file in Artemis. Use Open Artemis.") }
-        return "Sent to Artemis · stream success must be checked there"
+        return "Streaming in Artemis · end the stream to come back here"
+    }
+    /** Fails before any wake request when the installed Artemis can't take a launch file. */
+    fun checkArtemisLauncher(intent: Intent = artemisIntent(Uri.parse("content://${context.packageName}.files/game/selected.art"))) {
+        val activity = context.packageManager.resolveActivity(intent, 0)?.activityInfo
+        check(activity != null && activity.exported) {
+            if (context.packageManager.getLaunchIntentForPackage(ARTEMIS_PACKAGE) == null) "Artemis is not installed"
+            else "Installed Artemis has no supported .art launcher. Use Open Artemis."
+        }
+    }
+    // Verified exported upstream activity: reads ACTION_VIEW's content URI directly, no invented extras.
+    private fun artemisIntent(uri: Uri) = Intent(Intent.ACTION_VIEW).apply {
+        component = ComponentName(ARTEMIS_PACKAGE, "com.limelight.ShortcutTrampoline")
+        setDataAndType(uri, "application/octet-stream")
+        clipData = ClipData.newRawUri("Artemis game", uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
     fun openPackage(packageName: String) {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName)

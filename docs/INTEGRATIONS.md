@@ -15,6 +15,16 @@ PocketHub imports through Android's Storage Access Framework, validates content/
 
 Artemis must already know/pair with the host. A successful `startActivity` proves handoff only. Artemis may later display its own pairing, game, host or streaming error without informing PocketHub. The launcher shows handoff honestly and provides Open Artemis at all times. Before handoff, missing/unsupported activities and invalid/missing imports are reported locally.
 
+### Seamless handoff
+
+The same commit shows how the trampoline behaves once the host is online and paired: for an app it adds only the stream activity (`com.limelight.Game`, `singleTask`, `noHistory`) to Artemis's task and finishes itself; with no app it rebuilds `PcView → AppView`. `Game` is not exported, so the trampoline (and its short "Establishing connection" spinner) is the only supported way in. PocketHub builds on that:
+
+- It starts the trampoline with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`. Without the clear, the trampoline joins whatever Artemis task is already there, so a PC list opened earlier would appear when the stream ends. With it, the stream is alone in its task and ending it returns to PocketHub. Launching while another stream is still open in Artemis replaces that stream activity; Apollo resumes the same app if it is the one you picked, and Artemis asks before quitting a different running app.
+- It waits until Apollo answers `serverinfo` before handing off, so the trampoline's own wake-on-LAN retries and offline dialog are normally skipped.
+- It shows a full-screen launch screen (artwork, title, progress) for a short beat (450 ms, none with reduced motion) and opens Artemis with a fade, so Artemis appears over that screen rather than over Home.
+- It checks that the installed Artemis exports the trampoline before sending any wake request.
+- Stream quality, resolution and other stream settings are Artemis's own; there is no supported intent extra to set them, so PocketHub does not try.
+
 ## Tailscale
 
 Inspected tailscale/tailscale-android commit `b110133640ceb2b250582c18be9e99bd54bb6b8d`:

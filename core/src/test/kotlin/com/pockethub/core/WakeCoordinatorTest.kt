@@ -28,6 +28,22 @@ class WakeCoordinatorTest {
         runCurrent(); flow.returnedToHub(); assertEquals(WakePhase.WAITING, flow.state.value.phase)
         advanceUntilIdle(); flow.returnedToHub(); assertEquals(WakePhase.TIMED_OUT, flow.state.value.phase)
     }
+    @Test fun handoffBeatShowsLaunchingThenLaunchesOnce() = runTest {
+        val flow = WakeCoordinator(this)
+        var launches = 0
+        flow.start(Environment(), WakeTiming(handoffMs = 450)) { launches++; "handoff" }
+        runCurrent()
+        assertEquals(WakePhase.LAUNCHING, flow.state.value.phase); assertEquals(0, launches)
+        advanceTimeBy(451); runCurrent()
+        assertEquals(WakePhase.HANDED_OFF, flow.state.value.phase); assertEquals(1, launches)
+    }
+    @Test fun cancellingDuringHandoffBeatNeverLaunches() = runTest {
+        val flow = WakeCoordinator(this)
+        var launches = 0
+        flow.start(Environment(), WakeTiming(handoffMs = 450)) { launches++; "handoff" }
+        runCurrent(); flow.cancel(); advanceUntilIdle()
+        assertEquals(WakePhase.CANCELLED, flow.state.value.phase); assertEquals(0, launches)
+    }
     private class Environment(private val readyAfter: Int = 1, private val probeDelay: Long = 0, private val wakeDelay: Long = 0) : WakeEnvironment {
         var probes = 0; var wakes = 0
         override suspend fun probe(): Probe { delay(probeDelay); return Probe(++probes >= readyAfter, "test response") }

@@ -245,7 +245,7 @@ private fun Fact(label: String, value: String) {
 
 /** PocketHub's own artwork for the Desktop tile: a monitor on a stand, in the theme's colours. */
 @Composable
-private fun DesktopArt(modifier: Modifier) {
+internal fun DesktopArt(modifier: Modifier) {
     val p = LocalConsolePalette.current
     Box(modifier.background(Brush.linearGradient(listOf(p.secondary.copy(alpha = 0.28f), p.surface))), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize(0.62f).aspectRatio(1.2f)) {
