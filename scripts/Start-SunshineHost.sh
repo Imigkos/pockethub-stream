@@ -45,7 +45,11 @@ PY
     # A display that changes every frame, so the encoder always has work.
     Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > "$work/xvfb.log" 2>&1 &
     export DISPLAY=:99
-    for _ in $(seq 1 20); do xsetroot -solid '#203040' 2>/dev/null && break; sleep 0.5; done
+    # The runner is busy booting the emulator, so Xvfb can be slow to come up. Sunshine must not
+    # start before it does, or X11 capture fails and the host has no encoder.
+    ready=no
+    for _ in $(seq 1 60); do xsetroot -solid '#203040' 2>/dev/null && { ready=yes; break; }; sleep 0.5; done
+    [ "$ready" = yes ] || { echo 'Xvfb did not come up' >&2; cat "$work/xvfb.log" >&2; exit 1; }
     ( colors=('#203040' '#d3f779' '#10151d' '#ff8844'); i=0
       while true; do xsetroot -solid "${colors[$((i % 4))]}" 2>/dev/null || true; i=$((i + 1)); sleep 0.1; done ) &
 
@@ -79,12 +83,24 @@ EOF
     sunshine "$conf" --creds "$user" "$password" > "$work/creds.log" 2>&1 || { cat "$work/creds.log"; exit 1; }
     ulimit -c 0
     # A D-Bus session as well, in case this Sunshine version ignores system_tray.
-    DISPLAY=:99 nohup dbus-run-session -- sunshine "$conf" > "$work/stdout.log" 2>&1 &
-    for _ in $(seq 1 60); do
-      if curl -fsk -o /dev/null https://localhost:47990/ 2>/dev/null || curl -fs -o /dev/null http://localhost:47989/serverinfo; then
-        echo "Sunshine is up"; curl -s http://localhost:47989/serverinfo | head -c 600; echo; exit 0
+    # Started up to three times: if X11 capture or the encoder fails at startup, Sunshine keeps
+    # running but can't stream, so check its log for that and start it again.
+    for try in 1 2 3; do
+      : > "$log"
+      DISPLAY=:99 nohup dbus-run-session -- sunshine "$conf" > "$work/stdout.log" 2>&1 &
+      pid=$!
+      up=no
+      for _ in $(seq 1 60); do
+        if curl -fsk -o /dev/null https://localhost:47990/ 2>/dev/null || curl -fs -o /dev/null http://localhost:47989/serverinfo; then
+          up=yes; break
+        fi
+        sleep 1
+      done
+      if [ "$up" = yes ] && ! grep -qE 'Unable to find display or encoder|Video failed to find working encoder' "$log" "$work/stdout.log"; then
+        echo "Sunshine is up (start $try)"; curl -s http://localhost:47989/serverinfo | head -c 600; echo; exit 0
       fi
-      sleep 1
+      echo "Sunshine start $try failed; log:"; grep -E 'Error|Fatal' "$work/stdout.log" | tail -10 || true
+      kill "$pid" 2>/dev/null || true; pkill -x sunshine 2>/dev/null || true; sleep 3
     done
     echo 'Sunshine did not start' >&2
     echo '--- stdout'; tail -120 "$work/stdout.log" 2>/dev/null || true
