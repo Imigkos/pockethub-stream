@@ -189,7 +189,7 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
     FocusSound(focused)
     // Material pads a button out to a 48 dp touch target outside its shape, and the ring drew around that padding,
     // so it sat larger than the button. The button is 48 dp tall itself, so the ring now hugs it.
-    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
         Button(onClick = onClick, enabled = enabled, interactionSource = interaction,
             modifier = modifier.heightIn(min = 48.dp).semantics { selected?.let { this.selected = it } }.focusRing(focused, RoundedCornerShape(14.dp), idle = Color.Transparent),
             shape = RoundedCornerShape(14.dp), border = if (selected == true) BorderStroke(1.dp, Second.copy(alpha = 0.6f)) else null,
