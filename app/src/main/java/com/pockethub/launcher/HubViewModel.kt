@@ -74,6 +74,8 @@ import com.pockethub.launcher.stream.StreamSkin
 
 data class Toast(val text: String, val id: Long)
 private const val HANDOFF_MS = 450L
+/** How long after the screen goes off mid-stream PocketHub still reopens the stream on return. */
+private const val RESUME_WINDOW_MS = 15 * 60 * 1000L
 /** What the full-screen launch screen shows while PocketHub hands a game to Artemis. */
 data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
 /** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
@@ -265,6 +267,16 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onForeground() {
+        // The handheld slept mid-stream: go straight back into the game, which kept running on the PC.
+        val resume = com.limelight.Game.pockethubResumeIntent
+        if (resume != null) {
+            com.limelight.Game.pockethubResumeIntent = null
+            if (System.currentTimeMillis() - com.limelight.Game.pockethubResumeAt < RESUME_WINDOW_MS && !settings.value.streamWithArtemisApp) {
+                val app = getApplication<Application>()
+                runCatching { app.startActivity(Intent(resume).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(settings.value.reducedMotion)) }
+                    .onSuccess { handedOff = null }
+            }
+        }
         handedOff?.let { inform("Welcome back from ${if (it.desktop) "your Desktop" else it.title}") }
         handedOff = null
         wake.returnedToHub()
