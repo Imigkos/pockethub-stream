@@ -67,6 +67,9 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import android.app.ActivityOptions
 import android.os.Bundle
+import android.content.Intent
+import com.pockethub.launcher.stream.BuiltInStream
+import com.pockethub.launcher.stream.StreamSkin
 
 data class Toast(val text: String, val id: Long)
 private const val HANDOFF_MS = 450L
@@ -85,6 +88,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
     val vault = SecretVault(application)
     val external = ExternalApps(application)
+    private val builtInStream = BuiltInStream(application)
     private val catalog = AppCatalog(application)
     private val updater = ApkUpdates(application)
     private val restoredUpdate = viewModelScope.async { updater.restore() }
@@ -357,21 +361,25 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         lastTarget = target
         lastCard = card
         mutableLaunching.value = if (play) card ?: LaunchCard(target?.title ?: game.value?.title ?: if (config.demo) "Demo game" else "your PC game") else null
-        // A short beat on LAUNCHING lets the launch screen fade in before Artemis opens over it.
+        // Built-in streaming unless the hidden fallback hands games to the separate Artemis app.
+        val builtIn = !config.streamWithArtemisApp
+        // A short beat on LAUNCHING lets the launch screen fade in before the stream opens over it.
         val handoff = if (config.reducedMotion) 0L else HANDOFF_MS
         if (config.demo) {
+            val demoLaunch: suspend ((String) -> Unit) -> String = { "Demo complete · would launch ${target?.title ?: game.value?.title ?: "your PC game"}. No real request was sent." }
             wake.start(DemoEnvironment(config.scenario), WakeTiming(if (config.scenario == DemoScenario.TIMEOUT) 6_000 else 12_000, 1_000, handoff),
-                if (play) ({ "Demo complete · would launch ${target?.title ?: game.value?.title ?: "your PC game"}. No real request was sent." }) else null)
+                if (play) demoLaunch else null)
             return
         }
         action {
             config.validate()
             if (play) {
-                check(game.value != null) { "Import your real .art game export in Settings first" }
+                check(target != null || game.value != null) { "Import your real .art game export in Settings first" }
                 // Before any wake request: a PC woken for an Artemis that can't take the game helps no one.
-                external.checkArtemisLauncher()
+                if (!builtIn) external.checkArtemisLauncher()
             }
             val resolver = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid)
+            var streamProfile = config.activeProfile()
             val environment = object : WakeEnvironment {
                 private var chosen: LiveEnvironment? = null
                 override suspend fun probe(): Probe {
@@ -379,6 +387,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                         val target = resolver.resolve()
                         mutableRoute.value = target
                         val active = config.activeProfile(target)
+                        streamProfile = active
                         val token = if (active.backend == WakeBackend.UPSNAP) vault.upSnapToken(active.upsnapUrl) else vault.get("bridge")
                         chosen = LiveEnvironment(active, token, game.value?.hostUuid)
                     }
@@ -387,11 +396,24 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 override suspend fun wake() { checkNotNull(chosen) { "No connection route was selected" }.wake() }
             }
             val card = mutableLaunching.value
-            wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L, handoff),
-                if (play) ({ external.launchGame(target, handoffAnimation(config.reducedMotion)).also { handedOff = card } }) else null)
+            val launch: suspend ((String) -> Unit) -> String = { progress ->
+                (if (builtIn) streamBuiltIn(streamProfile, config, target ?: checkNotNull(game.value) { "Import your .art export in Settings first" }, card, progress)
+                else external.launchGame(target, handoffAnimation(config.reducedMotion))).also { handedOff = card }
+            }
+            wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L, handoff), if (play) launch else null)
         }
     }
     fun retry() = play(lastPlay, lastTarget, lastCard)
+    /** Pairs once if needed, then opens the built-in stream screen over the launch curtain. */
+    private suspend fun streamBuiltIn(profile: HubSettings, config: HubSettings, entry: ArtEntry, card: LaunchCard?, progress: (String) -> Unit): String {
+        val app = getApplication<Application>()
+        BuiltInStream.applyQuality(app, config)
+        val intent = builtInStream.prepare(profile, BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop"), progress)
+        val shown = card ?: LaunchCard(entry.title)
+        StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork)
+        app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
+        return "Streaming ${if (shown.desktop) "your Desktop" else shown.title} · end the stream to come back here"
+    }
     /** Artemis fades in over the launch screen instead of sliding across Home. */
     private fun handoffAnimation(reduced: Boolean): Bundle? = if (reduced) null
         else ActivityOptions.makeCustomAnimation(getApplication<Application>(), android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
@@ -422,6 +444,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val config = settings.value
         if (!config.demo && !pcGame.playable) { notify("${pcGame.name} isn't in Apollo yet. Add it with ApolloSync in Playnite on your PC, then sync again."); return }
         val host = game.value
+        // Built-in streaming finds the game on the PC by Apollo's app UUID, or by name for Desktop.
+        if (!config.demo && !config.streamWithArtemisApp) {
+            val target = ArtEntry(host?.hostUuid, host?.hostName, if (pcGame.desktop) null else pcGame.apolloUuid, null, if (pcGame.desktop) "Desktop" else pcGame.name)
+            play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), pcGame.desktop))
+            return
+        }
         if (!config.demo && host == null) { notify("Import your Apollo .art export in Settings > Advanced first. PocketHub uses it to find your PC in Artemis."); return }
         // Apollo's Desktop app is matched by name, which Artemis's .art format allows without an app UUID.
         val target = runCatching { if (pcGame.desktop) host?.let { ArtEntry.parse(ArtEntry(it.hostUuid, it.hostName, null, null, "Desktop").toArt()) }
@@ -447,9 +475,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 UpdateState(release = it.release, apk = it.file)
             } ?: previous.copy(apk = null)
             try {
-                require(config.updateUrl.isNotBlank()) { "Configure the private update service URL and read token in Settings" }
-                val release = updater.check(config.updateUrl, vault.get("updates"))
-                mutablePublishing.value = updater.publishingInfo(config.updateUrl, vault.get("updates"))
+                // PocketHub Stream updates from its public GitHub releases; no server or token is needed.
+                val release = updater.checkGitHub()
+                mutablePublishing.value = null
                 mutableUpdate.value = if (pending.apk?.isFile == true && (release == null || pending.release!!.versionCode >= release.versionCode))
                     pending.copy(busy = false, message = "Version ${pending.release!!.versionName} is ready to install")
                 else UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)

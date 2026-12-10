@@ -416,30 +416,78 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
     }
 }
 
+/** The wake journey in four steps, shown as a track under the strip's words. */
+private val WakeSteps = listOf("Check", "Wake", "Boot", "Play")
+private fun wakeStep(phase: WakePhase): Int = when (phase) {
+    WakePhase.CHECKING -> 0
+    WakePhase.WAKING -> 1
+    WakePhase.WAITING -> 2
+    WakePhase.READY, WakePhase.LAUNCHING -> 3
+    WakePhase.HANDED_OFF -> 4
+    else -> -1
+}
+
 @Composable
 internal fun WakeStrip(state: WakeState, demo: Boolean, onCancel: () -> Unit, onRetry: () -> Unit) {
     val label = when (state.phase) {
         WakePhase.IDLE -> if (demo) "Demo mode" else "Ready to play"
-        WakePhase.CHECKING -> "Checking"
-        WakePhase.WAKING, WakePhase.WAITING -> "Waking"
-        WakePhase.READY -> "Ready"
-        WakePhase.LAUNCHING -> "Launching"
-        WakePhase.HANDED_OFF -> if (demo) "Demo complete" else "Opened Artemis"
-        WakePhase.TIMED_OUT -> "Timed out"
+        WakePhase.CHECKING -> "Looking for your PC"
+        WakePhase.WAKING -> "Waking your PC"
+        WakePhase.WAITING -> "Waiting for your PC to start"
+        WakePhase.READY -> "Your PC is ready"
+        WakePhase.LAUNCHING -> "Starting the game"
+        WakePhase.HANDED_OFF -> if (demo) "Demo complete" else "Streaming"
+        WakePhase.TIMED_OUT -> "Your PC didn't answer in time"
         WakePhase.CANCELLED -> "Cancelled"
         WakePhase.ERROR -> "Couldn't start"
     }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel.copy(alpha = 0.7f)).padding(horizontal = 16.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(if (state.phase in listOf(WakePhase.ERROR, WakePhase.TIMED_OUT)) Coral else Lime, pulsing = state.busy)
-        Column(Modifier.weight(1f)) {
-            Text(label, fontWeight = FontWeight.Medium, fontSize = 12.sp)
-            Text(state.detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val failed = state.phase in listOf(WakePhase.ERROR, WakePhase.TIMED_OUT)
+    val step = wakeStep(state.phase)
+    // Seconds since this attempt began, so a slow boot visibly moves.
+    val started = remember(state.attempt) { System.currentTimeMillis() }
+    var seconds by remember(state.attempt) { mutableLongStateOf(0L) }
+    LaunchedEffect(state.attempt, state.busy) {
+        while (state.busy) { seconds = (System.currentTimeMillis() - started) / 1_000; delay(1_000) }
+    }
+    val accent = if (failed) Coral else Lime
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel.copy(alpha = 0.78f))
+        .border(1.dp, accent.copy(alpha = if (state.busy) 0.35f else 0.18f), RoundedCornerShape(18.dp))
+        .padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusDot(accent, pulsing = state.busy, size = 9.dp)
+            Column(Modifier.weight(1f)) {
+                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.detail, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (state.busy && seconds >= 2) Text("${seconds} s", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (state.busy) HubButton("Cancel", onCancel)
+            else if (state.phase in listOf(WakePhase.TIMED_OUT, WakePhase.CANCELLED, WakePhase.ERROR)) HubButton("Retry", onRetry)
         }
-        if (state.busy) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = Second, strokeWidth = 2.dp)
-            HubButton("Cancel", onCancel)
-        } else if (state.phase in listOf(WakePhase.TIMED_OUT, WakePhase.CANCELLED, WakePhase.ERROR)) HubButton("Retry", onRetry)
+        if (step >= 0) WakeTrack(step, state.busy)
+    }
+}
+
+@Composable
+private fun WakeTrack(step: Int, busy: Boolean) {
+    val reduced = LocalReducedMotion.current
+    val breath = if (busy && !reduced) rememberInfiniteTransition(label = "wake-step")
+        .animateFloat(1f, 0.35f, infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "wake-step-alpha").value
+        else 1f
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WakeSteps.forEachIndexed { index, name ->
+            val done = index < step
+            val current = index == step
+            val fill by animateColorAsState(when {
+                done -> Lime
+                current -> Lime.copy(alpha = breath)
+                else -> Muted.copy(alpha = 0.22f)
+            }, label = "wake-step-color")
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(fill))
+                Text(name.uppercase(), color = if (done || current) Lime else Muted, fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.4.sp)
+            }
+        }
     }
 }
 

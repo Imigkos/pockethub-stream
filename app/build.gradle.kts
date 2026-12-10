@@ -5,14 +5,17 @@ plugins {
 }
 android {
     namespace = "com.pockethub.launcher"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
-        applicationId = "com.pockethub.launcher"
+        // A separate ID so PocketHub Stream installs next to the regular PocketHub.
+        applicationId = "com.pockethub.stream"
         minSdk = 26
         targetSdk = 35
         versionCode = providers.gradleProperty("pocketVersionCode").orElse("1").get().toInt()
         versionName = providers.gradleProperty("pocketVersionName").orElse("0.6.0").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // English only: drops the upstream client's 30-odd translations from the APK.
+        resourceConfigurations += "en"
     }
     buildFeatures { compose = true; buildConfig = false }
     compileOptions {
@@ -50,6 +53,9 @@ android {
 }
 dependencies {
     implementation(project(":core"))
+    implementation(project(":stream"))
+    // PocketHub starts and dresses com.limelight.Game, whose superclass comes from AppCompat (same version as :stream).
+    implementation("androidx.appcompat:appcompat:1.7.1")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")

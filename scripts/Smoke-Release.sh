@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Exercise the fully optimised APK from outside its process, without test libraries.
 set -euo pipefail
-package=com.pockethub.launcher
+package=${PACKAGE:-com.pockethub.stream}
 adb install -r "$1" > /dev/null
 adb shell pm clear "$package" > /dev/null
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb shell am start -W -n "$package/.MainActivity" > /dev/null
+adb shell am start -W -n "$package/com.pockethub.launcher.MainActivity" > /dev/null
 page() {
   local marker=$1
   for attempt in $(seq 1 5); do

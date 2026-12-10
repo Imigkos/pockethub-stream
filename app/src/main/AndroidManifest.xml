@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -13,12 +14,14 @@
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
         <package android:name="com.limelight.noir" />
+        <!-- PocketHub Stream copies its settings from the regular PocketHub. -->
+        <package android:name="com.pockethub.launcher" />
         <package android:name="com.tailscale.ipn" />
         <package android:name="com.retroarch" />
         <package android:name="com.retroarch.aarch64" />
         <package android:name="com.retroarch.ra32" />
     </queries>
-    <application android:label="PocketHub" android:icon="@drawable/ic_pocket_hub"
+    <application android:label="PocketHub Stream" android:icon="@drawable/ic_pocket_hub"
         android:theme="@style/Theme.PocketHub" android:allowBackup="false"
         android:supportsRtl="true" android:usesCleartextTraffic="true">
         <!-- HTTP is needed for private GameStream serverinfo and existing LAN/TS UpSnap.
@@ -37,10 +40,35 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Copies settings to PocketHub Stream after the person confirms. Exported so that app can ask;
+             the activity itself refuses every caller but the allowed one. -->
+        <activity android:name=".SettingsExportActivity" android:exported="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+            android:noHistory="true">
+            <intent-filter>
+                <action android:name="com.pockethub.action.EXPORT_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files" android:exported="false"
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+        <!-- PocketHub is the only way in: Artemis's own PC list, app grid, settings, profiles, help and
+             discovery screens duplicate PocketHub, so they are left out of the app. Only its stream screen stays. -->
+        <activity android:name="com.limelight.PcView" tools:node="remove" />
+        <activity android:name="com.limelight.ShortcutTrampoline" tools:node="remove" />
+        <activity android:name="com.limelight.AppView" tools:node="remove" />
+        <activity android:name="com.limelight.ProfilesActivity" tools:node="remove" />
+        <activity android:name="com.limelight.EditProfileActivity" tools:node="remove" />
+        <activity android:name="com.limelight.preferences.StreamSettings" tools:node="remove" />
+        <activity android:name="com.limelight.preferences.AddComputerManually" tools:node="remove" />
+        <activity android:name="com.limelight.HelpActivity" tools:node="remove" />
+        <activity android:name="com.limelight.DebugInfoActivity" tools:node="remove" />
+        <service android:name="com.limelight.discovery.DiscoveryService" tools:node="remove" />
+        <service android:name="com.limelight.computers.ComputerManagerService" tools:node="remove" />
+        <service android:name="com.limelight.KeyboardAccessibilityService" tools:node="remove" />
+        <provider android:name="com.limelight.PosterContentProvider" tools:node="remove" />
     </application>
 </manifest>

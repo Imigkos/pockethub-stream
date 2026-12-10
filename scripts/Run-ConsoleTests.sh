@@ -13,7 +13,7 @@ attempt() { # $1 = classes, $2.. = extra runner args; output appended to the sha
   local out="$RUNNER_TEMP/attempt.log"
   adb shell input keyevent KEYCODE_WAKEUP
   adb shell wm dismiss-keyguard
-  timeout "${limit}s" adb shell am instrument -w -r -e class "$classes" "$@" com.pockethub.launcher.test/androidx.test.runner.AndroidJUnitRunner \
+  timeout "${limit}s" adb shell am instrument -w -r -e class "$classes" "$@" ${TEST_PACKAGE:-com.pockethub.stream.test}/androidx.test.runner.AndroidJUnitRunner \
     | stdbuf -oL tr -d '\r' | tee "$out" || true
   cat "$out" >> "$log"
 }

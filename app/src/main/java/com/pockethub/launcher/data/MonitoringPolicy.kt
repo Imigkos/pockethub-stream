@@ -15,7 +15,7 @@ internal fun Flow<HubSettings>.pcStatusSettings(): Flow<HubSettings> = distinctU
 
 internal data class AutoUpdateInput(val url: String, val enabled: Boolean)
 internal fun Flow<HubSettings>.autoUpdateSettings(): Flow<AutoUpdateInput> =
-    map { AutoUpdateInput(it.updateUrl, it.checkUpdatesOnStart && !it.demo) }.distinctUntilChanged()
+    map { AutoUpdateInput(com.pockethub.launcher.platform.ApkUpdates.RELEASES_API, it.checkUpdatesOnStart && !it.demo) }.distinctUntilChanged()
 
 /** Monotonic, per-source throttle. Only an accepted automatic check consumes it. */
 internal class AutoUpdateGate(private val now: () -> Long, private val intervalMs: Long = 30 * 60_000L) {

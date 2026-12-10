@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.pockethub.launcher.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
@@ -50,7 +52,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
     val (title, summary) = when (section) {
         "PC" -> "PC & network" to "Where PocketHub finds your gaming PC at home and over Tailscale, and which service wakes it."
         "Account" -> "UpSnap account" to "Sign in once, then pick the PC that runs Apollo."
-        "Playnite" -> "Playnite launcher" to "The Artemis .art export that opens your Playnite library."
+        "Playnite" -> "Playnite launcher" to "The Apollo .art export that opens your Playnite library."
         "Updates" -> "Update service" to "Where PocketHub checks for new builds."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
     }
@@ -75,7 +77,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                         TextSetting("Private bridge URL", draft.bridgeUrl, { draft = draft.copy(bridgeUrl = it.trim()) })
                         TextSetting("Bridge wake token", bridgeToken, { bridgeToken = it.trim() }, secret = true)
                     }
-                    Text("Automatic uses a responding home PC or authenticated home UpSnap record as LAN evidence. Configure the home UpSnap address/account to detect home while the PC is asleep. Artemis chooses the stream route for its paired host; configure both IPs there.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    Text("Automatic uses a responding home PC or authenticated home UpSnap record as LAN evidence. Configure the home UpSnap address/account to detect home while the PC is asleep. The stream uses the Apollo address of the chosen play location.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
                 "Account" -> {
                     SettingsAction("Sign-in address", "Select which UpSnap address to use", { signInHome = !signInHome }, Modifier.focusRequester(first), value = if (signInHome) "Home" else "Remote", onAdjust = { signInHome = !signInHome })
@@ -89,9 +91,9 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     TextSetting("Apollo device ID", draft.deviceId, { draft = draft.copy(deviceId = it.trim()) }, hint = "Select Apollo above; paste an ID only if needed")
                 }
                 "Playnite" -> {
-                    SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Artemis .art export", onImport, Modifier.focusRequester(first))
+                    SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first))
                     if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame)
-                    Text("One launcher opens your Playnite library. Artemis must already be paired with the PC. With the Playnite add-on syncing to your update service, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    Text("One launcher opens your Playnite library. With the Playnite add-on syncing to your update service, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                 }
                 "Updates" -> {
                     TextSetting("Update service URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")
@@ -99,6 +101,13 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     Text("Save before checking for updates. Only the read token belongs here. Android still asks you to confirm installation.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
                 else -> {
+                    val context = LocalContext.current
+                    SettingsAction("Copy settings from PocketHub", "Bring over addresses, tokens, theme, pins and the Playnite launcher from the regular PocketHub app.", {
+                        (context as? com.pockethub.launcher.MainActivity)?.settingsImport?.request()
+                    })
+                    // Hidden fallback: PocketHub streams PC games itself unless this is on.
+                    ToggleSetting("Stream with the Artemis app", "Fallback only: hand PC games to the separate Artemis app instead of streaming inside PocketHub. Artemis must be installed and paired.",
+                        draft.streamWithArtemisApp) { draft = draft.copy(streamWithArtemisApp = it) }
                     ToggleSetting("Demo mode", "Simulates the PC flow without waking or streaming.", draft.demo, Modifier.focusRequester(first)) { draft = draft.copy(demo = it) }
                     val scenarios = DemoScenario.entries
                     fun scenario(by: Int) { draft = draft.copy(scenario = scenarios[Math.floorMod(draft.scenario.ordinal + by, scenarios.size)]) }

@@ -51,8 +51,9 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * The full-screen moment between pressing Play and the stream: the game's artwork, its name and a progress line.
- * It fades in on LAUNCHING and stays up through the handoff, so Artemis opens over this screen rather than over
- * Home, and nothing of PocketHub's menus flashes in between. Returning to PocketHub clears it.
+ * It fades in on LAUNCHING and stays up through the handoff, so the stream opens over this screen rather than over
+ * Home, and nothing of PocketHub's menus flashes in between. While LAUNCHING its line shows what is happening,
+ * such as the one-time pairing PIN. The stream screen shows the same curtain until the first frame arrives.
  */
 @Composable
 internal fun LaunchCurtain(state: WakeState, card: LaunchCard?, demo: Boolean, artwork: ArtworkMemory) {
@@ -63,12 +64,12 @@ internal fun LaunchCurtain(state: WakeState, card: LaunchCard?, demo: Boolean, a
     AnimatedVisibility(visible, Modifier.fillMaxSize(),
         enter = if (reduced) EnterTransition.None else fadeIn(tween(260)),
         exit = if (reduced) ExitTransition.None else fadeOut(tween(220))) {
-        shown[0]?.let { Curtain(it, demo, artwork) }
+        shown[0]?.let { Curtain(it, demo, artwork, state.detail.takeIf { state.phase == WakePhase.LAUNCHING && !demo }) }
     }
 }
 
 @Composable
-private fun Curtain(card: LaunchCard, demo: Boolean, artwork: ArtworkMemory) {
+internal fun Curtain(card: LaunchCard, demo: Boolean, artwork: ArtworkMemory, line: String? = null) {
     val p = LocalConsolePalette.current
     val reduced = LocalReducedMotion.current
     var art by remember(card.art?.path) { mutableStateOf<ImageBitmap?>(null) }
@@ -95,8 +96,8 @@ private fun Curtain(card: LaunchCard, demo: Boolean, artwork: ArtworkMemory) {
                 fontWeight = FontWeight.SemiBold, letterSpacing = 2.4.sp)
             Text(card.title, color = p.foreground, fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 640.dp))
-            Text(if (card.desktop) "Your Windows desktop, through Artemis" else "Through Artemis · end the stream to come back here",
-                color = p.muted, fontSize = 13.sp)
+            Text(line ?: if (card.desktop) "Your Windows desktop" else "End the stream to come back here",
+                color = if (line?.startsWith("First time") == true) p.accent else p.muted, fontSize = if (line?.startsWith("First time") == true) 16.sp else 13.sp)
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(Modifier.width(220.dp).height(3.dp).clip(RoundedCornerShape(2.dp)),
                 color = p.accent, trackColor = p.foreground.copy(alpha = 0.12f))

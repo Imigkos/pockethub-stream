@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The stream screen's dialogs: a rounded card in the theme's surface colour, inset like PocketHub's own dialogs. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="16dp">
+    <shape android:shape="rectangle">
+        <solid android:color="?android:attr/colorBackground" />
+        <corners android:radius="18dp" />
+    </shape>
+</inset>
