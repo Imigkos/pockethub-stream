@@ -103,7 +103,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                 else -> {
                     val context = LocalContext.current
                     SettingsAction("Copy settings from PocketHub", "Bring over addresses, tokens, theme, pins and the Playnite launcher from the regular PocketHub app.", {
-                        (context as? com.pockethub.launcher.MainActivity)?.settingsImport.request()
+                        (context as? com.pockethub.launcher.MainActivity)?.settingsImport?.request()
                     })
                     // Trial build (milestone M2): Artemis's own PC list, pairing and stream screens, running inside PocketHub Stream.
                     SettingsAction("Built-in streaming (trial)", "Add your PC, pair with Apollo and stream an app without the Artemis app.", {
