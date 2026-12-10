@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.pockethub.launcher.ui
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +101,11 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     Text("Save before checking for updates. Only the read token belongs here. Android still asks you to confirm installation.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
                 else -> {
+                    val context = LocalContext.current
+                    // Trial build (milestone M2): Artemis's own PC list, pairing and stream screens, running inside PocketHub Stream.
+                    SettingsAction("Built-in streaming (trial)", "Add your PC, pair with Apollo and stream an app without the Artemis app.", {
+                        context.startActivity(Intent(context, com.limelight.PcView::class.java))
+                    })
                     ToggleSetting("Demo mode", "Simulates the PC flow without waking or streaming.", draft.demo, Modifier.focusRequester(first)) { draft = draft.copy(demo = it) }
                     val scenarios = DemoScenario.entries
                     fun scenario(by: Int) { draft = draft.copy(scenario = scenarios[Math.floorMod(draft.scenario.ordinal + by, scenarios.size)]) }

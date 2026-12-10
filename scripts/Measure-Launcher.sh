@@ -3,7 +3,7 @@
 set -euo pipefail
 apk=$1
 label=$2
-package=com.pockethub.launcher
+package=${PACKAGE:-com.pockethub.stream}
 output="$RUNNER_TEMP/footprint-$label.txt"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
@@ -11,7 +11,7 @@ adb shell wm dismiss-keyguard
 adb shell settings put global animator_duration_scale 1
 adb install -r "$apk" > /dev/null
 adb shell pm clear "$package" > /dev/null
-adb shell am start -W -n "$package/.MainActivity" > /dev/null
+adb shell am start -W -n "$package/com.pockethub.launcher.MainActivity" > /dev/null
 sleep 8
 printf '%s | APK bytes: %s\n' "$label" "$(stat -c %s "$apk")" | tee "$output"
 sample() {

@@ -1,4 +1,6 @@
-# PocketHub
+# PocketHub Stream
+
+> **This is PocketHub Stream**, a separate GPLv3 edition of PocketHub that is gaining built-in game streaming from Artemis's open-source client. It installs next to the regular PocketHub as `com.pockethub.stream`. The streaming work is a trial for now: see [Built-in streaming](docs/STREAMING.md). Everything below describes PocketHub as a whole.
 
 PocketHub is a controller-first Android launcher for gaming handhelds. It puts PC game streaming, local emulation and your Android apps behind one console-style Home screen, and it talks to a small home server so you can wake your gaming PC and stream from it whether you are at home or away.
 
