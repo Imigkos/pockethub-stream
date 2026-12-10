@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -41,7 +42,7 @@ import com.pockethub.launcher.platform.GbaGame
 /** What the Playnite card's main action does right now. */
 internal enum class HeroAction(val label: String) {
     PREPARING("Preparing…"), SET_UP_PLAYNITE("Set up Playnite"), SET_UP_CONNECTION("Set up connection"),
-    CONNECT_TAILSCALE("Connect Tailscale"), PLAY("Play now"), WAKE("Wake & Play"), BROWSE("Choose a game")
+    CONNECT_TAILSCALE("Connect Tailscale"), PLAY("Play now"), WAKE("Wake & Play"), BROWSE("Choose a game"), RESUME("Resume")
 }
 
 /** What the Playnite card shows once the PC has synced its library: the last game played and how many there are. */
@@ -66,10 +67,11 @@ internal enum class HomeFocus { PLAYNITE, CONTINUE, APPS, EMULATION }
 @Composable
 internal fun HomeScreen(gba: GbaViewModel, status: PcStatus, config: HubSettings, route: PlayLocation?, action: HeroAction, focus: HomeFocus,
     onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onContinue: (GbaGame) -> Unit,
-    onApps: () -> Unit, onEmulation: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null) {
+    onApps: () -> Unit, onEmulation: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null,
+    onQuit: (() -> Unit)? = null) {
     Row(modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         PlayniteHero(status, config, route, action, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero,
-            Modifier.weight(0.54f).fillMaxHeight(), pc, artwork)
+            Modifier.weight(0.54f).fillMaxHeight(), pc, artwork, onQuit)
         Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ContinueTile(gba, focus == HomeFocus.CONTINUE, { onFocus(HomeFocus.CONTINUE) }, onContinue, onEmulation,
                 Modifier.weight(1f).fillMaxWidth())
@@ -119,7 +121,8 @@ private fun ContinueTile(gba: GbaViewModel, selected: Boolean, onFocus: () -> Un
 
 @Composable
 private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocation?, action: HeroAction,
-    selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null) {
+    selected: Boolean, onFocus: () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null,
+    onQuit: (() -> Unit)? = null) {
     val p = LocalConsolePalette.current
     val color = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
     val label = when (status.power) {
@@ -129,6 +132,13 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
     TileFocus(selected, onFocus, modifier) { base, focused ->
         BoxWithConstraints(base.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.45f))
             .focusRing(focused, RoundedCornerShape(28.dp), idle = p.foreground.copy(alpha = 0.12f))
+            .onPreviewKeyEvent { key ->
+                // X closes the game running on the PC, the same button that pins in the app grid.
+                if (onQuit != null && key.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_BUTTON_X) {
+                    if (key.nativeKeyEvent.action == android.view.KeyEvent.ACTION_UP) onQuit()
+                    true
+                } else false
+            }
             .combinedClickable(enabled = action != HeroAction.PREPARING, onClick = onClick)) {
             val compact = maxHeight < 210.dp
             var art by remember(pc?.art?.path) { mutableStateOf<ImageBitmap?>(null) }
@@ -164,16 +174,24 @@ private fun PlayniteHero(status: PcStatus, config: HubSettings, route: PlayLocat
                             letterSpacing = (-1.6).sp, maxLines = 1)
                         if (!compact) Text("Pick up where you left off.", color = p.muted, fontSize = 13.sp)
                     } else {
-                        Text("Playnite · ${pc.count} ${if (pc.count == 1) "game" else "games"}", color = p.muted, fontSize = 12.sp)
+                        Text(if (onQuit != null) "Running on your PC" else "Playnite · ${pc.count} ${if (pc.count == 1) "game" else "games"}",
+                            color = if (onQuit != null) p.accent else p.muted, fontSize = 12.sp, fontWeight = if (onQuit != null) FontWeight.SemiBold else null)
                         Text(pc.title, color = p.foreground, fontSize = if (compact) 26.sp else 34.sp, fontWeight = FontWeight.SemiBold,
                             letterSpacing = (-0.8).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (compact) 30.sp else 38.sp)
                         if (!compact) Text(pc.detail, color = p.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.background(p.accent, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 13.dp)) {
-                        Text(action.label, color = p.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.background(p.accent, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 20.dp, vertical = if (compact) 10.dp else 13.dp)) {
+                            Text(if (onQuit != null) "A  Resume" else action.label, color = p.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        if (onQuit != null) Box(Modifier.clip(RoundedCornerShape(12.dp)).background(p.warning.copy(alpha = 0.16f))
+                            .clickable(role = Role.Button, onClick = onQuit)
+                            .padding(horizontal = 18.dp, vertical = if (compact) 10.dp else 13.dp)) {
+                            Text("X  Quit on PC", color = p.warning, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
                     }
                     val detail = if (action == HeroAction.CONNECT_TAILSCALE) "You're away from home and no VPN is on." else status.detail
                     if (!compact) Text(detail, color = p.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

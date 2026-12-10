@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -163,7 +164,55 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val sounds = mutableSounds.asSharedFlow()
     fun sound(cue: com.pockethub.launcher.platform.UiSound) { mutableSounds.tryEmit(cue) }
 
+    private val mutablePcRunning = MutableStateFlow<BuiltInStream.Running?>(null)
+    /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
+    val pcRunning = mutablePcRunning.asStateFlow()
+    private var runningJob: Job? = null
+
+    /** Asks the paired PC what it is running. Quiet: a failed check keeps the last answer. */
+    fun refreshRunning() {
+        val config = settings.value
+        if (config.demo || config.streamWithArtemisApp || !pcStatus.value.streamReady) { if (!pcStatus.value.streamReady) mutablePcRunning.value = null; return }
+        if (runningJob?.isActive == true) return
+        val profile = config.activeProfile(mutableRoute.value ?: config.location)
+        runningJob = viewModelScope.launch {
+            try { mutablePcRunning.value = builtInStream.running(profile) }
+            catch (e: Exception) { if (e is CancellationException) throw e }
+        }
+    }
+
+    /** Streams the game already running on the PC. */
+    fun resumeRunning() {
+        val running = mutablePcRunning.value ?: return
+        val host = game.value
+        val desktop = running.name.equals("Desktop", ignoreCase = true)
+        val pcGame = pcLibrary.value.library?.games.orEmpty().firstOrNull { running.appUuid != null && it.apolloUuid.equals(running.appUuid, ignoreCase = true) }
+        val target = ArtEntry(host?.hostUuid, host?.hostName, running.appUuid, null, running.name)
+        play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), desktop))
+    }
+
+    /** Closes the game running on the PC. */
+    fun quitRunning() {
+        val running = mutablePcRunning.value ?: return
+        val config = settings.value
+        val profile = config.activeProfile(mutableRoute.value ?: config.location)
+        action {
+            builtInStream.quitRunning(profile)
+            mutablePcRunning.value = null
+            inform("Closed ${running.name} on your PC")
+        }
+    }
+
     init {
+        viewModelScope.launch {
+            // While Home can see a ready PC, check what it is running every 15 s.
+            combine(pcStatus.map { it.streamReady }.distinctUntilChanged(), foreground, statusShown) { ready, visible, shown -> ready && visible && shown }
+                .distinctUntilChanged()
+                .collectLatest { watching ->
+                    if (!pcStatus.value.streamReady) mutablePcRunning.value = null
+                    while (watching) { refreshRunning(); delay(15_000) }
+                }
+        }
         viewModelScope.launch {
             restoredUpdate.await()?.let { saved ->
                 if (updateJob?.isActive != true) mutableUpdate.value = UpdateState(message = "Version ${saved.release.versionName} is ready to install", release = saved.release, apk = saved.file)

@@ -41,6 +41,7 @@ The PC is the one in **Settings › Connection › PC & network setup**: the Apo
 | Video codec | Auto, H.264, HEVC, AV1 | Auto |
 | Play audio on the PC too | On, Off | Off |
 | Swap A/B and X/Y | On, Off | Off |
+| Quick menu button | Any spare controller button (press it to set), or Off | Off |
 | Stream stats | On, Off | Off |
 
 These are fixed for the handheld and have no row: lowest-latency frame pacing, picture fit, HDR off, stereo audio, Apollo's virtual display on, and controller rumble and motion on. Artemis's other options (touch and mouse modes, on-screen controls, and similar) keep Artemis's defaults.

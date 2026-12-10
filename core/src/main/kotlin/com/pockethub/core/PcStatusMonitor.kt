@@ -25,21 +25,30 @@ class PcStatusMonitor(private val scope: CoroutineScope) {
      * Polls every [intervalMs]; after [settleAfter] identical readings it slows to [stableIntervalMs]
      * and returns to the fast rate as soon as a reading changes. [keepLast] shows the previous reading
      * until the first new one arrives; use it when the target is unchanged.
+     * Once Apollo answers, one missed check does not take Play away: the PC must miss [confirmDrop]
+     * checks in a row (re-checked at the fast rate) before the status says it is no longer ready.
      */
     fun start(intervalMs: Long = 5_000, keepLast: Boolean = false, stableIntervalMs: Long = 30_000, settleAfter: Int = 3,
-        observe: suspend () -> PcStatus) {
-        require(intervalMs >= 100 && stableIntervalMs >= intervalMs)
+        confirmDrop: Int = 3, observe: suspend () -> PcStatus) {
+        require(intervalMs >= 100 && stableIntervalMs >= intervalMs && confirmDrop >= 1)
         stop()
         val id = ++generation
         if (!keepLast) mutable.value = PcStatus()
         job = scope.launch {
             var unchanged = 0
+            var misses = 0
             while (true) {
                 val next = try { observe() }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { PcStatus(PcPower.UNKNOWN, detail = "Status unavailable. Check your connection.") }
                 currentCoroutineContext().ensureActive()
                 if (id != generation) return@launch
+                val current = mutable.value
+                if (current.streamReady && !next.streamReady && next.power != PcPower.NOT_CONFIGURED && ++misses < confirmDrop) {
+                    delay(intervalMs)
+                    continue
+                }
+                misses = 0
                 unchanged = if (next == mutable.value) unchanged + 1 else 0
                 mutable.value = next
                 delay(if (unchanged >= settleAfter) stableIntervalMs else intervalMs)

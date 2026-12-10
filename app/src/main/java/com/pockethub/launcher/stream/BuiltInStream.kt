@@ -89,6 +89,47 @@ class BuiltInStream(private val context: Context) {
         }
     }
 
+    /** A game Apollo is running on the PC right now. */
+    data class Running(val appId: Int, val appUuid: String?, val name: String)
+
+    /**
+     * What the PC is running, or null when nothing is or the PC isn't paired yet. Apollo only reports the
+     * running game to a paired client, so this never starts pairing.
+     */
+    suspend fun running(profile: HubSettings): Running? = runInterruptible(Dispatchers.IO) {
+        pairedHost(profile) { http, pc ->
+            if (pc.runningGameId == 0) null
+            else {
+                val app = runCatching { http.appList }.getOrNull()?.firstOrNull { it.appId == pc.runningGameId }
+                Running(pc.runningGameId, app?.appUUID, app?.appName ?: "A game")
+            }
+        }
+    }
+
+    /** Closes whatever is running on the PC. */
+    suspend fun quitRunning(profile: HubSettings) = runInterruptible(Dispatchers.IO) {
+        checkNotNull(pairedHost(profile) { http, pc -> if (pc.runningGameId != 0) http.quitApp() else true }) { "Your PC isn't paired yet" }
+    }
+
+    private fun <T> pairedHost(profile: HubSettings, block: (NvHTTP, ComputerDetails) -> T?): T? {
+        val address = hostAddress(profile.readinessUrl)
+        val crypto = AndroidCryptoProvider(context)
+        val uniqueId = IdentityManager(context).uniqueId
+        val database = ComputerDatabaseManager(context)
+        try {
+            val unpinned = NvHTTP(address, 0, uniqueId, null, crypto)
+            val hostUuid = unpinned.getComputerDetails(unpinned.getServerInfo(true)).uuid ?: return null
+            val saved = database.getComputerByUUID(hostUuid) ?: return null
+            val cert = saved.serverCert ?: return null
+            val http = NvHTTP(address, saved.httpsPort, uniqueId, cert, crypto)
+            val pc = http.getComputerDetails(true)
+            if (pc.pairState != PairingManager.PairState.PAIRED) return null
+            return block(http, pc)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun findApp(apps: List<NvApp>, target: Target): NvApp =
         target.appUuid?.let { uuid -> apps.firstOrNull { it.appUUID.equals(uuid, ignoreCase = true) } }
             ?: apps.firstOrNull { it.appName.equals(target.appName, ignoreCase = true) }
@@ -118,6 +159,7 @@ class BuiltInStream(private val context: Context) {
                 .putBoolean("checkbox_enable_perf_overlay", settings.streamStats)
                 .putString("video_format", settings.streamCodec)
                 .putBoolean("checkbox_host_audio", settings.streamHostAudio)
+                .putInt(Game.PREF_MENU_KEY, settings.streamMenuKey)
                 // Fixed for the handheld: lowest latency, fit, SDR stereo, Apollo's virtual display, rumble and gyro on.
                 .putString("frame_pacing", "latency")
                 .putString("list_video_scale_mode", "fit")

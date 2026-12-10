@@ -65,4 +65,18 @@ class PcStatusMonitorTest {
         monitor.start { PcStatus(PcPower.ON, true) }; runCurrent()
         advanceTimeBy(2_000); runCurrent(); assertEquals(PcPower.ON, monitor.state.value.power)
     }
+    @Test fun oneMissedCheckDoesNotTakePlayAway() = runTest {
+        val monitor = PcStatusMonitor(backgroundScope)
+        var ready = true
+        monitor.start(1_000, confirmDrop = 3) { PcStatus(if (ready) PcPower.ON else PcPower.UNKNOWN, ready) }
+        runCurrent(); assertTrue(monitor.state.value.streamReady)
+        ready = false
+        advanceTimeBy(1_000); runCurrent(); assertTrue(monitor.state.value.streamReady)   // 1st miss held
+        ready = true
+        advanceTimeBy(1_000); runCurrent(); assertTrue(monitor.state.value.streamReady)   // back: counter resets
+        ready = false
+        advanceTimeBy(1_000); runCurrent(); assertTrue(monitor.state.value.streamReady)
+        advanceTimeBy(1_000); runCurrent(); assertTrue(monitor.state.value.streamReady)
+        advanceTimeBy(1_000); runCurrent(); assertFalse(monitor.state.value.streamReady) // 3rd miss in a row
+    }
 }

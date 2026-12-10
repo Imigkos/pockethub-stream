@@ -74,6 +74,7 @@ fun HubApp(model: HubViewModel) {
         val libraryShelf by model.libraryShelf.collectAsStateWithLifecycle()
         val libraryApps = remember(apps, hiddenApps) { curatedApps(apps, hiddenApps) }
         val pins by model.favorites.collectAsStateWithLifecycle()
+        val pcRunning by model.pcRunning.collectAsStateWithLifecycle()
         val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
         val recentApps by model.recentApps.collectAsStateWithLifecycle()
         val game by model.game.collectAsStateWithLifecycle()
@@ -164,8 +165,15 @@ fun HubApp(model: HubViewModel) {
                                     PcHero(last?.name ?: "Your games", last?.let { "Last played · ${it.playtime}" } ?: "Pick a game to stream", lib.games.size,
                                         last?.let { model.pcImage(it.background) ?: model.pcImage(it.cover) })
                                 }
-                                HomeScreen(gba, status, config, route, action, homeFocus, { homeFocus = it }, onHero = {
-                                    when (action) {
+                                // A game already running on the PC takes the card: A resumes it, X quits it.
+                                val running = pcRunning?.takeIf { !wake.busy && status.streamReady }
+                                val runningHero = running?.let { now ->
+                                    val known = library?.games?.firstOrNull { now.appUuid != null && it.apolloUuid.equals(now.appUuid, ignoreCase = true) }
+                                    PcHero(known?.name ?: now.name, "Running on your PC", library?.games?.size ?: 0,
+                                        known?.let { model.pcImage(it.background) ?: model.pcImage(it.cover) })
+                                }
+                                HomeScreen(gba, status, config, route, if (running != null) HeroAction.RESUME else action, homeFocus, { homeFocus = it }, onHero = {
+                                    if (running != null) model.resumeRunning() else when (action) {
                                         HeroAction.SET_UP_PLAYNITE, HeroAction.SET_UP_CONNECTION -> openSettings(SettingsCategory.ADVANCED)
                                         HeroAction.CONNECT_TAILSCALE -> model.tailscale(true)
                                         HeroAction.BROWSE -> { selectedPcGame = library?.lastPlayed?.id ?: selectedPcGame; page = Page.PC_GAMES }
@@ -173,7 +181,8 @@ fun HubApp(model: HubViewModel) {
                                     }
                                 }, onContinue = { played ->
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
-                                }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = hero, artwork = model.pcArtwork)
+                                }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = runningHero ?: hero, artwork = model.pcArtwork,
+                                    onQuit = if (running != null) model::quitRunning else null)
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)

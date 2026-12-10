@@ -270,6 +270,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // PocketHub: set when PocketHub starts the stream. PocketHub then draws its own connecting screen,
     // so Artemis's progress dialog stays hidden; connectionStage tells that screen what is happening.
     public static final String EXTRA_HOSTED_BY_POCKETHUB = "PocketHubHosted";
+    /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
+    public static final String PREF_MENU_KEY = "pockethub_menu_key";
+    private int menuKeyCode;
     public volatile String connectionStage;
 
     public static final String CLIPBOARD_IDENTIFIER = "ArtemisStreaming";
@@ -382,6 +385,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         setContentView(R.layout.activity_game);
 
         clipboardManager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+
+        menuKeyCode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(PREF_MENU_KEY, 0);
 
         // Start the spinner (PocketHub shows its own connecting screen instead)
         if (!getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false)) {
@@ -2049,6 +2054,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyDown(KeyEvent event) {
+        // PocketHub Stream: the mapped button opens the quick menu and never reaches the PC.
+        if (menuKeyCode != 0 && event.getKeyCode() == menuKeyCode) {
+            if (event.getRepeatCount() == 0) showGameMenu(null);
+            return true;
+        }
+
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
@@ -2140,6 +2151,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     @Override
     public boolean handleKeyUp(KeyEvent event) {
+        if (menuKeyCode != 0 && event.getKeyCode() == menuKeyCode) {
+            return true;
+        }
+
         // Pass-through virtual navigation keys
         if ((event.getFlags() & KeyEvent.FLAG_VIRTUAL_HARD_KEY) != 0) {
             return false;
