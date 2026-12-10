@@ -51,7 +51,7 @@ internal enum class SettingsCategory(val summary: String) {
     DEVICE("Volume, brightness, network, controllers and power for this handheld."),
     APPEARANCE("Theme, background artwork, motion and sounds."),
     CONNECTION("How PocketHub reaches your gaming PC at home and away, and how the stream looks."),
-    UPDATES("New PocketHub builds from hserver."),
+    UPDATES("New PocketHub Stream builds from its GitHub releases."),
     EMULATION("ROM folder, RomM server, RetroArch and cores."),
     ADVANCED("Addresses, accounts and troubleshooting. Changes here are saved with Start."),
     ABOUT("Version, device and the button map.")
@@ -192,7 +192,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate)
                             if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate)
                             ToggleSetting("Check when PocketHub opens", "Show an update badge when a new release is available.", config.checkUpdatesOnStart) { on -> model.preferences { it.copy(checkUpdatesOnStart = on) } }
-                            SettingsAction("Update service setup", "Server address and read token", { advanced = "Updates" })
+                            SettingsAction("Update service setup", "hserver address and read token, used for your Playnite library", { advanced = "Updates" })
                             publishing?.let { info ->
                                 SettingsStatus("Automatic publishing: ${if (info.enabled) "On" else "Off"}${info.error?.let { "\n$it" } ?: if (info.enabled) " · hserver checks successful GitHub builds" else ""}", warning = info.error != null)
                             }

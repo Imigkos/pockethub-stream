@@ -309,6 +309,56 @@ jobs:
         with:
           name: PocketHub-release-smoke
 
+  publish:
+    # PocketHub Stream's updater reads the latest GitHub release. A release is made only from a push to main
+    # where every check passed and the APK carries the permanent key, so updates always install over the app.
+    name: Publish release
+    needs: [checks, console, release, stream-trial]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.POCKET_KEYSTORE_BASE64 != '' && secrets.POCKET_KEYSTORE_PASSWORD != '' }}
+    steps:
+      - name: No permanent signing key
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          echo 'Not published: add the POCKET_KEYSTORE_BASE64 and POCKET_KEYSTORE_PASSWORD secrets so updates install over the app.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        if: env.HAS_SIGNING_KEY == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.HAS_SIGNING_KEY == 'true'
+        with:
+          name: PocketHubStream-installable
+          path: out
+      - name: Create the GitHub release
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./out/release.json').versionName")
+          test "$(node -p "require('./out/release.json').permanentlySigned")" = true
+          cp out/app-debug.apk PocketHubStream.apk
+          cp out/release.json release.json
+          {
+            cat release-notes.md
+            echo
+            echo '---'
+            echo '**Personal project, for personal use only.** Provided as is, with no support or warranty. Not affiliated with Moonlight, Artemis, Apollo, Sunshine, LizardByte, NVIDIA or Mangmi.'
+            echo
+            echo 'GPLv3, like the Artemis and Moonlight code it contains; the full source is this repository. No Apollo or Sunshine code is in this app.'
+            echo
+            echo "Install from Settings > Updates in PocketHub Stream, or download PocketHubStream.apk below. SHA-256: \`$(sha256sum PocketHubStream.apk | cut -d' ' -f1)\`"
+          } > notes.md
+          gh release create "stream-v$version" PocketHubStream.apk release.json --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "PocketHub Stream $version" --notes-file notes.md --latest
+          echo "Published PocketHub Stream $version" >> "$GITHUB_STEP_SUMMARY"
+
   stream-trial:
     # Milestone M2 exit check: pair with a real GameStream host, stream for 60 s with decoded frames, close cleanly.
     # The host is Sunshine on this runner (Apollo is Windows-only and speaks the same protocol).

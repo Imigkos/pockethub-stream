@@ -13,6 +13,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ### Added
 - **Stream settings** in Settings › Connection: resolution (Native, presets or a custom size), frame rate (Native or 30–144), bitrate (Auto, presets or a custom value), video codec, frame pacing, picture fit, HDR, audio, PC audio, Apollo virtual display, rumble, motion, swapped face buttons and stream stats.
+- **Updates from GitHub.** Settings › Updates checks PocketHub Stream's public GitHub releases, downloads the APK, verifies its size, SHA-256 and signing key, and installs it over the app. CI publishes a release for every green push to `main` signed with the permanent key.
 - **Stream with the Artemis app**, a fallback in Settings › Advanced › Demo & troubleshooting, off by default.
 
 ## PocketHub Stream 0.1 (trial, unreleased)

@@ -475,9 +475,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 UpdateState(release = it.release, apk = it.file)
             } ?: previous.copy(apk = null)
             try {
-                require(config.updateUrl.isNotBlank()) { "Configure the private update service URL and read token in Settings" }
-                val release = updater.check(config.updateUrl, vault.get("updates"))
-                mutablePublishing.value = updater.publishingInfo(config.updateUrl, vault.get("updates"))
+                // PocketHub Stream updates from its public GitHub releases; no server or token is needed.
+                val release = updater.checkGitHub()
+                mutablePublishing.value = null
                 mutableUpdate.value = if (pending.apk?.isFile == true && (release == null || pending.release!!.versionCode >= release.versionCode))
                     pending.copy(busy = false, message = "Version ${pending.release!!.versionName} is ready to install")
                 else UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)

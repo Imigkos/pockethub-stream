@@ -29,15 +29,17 @@ class MonitoringPolicyTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { source.autoUpdateSettings().collect { observed += it } }
         source.value = source.value.copy(theme = ConsoleTheme.GLACIER, readinessUrl = "http://192.168.1.100:47989/serverinfo")
         assertEquals(1, observed.size)
+        // PocketHub Stream updates from GitHub, so the hserver address no longer changes the source.
         source.value = source.value.copy(updateUrl = "http://100.96.25.125:8092")
+        assertEquals(1, observed.size)
         source.value = source.value.copy(checkUpdatesOnStart = false)
         source.value = source.value.copy(demo = true)
         source.value = source.value.copy(checkUpdatesOnStart = true)
-        assertEquals(3, observed.size)
+        assertEquals(2, observed.size)
         assertFalse(observed.last().enabled)
         source.value = source.value.copy(demo = false)
         assertTrue(observed.last().enabled)
-        assertEquals(4, observed.size)
+        assertEquals(3, observed.size)
     }
     @Test fun acceptedChecksAreThrottledForThirtyMinutesButANewSourceChecksImmediately() {
         var now = 100L

@@ -55,6 +55,12 @@ Artemis's other options (touch and mouse modes, on-screen controls, and similar)
 
 **Settings › Advanced › Demo & troubleshooting › Stream with the Artemis app** hands games to the separate Artemis app the old way. It is off by default and only there in case the built-in stream misbehaves. With it on, **Open Artemis** returns to the quick menu.
 
+## Updates
+
+**Settings › Updates** checks this repository's latest GitHub release (no hserver or token needed), downloads `PocketHubStream.apk`, checks its size, SHA-256 and signing key against the installed app, and hands it to Android's installer. The hserver address in **Update service setup** is still used for the Playnite library.
+
+CI's **Publish release** job makes a release for every push to `main` where all checks pass, only when the `POCKET_KEYSTORE_BASE64` and `POCKET_KEYSTORE_PASSWORD` secrets are set, so every release is signed with the same permanent key and installs over the last one. Preview builds from pull requests use a temporary key and can't be updated in place.
+
 ## How it fits together
 
 | Piece | Where | What it is |

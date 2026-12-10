@@ -1,5 +1,6 @@
-PocketHub 0.12: Theme pack
-- 12 new themes, 16 in all: Neon, Phosphor, Dot Matrix, Paper, Sakura, Moss, Abyss, Sunset, Crimson, Grape, Mocha and Volt.
-- Themes now have their own backdrops: a synthwave grid, CRT scanlines, an LCD pixel grid, ocean waves, a striped sun, soft bokeh and hazard stripes.
-- Two light themes (Paper and Dot Matrix), and monospace text in Phosphor and Dot Matrix.
-- Settings > Appearance > Theme: press left / right to browse; each theme applies instantly with a one-line description.
+PocketHub Stream: PC games stream inside PocketHub
+- Play a PC game or the Desktop and it streams right here, with no Artemis app. The first stream shows a one-time PIN to enter in Apollo.
+- Stream settings in Settings > Connection: native or custom resolution, frame rate up to 144, custom bitrate, codec, frame pacing, HDR, audio, rumble, motion and more.
+- The stream's menu and messages use your theme, and the stream fades in with PocketHub's ready sound.
+- Updates now come from PocketHub Stream's GitHub releases: Settings > Updates.
+Personal project, for personal use. GPLv3; contains Artemis/Moonlight code. No Apollo or Sunshine code.

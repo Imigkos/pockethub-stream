@@ -52,7 +52,7 @@ internal class PendingUpdateStore(private val directory: File) {
                 json.getString("sha256"), json.getString("baseUrl"), json.optString("changelog").take(4_000))
             require(release.size in 1..157_286_400 && Regex("[a-f0-9]{64}").matches(release.sha256))
             require(release.baseUrl.length <= 2048)
-            PrivateEndpoints.parse(release.baseUrl)
+            if (!ApkUpdates.isGitHubDownload(release.baseUrl)) PrivateEndpoints.parse(release.baseUrl)
             val file = apk(code)
             require(file.isFile && file.length() == release.size)
             val hash = MessageDigest.getInstance("SHA-256")
