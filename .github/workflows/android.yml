@@ -360,6 +360,10 @@ jobs:
             com.pockethub.stream.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$RUNNER_TEMP/stream-trial.log"
           adb logcat -d > "$RUNNER_TEMP/stream-logcat.txt" || true
           adb exec-out screencap -p > "$RUNNER_TEMP/stream-screen.png" || true
+          echo '--- test notes and streaming log (logcat)'
+          grep -E 'StreamTrial|LimeLog|limelight|MoonBridge|moonlight' "$RUNNER_TEMP/stream-logcat.txt" | tail -120 || true
+          echo '--- host log'
+          bash scripts/Start-SunshineHost.sh logs | grep -vE 'libx264|config:' | tail -80 || true
           if grep -q '^OK (1 test)' "$RUNNER_TEMP/stream-trial.log"; then
             frames=$(grep -o 'STREAM_TRIAL_RESULT[^"]*' "$RUNNER_TEMP/stream-trial.log" "$RUNNER_TEMP/stream-logcat.txt" | head -1 || true)
             echo "Stream trial passed: $frames" >> "$GITHUB_STEP_SUMMARY"
