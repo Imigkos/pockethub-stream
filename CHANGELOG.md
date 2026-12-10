@@ -12,7 +12,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - The trial entry in Settings › Advanced is gone. **Open Artemis** leaves the quick menu unless the fallback below is on.
 
 ### Added
-- **Stream quality** in Settings › Connection: resolution (1080p), frame rate (60 fps), bitrate (Auto) and stream stats (Off).
+- **Stream settings** in Settings › Connection: resolution (Native, presets or a custom size), frame rate (Native or 30–144), bitrate (Auto, presets or a custom value), video codec, frame pacing, picture fit, HDR, audio, PC audio, Apollo virtual display, rumble, motion, swapped face buttons and stream stats.
 - **Stream with the Artemis app**, a fallback in Settings › Advanced › Demo & troubleshooting, off by default.
 
 ## PocketHub Stream 0.1 (trial, unreleased)

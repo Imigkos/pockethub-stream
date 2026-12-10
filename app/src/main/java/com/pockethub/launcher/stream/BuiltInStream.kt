@@ -11,6 +11,9 @@ import com.limelight.nvstream.http.NvApp
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.StreamQuality
+import android.hardware.display.DisplayManager
+import android.view.Display
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import java.net.URI
@@ -104,14 +107,40 @@ class BuiltInStream(private val context: Context) {
         /** The built-in client reads its settings from the app's default preferences file. */
         fun streamPreferences(context: Context) = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
 
-        /** Copies PocketHub's stream quality rows into the built-in client's preferences before each stream. */
+        /** Copies PocketHub's stream rows into the built-in client's preferences before each stream. */
         fun applyQuality(context: Context, settings: HubSettings) {
+            val screen = nativeMode(context)
+            val resolution = if (settings.streamResolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else settings.streamResolution
+            val fps = if (settings.streamFps == 0) screen.refreshRate else settings.streamFps
             streamPreferences(context).edit()
-                .putString("list_resolution", settings.streamResolution)
-                .putString("list_fps", settings.streamFps.toString())
+                .putString("list_resolution", resolution)
+                .putString("list_fps", fps.toString())
                 .putInt("seekbar_bitrate_kbps", settings.streamBitrateMbps * 1000)
                 .putBoolean("checkbox_enable_perf_overlay", settings.streamStats)
+                .putString("video_format", settings.streamCodec)
+                .putString("frame_pacing", settings.streamPacing)
+                .putString("list_video_scale_mode", settings.streamScale)
+                .putBoolean("checkbox_enable_hdr", settings.streamHdr)
+                .putString("list_audio_config", settings.streamAudio)
+                .putBoolean("checkbox_host_audio", settings.streamHostAudio)
+                .putBoolean("checkbox_use_virtual_display", settings.streamVirtualDisplay)
+                .putBoolean("checkbox_enable_rumble", settings.streamRumble)
+                .putBoolean("checkbox_gamepad_motion_sensors", settings.streamMotion)
+                .putBoolean("checkbox_flip_face_buttons", settings.streamFlipButtons)
                 .apply()
+        }
+
+        data class ScreenMode(val width: Int, val height: Int, val refreshRate: Int)
+
+        /** This screen in landscape, at its highest refresh rate for that size. */
+        fun nativeMode(context: Context): ScreenMode {
+            val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+            val mode = display.mode
+            val fastest = display.supportedModes.filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+                .maxOfOrNull { it.refreshRate } ?: mode.refreshRate
+            val long = maxOf(mode.physicalWidth, mode.physicalHeight)
+            val short = minOf(mode.physicalWidth, mode.physicalHeight)
+            return ScreenMode(long - long % 2, short - short % 2, kotlin.math.round(fastest).toInt().coerceIn(30, 240))
         }
     }
 }

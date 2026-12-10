@@ -52,12 +52,23 @@ data class HubSettings(
     val checkUpdatesOnStart: Boolean = true,
     val artworkDimPercent: Int = 50,
     val navigationSounds: Boolean = true,
-    /** Built-in stream quality. Defaults suit the Pocket Max's 7" 1080p screen and Snapdragon 865. */
+    /** Built-in stream: "native" (this screen), a preset or a custom WIDTHxHEIGHT. */
     val streamResolution: String = StreamQuality.DEFAULT_RESOLUTION,
+    /** Frames per second; 0 follows this screen's refresh rate. */
     val streamFps: Int = StreamQuality.DEFAULT_FPS,
     /** 0 picks a bitrate from the resolution and frame rate. */
     val streamBitrateMbps: Int = 0,
     val streamStats: Boolean = false,
+    val streamCodec: String = "auto",
+    val streamPacing: String = "latency",
+    val streamScale: String = "fit",
+    val streamHdr: Boolean = false,
+    val streamAudio: String = "2",
+    val streamHostAudio: Boolean = false,
+    val streamVirtualDisplay: Boolean = false,
+    val streamRumble: Boolean = true,
+    val streamMotion: Boolean = true,
+    val streamFlipButtons: Boolean = false,
     /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
     val streamWithArtemisApp: Boolean = false
 ) {
@@ -72,9 +83,9 @@ data class HubSettings(
         require(pollSeconds in 1..10) { "Poll interval must be 1–10 seconds" }
         require(requestSeconds in 1..15) { "Request timeout must be 1–15 seconds" }
         require(artworkDimPercent in 20..85) { "Artwork dimming must be 20–85 percent" }
-        require(streamResolution in StreamQuality.RESOLUTIONS) { "Unsupported stream resolution" }
+        require(StreamQuality.validResolution(streamResolution)) { "Unsupported stream resolution" }
         require(streamFps in StreamQuality.FRAME_RATES) { "Unsupported stream frame rate" }
-        require(streamBitrateMbps in StreamQuality.BITRATES) { "Unsupported stream bitrate" }
+        require(StreamQuality.validBitrate(streamBitrateMbps)) { "Unsupported stream bitrate" }
         require(deviceId.isBlank() || Regex("[a-zA-Z0-9_-]{1,80}").matches(deviceId)) { "Invalid UpSnap device ID" }
     }
     fun json() = JSONObject().apply {
@@ -89,6 +100,9 @@ data class HubSettings(
         put("navigationSounds", navigationSounds)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
+        put("streamCodec", streamCodec); put("streamPacing", streamPacing); put("streamScale", streamScale); put("streamHdr", streamHdr)
+        put("streamAudio", streamAudio); put("streamHostAudio", streamHostAudio); put("streamVirtualDisplay", streamVirtualDisplay)
+        put("streamRumble", streamRumble); put("streamMotion", streamMotion); put("streamFlipButtons", streamFlipButtons)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -104,23 +118,67 @@ data class HubSettings(
                 runCatching { ConsoleTheme.valueOf(j.optString("theme", "MIDNIGHT")) }.getOrDefault(ConsoleTheme.MIDNIGHT),
                 j.optBoolean("keepAwake", false), j.optBoolean("reducedMotion", false), j.optBoolean("checkUpdatesOnStart", true),
                 j.optInt("artworkDimPercent", 50).coerceIn(20, 85), j.optBoolean("navigationSounds", true),
-                j.optString("streamResolution", StreamQuality.DEFAULT_RESOLUTION).takeIf { it in StreamQuality.RESOLUTIONS } ?: StreamQuality.DEFAULT_RESOLUTION,
+                j.optString("streamResolution", StreamQuality.DEFAULT_RESOLUTION).takeIf { StreamQuality.validResolution(it) } ?: StreamQuality.DEFAULT_RESOLUTION,
                 j.optInt("streamFps", StreamQuality.DEFAULT_FPS).takeIf { it in StreamQuality.FRAME_RATES } ?: StreamQuality.DEFAULT_FPS,
-                j.optInt("streamBitrateMbps", 0).takeIf { it in StreamQuality.BITRATES } ?: 0,
-                j.optBoolean("streamStats", false), j.optBoolean("streamWithArtemisApp", false))
+                j.optInt("streamBitrateMbps", 0).takeIf { StreamQuality.validBitrate(it) } ?: 0,
+                j.optBoolean("streamStats", false), j.optBoolean("streamWithArtemisApp", false),
+                streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
+                streamPacing = j.optString("streamPacing").takeIf { it in StreamQuality.PACING } ?: "latency",
+                streamScale = j.optString("streamScale").takeIf { it in StreamQuality.SCALING } ?: "fit",
+                streamHdr = j.optBoolean("streamHdr", false),
+                streamAudio = j.optString("streamAudio").takeIf { it in StreamQuality.AUDIO } ?: "2",
+                streamHostAudio = j.optBoolean("streamHostAudio", false), streamVirtualDisplay = j.optBoolean("streamVirtualDisplay", false),
+                streamRumble = j.optBoolean("streamRumble", true), streamMotion = j.optBoolean("streamMotion", true),
+                streamFlipButtons = j.optBoolean("streamFlipButtons", false))
         }.getOrDefault(HubSettings())
     }
 }
-/** The choices the Settings rows step through. */
+/** The choices the stream Settings rows step through, with the values the built-in client stores. */
 object StreamQuality {
-    const val DEFAULT_RESOLUTION = "1920x1080"
+    const val NATIVE = "native"
+    const val DEFAULT_RESOLUTION = NATIVE
     const val DEFAULT_FPS = 60
-    val RESOLUTIONS = listOf("1280x720", "1920x1080")
-    val FRAME_RATES = listOf(30, 60, 90, 120)
-    val BITRATES = listOf(0, 10, 15, 20, 30, 40, 50)
-    fun resolutionLabel(value: String) = when (value) { "1280x720" -> "720p"; "1920x1080" -> "1080p"; else -> value }
+    val RESOLUTIONS = listOf(NATIVE, "1280x720", "1920x1080", "2560x1440", "3840x2160")
+    /** 0 follows this screen's refresh rate. */
+    val FRAME_RATES = listOf(0, 30, 60, 90, 120, 144)
+    val BITRATES = listOf(0, 5, 10, 15, 20, 30, 40, 50, 80, 100, 150)
+    val CODECS = listOf("auto", "neverh265", "forceh265", "forceav1")
+    val PACING = listOf("latency", "balanced", "cap-fps", "smoothness")
+    val SCALING = listOf("fit", "fill", "stretch")
+    val AUDIO = listOf("2", "51", "71")
+    private val SIZE = Regex("(\\d{3,4})x(\\d{3,4})")
+
+    fun validResolution(value: String) = value == NATIVE || SIZE.matchEntire(value)?.destructured?.let { (w, h) -> w.toInt() in 320..7680 && h.toInt() in 240..4320 } == true
+    fun validBitrate(mbps: Int) = mbps in 0..500
+    /** Reads what a person typed, such as "2400x1080", "2400 x 1080" or "native". */
+    fun parseResolution(text: String): String {
+        val clean = text.trim().lowercase().replace(Regex("\\s+"), "").replace('×', 'x').replace('*', 'x')
+        if (clean == NATIVE) return NATIVE
+        val match = SIZE.matchEntire(clean) ?: throw IllegalArgumentException("Enter width x height, such as 2400x1080")
+        val (w, h) = match.destructured.toList().map { it.toInt() }
+        require(w in 320..7680 && h in 240..4320) { "Use a width of 320 to 7680 and a height of 240 to 4320" }
+        // Video encoders want even sizes.
+        return "${w - w % 2}x${h - h % 2}"
+    }
+    fun parseBitrate(text: String): Int {
+        val mbps = text.trim().lowercase().removeSuffix("mbps").trim().toIntOrNull() ?: throw IllegalArgumentException("Enter a whole number of Mbps, such as 35")
+        require(mbps in 1..500) { "Use 1 to 500 Mbps" }
+        return mbps
+    }
+    fun resolutionLabel(value: String) = when (value) {
+        NATIVE -> "Native"; "1280x720" -> "720p"; "1920x1080" -> "1080p"; "2560x1440" -> "1440p"; "3840x2160" -> "4K"; else -> value
+    }
+    fun fpsLabel(fps: Int) = if (fps == 0) "Native" else "$fps fps"
     fun bitrateLabel(mbps: Int) = if (mbps == 0) "Auto" else "$mbps Mbps"
-    fun <T> step(options: List<T>, current: T, by: Int): T = options[Math.floorMod(options.indexOf(current).coerceAtLeast(0) + by, options.size)]
+    fun codecLabel(value: String) = when (value) { "neverh265" -> "H.264"; "forceh265" -> "HEVC"; "forceav1" -> "AV1"; else -> "Auto" }
+    fun pacingLabel(value: String) = when (value) { "balanced" -> "Balanced"; "cap-fps" -> "Cap FPS"; "smoothness" -> "Smoothest"; else -> "Lowest latency" }
+    fun scaleLabel(value: String) = when (value) { "fill" -> "Fill"; "stretch" -> "Stretch"; else -> "Fit" }
+    fun audioLabel(value: String) = when (value) { "51" -> "5.1 surround"; "71" -> "7.1 surround"; else -> "Stereo" }
+    /** ◀▶ on a row: a custom value not in [options] steps from the start of the list. */
+    fun <T> step(options: List<T>, current: T, by: Int): T {
+        val at = options.indexOf(current)
+        return if (at < 0) options[if (by > 0) 0 else options.size - 1] else options[Math.floorMod(at + by, options.size)]
+    }
 }
 class SettingsRepository(context: Context) {
     private val store = context.hubStore

@@ -180,9 +180,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
                                 dialog = SettingsDialog.CONNECTION_CHECK; model.runConnectionCheck()
                             }, enabled = !wake.busy)
-                            StreamQualitySettings(model, config)
                             SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn)
                             SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" })
+                            StreamQualitySettings(model, config)
                         }
                         SettingsCategory.UPDATES -> {
                             SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus),
@@ -239,19 +239,54 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
 
 internal fun onOff(on: Boolean) = if (on) "On" else "Off"
 
-/** Stream quality for PC games, applied the next time a stream starts. ◀▶ steps each value in place. */
+/**
+ * Everything about the PC stream, applied the next time a stream starts. ◀▶ steps each value in place;
+ * the two Custom rows take any resolution or bitrate, typed with the on-screen keyboard.
+ */
 @Composable
 private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
-    fun resolution(by: Int) = model.preferences { it.copy(streamResolution = StreamQuality.step(StreamQuality.RESOLUTIONS, it.streamResolution, by)) }
-    fun fps(by: Int) = model.preferences { it.copy(streamFps = StreamQuality.step(StreamQuality.FRAME_RATES, it.streamFps, by)) }
-    fun bitrate(by: Int) = model.preferences { it.copy(streamBitrateMbps = StreamQuality.step(StreamQuality.BITRATES, it.streamBitrateMbps, by)) }
-    SettingsAction("Stream resolution", "1080p matches this screen. 720p is lighter on a weak connection.", { resolution(1) },
-        value = StreamQuality.resolutionLabel(config.streamResolution), onAdjust = ::resolution)
-    SettingsAction("Stream frame rate", "60 fps suits most games. Higher needs a strong connection and a PC that keeps up.", { fps(1) },
-        value = "${config.streamFps} fps", onAdjust = ::fps)
-    SettingsAction("Stream bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.", { bitrate(1) },
-        value = StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = ::bitrate)
-    ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> model.preferences { it.copy(streamStats = on) } }
+    val context = LocalContext.current
+    val screen = remember(context) { runCatching { com.pockethub.launcher.stream.BuiltInStream.nativeMode(context) }.getOrNull() }
+    fun set(change: (HubSettings) -> HubSettings) = model.preferences(change)
+    fun <T> stepper(options: List<T>, current: (HubSettings) -> T, update: HubSettings.(T) -> HubSettings): (Int) -> Unit =
+        { by -> set { settings -> settings.update(StreamQuality.step(options, current(settings), by)) } }
+    val resolution = stepper(StreamQuality.RESOLUTIONS, { it.streamResolution }) { copy(streamResolution = it) }
+    val fps = stepper(StreamQuality.FRAME_RATES, { it.streamFps }) { copy(streamFps = it) }
+    val bitrate = stepper(StreamQuality.BITRATES, { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
+    val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
+    val pacing = stepper(StreamQuality.PACING, { it.streamPacing }) { copy(streamPacing = it) }
+    val scale = stepper(StreamQuality.SCALING, { it.streamScale }) { copy(streamScale = it) }
+    val audio = stepper(StreamQuality.AUDIO, { it.streamAudio }) { copy(streamAudio = it) }
+    val nativeSize = screen?.let { "${it.width}x${it.height}" }
+
+    Text("STREAM", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
+    SettingsAction("Resolution", "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
+        { resolution(1) }, value = if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
+            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution)
+    TextSetting("Custom resolution", if (config.streamResolution in StreamQuality.RESOLUTIONS) "" else config.streamResolution,
+        { text -> model.action { val value = StreamQuality.parseResolution(text); set { it.copy(streamResolution = value) } } },
+        hint = "Width x height, such as 2400x1080. Type native to follow this screen.")
+    SettingsAction("Frame rate", "Native follows this screen${screen?.let { " (${it.refreshRate} Hz)" } ?: ""}. Higher needs a strong connection and a PC that keeps up.",
+        { fps(1) }, value = if (config.streamFps == 0 && screen != null) "Native · ${screen.refreshRate} fps" else StreamQuality.fpsLabel(config.streamFps), onAdjust = fps)
+    SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.",
+        { bitrate(1) }, value = StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate)
+    TextSetting("Custom bitrate (Mbps)", if (config.streamBitrateMbps in StreamQuality.BITRATES) "" else config.streamBitrateMbps.toString(),
+        { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value) } } },
+        hint = "1 to 500, such as 35")
+    SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
+        { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec)
+    SettingsAction("Frame pacing", "Lowest latency shows frames as soon as they arrive. Smoothest waits for the screen and adds a little delay.",
+        { pacing(1) }, value = StreamQuality.pacingLabel(config.streamPacing), onAdjust = pacing)
+    SettingsAction("Picture fit", "Fit keeps the whole picture, Fill crops to the screen, Stretch fills it without cropping.",
+        { scale(1) }, value = StreamQuality.scaleLabel(config.streamScale), onAdjust = scale)
+    ToggleSetting("HDR", "Streams in HDR when the PC and this screen support it.", config.streamHdr) { on -> set { it.copy(streamHdr = on) } }
+    SettingsAction("Audio", "Surround needs headphones or speakers that support it.", { audio(1) }, value = StreamQuality.audioLabel(config.streamAudio), onAdjust = audio)
+    ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio) { on -> set { it.copy(streamHostAudio = on) } }
+    ToggleSetting("Apollo virtual display", "Apollo makes a screen for the stream at this resolution instead of using the PC's monitor.", config.streamVirtualDisplay) { on -> set { it.copy(streamVirtualDisplay = on) } }
+    ToggleSetting("Controller rumble", "Vibration from the game.", config.streamRumble) { on -> set { it.copy(streamRumble = on) } }
+    ToggleSetting("Controller motion", "Sends the controller's gyro to the PC for games that use it.", config.streamMotion) { on -> set { it.copy(streamMotion = on) } }
+    ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons) { on -> set { it.copy(streamFlipButtons = on) } }
+    ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> set { it.copy(streamStats = on) } }
 }
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */

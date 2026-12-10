@@ -27,16 +27,29 @@ To copy again later, use **Settings › Advanced › Demo & troubleshooting › 
 
 The PC is the one in **Settings › Connection › PC & network setup**: the Apollo address for the current play location (Home or Remote). If another game is already running on the PC, PocketHub closes it before starting the new one.
 
-### Stream quality
+### Stream settings
 
-**Settings › Connection** has four rows, changed in place with ◀▶ and used from the next stream:
+**Settings › Connection** ends with a **Stream** group. ◀▶ changes a value in place; it applies from the next stream.
 
 | Row | Choices | Default |
 | --- | --- | --- |
-| Stream resolution | 720p, 1080p | 1080p (the Pocket Max's screen) |
-| Stream frame rate | 30, 60, 90, 120 fps | 60 fps |
-| Stream bitrate | Auto, 10–50 Mbps | Auto (about 20 Mbps at 1080p60) |
+| Resolution | Native (this screen), 720p, 1080p, 1440p, 4K | Native |
+| Custom resolution | Any width x height, typed (such as `2400x1080`) | — |
+| Frame rate | Native (this screen's refresh rate), 30, 60, 90, 120, 144 | 60 |
+| Bitrate | Auto, 5–150 Mbps | Auto |
+| Custom bitrate | Any whole number from 1 to 500 Mbps, typed | — |
+| Video codec | Auto, H.264, HEVC, AV1 | Auto |
+| Frame pacing | Lowest latency, Balanced, Cap FPS, Smoothest | Lowest latency |
+| Picture fit | Fit, Fill, Stretch | Fit |
+| HDR | On, Off | Off |
+| Audio | Stereo, 5.1, 7.1 | Stereo |
+| Play audio on the PC too | On, Off | Off |
+| Apollo virtual display | On, Off | Off |
+| Controller rumble, Controller motion | On, Off | On |
+| Swap A/B and X/Y | On, Off | Off |
 | Stream stats | On, Off | Off |
+
+Artemis's other options (touch and mouse modes, on-screen controls, and similar) keep Artemis's defaults.
 
 ### Fallback to the Artemis app
 
