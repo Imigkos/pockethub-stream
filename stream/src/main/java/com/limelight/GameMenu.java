@@ -7,7 +7,19 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.widget.ListView;
+import android.widget.TextView;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
@@ -16,7 +28,6 @@ import android.widget.Toast;
 
 import com.limelight.binding.input.GameInputDevice;
 import com.limelight.binding.input.KeyboardTranslator;
-import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.utils.KeyConfigHelper;
 import com.limelight.utils.KeyMapper;
 
@@ -105,14 +116,64 @@ public class GameMenu implements Game.GameMenuCallbacks {
         }
     }
 
+    // PocketHub Stream: the menu is drawn in the PocketHub theme the stream screen was started with
+    // (its alert dialog style), with large rows and an accent focus ring for D-pad navigation.
+    private Context menuContext() {
+        return new ContextThemeWrapper(dialogScreenContext, game.getTheme());
+    }
+
+    private static int themeColor(Context context, int attr, int fallback) {
+        TypedValue value = new TypedValue();
+        return context.getTheme().resolveAttribute(attr, value, true) ? value.data : fallback;
+    }
+
+    private static int dp(Context context, float value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics()));
+    }
+
+    private static GradientDrawable rounded(Context context, int fill, int stroke) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(context, 12));
+        shape.setColor(fill);
+        if (stroke != Color.TRANSPARENT) shape.setStroke(dp(context, 2), stroke);
+        return shape;
+    }
+
     private void showMenuDialog(String title, MenuOption[] options) {
-        int themeResId = game.getApplicationInfo().theme;
+        AlertDialog.Builder builder = new AlertDialog.Builder(menuContext());
+        Context themed = builder.getContext();
+        int accent = themeColor(themed, android.R.attr.colorAccent, Color.WHITE);
+        int text = themeColor(themed, android.R.attr.textColorPrimary, Color.WHITE);
 
-        Context themedContext = new ContextThemeWrapper(dialogScreenContext, themeResId);
-        AlertDialog.Builder builder = new AlertDialog.Builder(themedContext);
-        builder.setTitle(title);
+        TextView heading = new TextView(themed);
+        heading.setText(title.toUpperCase(java.util.Locale.ROOT));
+        heading.setTextColor(accent);
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        heading.setLetterSpacing(0.12f);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setPadding(dp(themed, 24), dp(themed, 22), dp(themed, 24), dp(themed, 8));
+        builder.setCustomTitle(heading);
 
-        final ArrayAdapter<String> actions = new ArrayAdapter<>(themedContext, android.R.layout.simple_list_item_1);
+        final ArrayAdapter<String> actions = new ArrayAdapter<String>(themed, android.R.layout.simple_list_item_1) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView row = convertView instanceof TextView ? (TextView) convertView : new TextView(themed);
+                row.setText(getItem(position));
+                row.setTextColor(text);
+                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+                row.setMinHeight(dp(themed, 52));
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(themed, 18), 0, dp(themed, 18), 0);
+                StateListDrawable states = new StateListDrawable();
+                int glow = (accent & 0x00FFFFFF) | 0x33000000;
+                states.addState(new int[]{android.R.attr.state_pressed}, rounded(themed, glow, accent));
+                states.addState(new int[]{android.R.attr.state_focused}, rounded(themed, glow, accent));
+                states.addState(new int[]{android.R.attr.state_selected}, rounded(themed, glow, accent));
+                states.addState(new int[]{}, rounded(themed, Color.TRANSPARENT, Color.TRANSPARENT));
+                row.setBackground(new InsetDrawable(states, dp(themed, 10), dp(themed, 3), dp(themed, 10), dp(themed, 3)));
+                return row;
+            }
+        };
 
         builder.setAdapter(actions, (dialog, which) -> {
             String label = actions.getItem(which);
@@ -130,10 +191,21 @@ public class GameMenu implements Game.GameMenuCallbacks {
             currentDialog.dismiss();
         }
         currentDialog = builder.show();
+        ListView list = currentDialog.getListView();
+        if (list != null) {
+            list.setSelector(new ColorDrawable(Color.TRANSPARENT));
+            list.setDrawSelectorOnTop(false);
+            list.setDivider(null);
+            list.setDividerHeight(0);
+            list.setPadding(0, 0, 0, dp(themed, 14));
+            list.setClipToPadding(false);
+        }
 
         Window window = currentDialog.getWindow();
 
         if (window != null) {
+            window.setLayout(Math.min(dp(themed, 440), themed.getResources().getDisplayMetrics().widthPixels), WindowManager.LayoutParams.WRAP_CONTENT);
+            window.setDimAmount(0.6f);
             View decorView = window.getDecorView();
             decorView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
                 @Override
@@ -155,49 +227,16 @@ public class GameMenu implements Game.GameMenuCallbacks {
     private void showSpecialKeysMenu() {
         List<MenuOption> options = new ArrayList<>();
 
-        if(!PreferenceConfiguration.readPreferences(game).disableDefaultExtraKeys){
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_esc),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_ESCAPE})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_f11),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_F11})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_alt_f4),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_F4})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_alt_enter),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_RETURN})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_ctrl_v),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_V})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_win),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_win_d),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_D})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_win_g),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_G})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_ctrl_alt_tab),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_TAB})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_shift_tab),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_TAB})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_win_shift_left),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_LEFT})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_ctrl_alt_shift_f1),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL,KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_F1})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_ctrl_alt_shift_f12),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL,KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_F12})));
-
-            options.add(new MenuOption(getString(R.string.game_menu_send_keys_alt_b),
-                    () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_B})));
-        }
+        // PocketHub Stream: the keys a controller can't press, for a PC on the TV or desk.
+        options.add(new MenuOption("Esc", () -> sendKeys(new short[]{KeyboardTranslator.VK_ESCAPE})));
+        options.add(new MenuOption("Alt + Tab", () -> sendKeys(new short[]{KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_TAB})));
+        options.add(new MenuOption("Alt + Enter (fullscreen)", () -> sendKeys(new short[]{KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_RETURN})));
+        options.add(new MenuOption("Alt + F4 (close window)", () -> sendKeys(new short[]{KeyboardTranslator.VK_LMENU, KeyboardTranslator.VK_F4})));
+        options.add(new MenuOption("F11", () -> sendKeys(new short[]{KeyboardTranslator.VK_F11})));
+        options.add(new MenuOption("Shift + Tab (Steam overlay)", () -> sendKeys(new short[]{KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_TAB})));
+        options.add(new MenuOption("Win + G (Game Bar)", () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_G})));
+        options.add(new MenuOption("Win", () -> sendKeys(new short[]{KeyboardTranslator.VK_LWIN})));
+        options.add(new MenuOption("Task Manager", () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_ESCAPE})));
 
         // Import custom shortcuts
         SharedPreferences preferences = game.getSharedPreferences(PREF_NAME, Activity.MODE_PRIVATE);
@@ -237,38 +276,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
                 Toast.makeText(game,getString(R.string.wrong_import_format),Toast.LENGTH_SHORT).show();
             }
         }
-        options.add(new MenuOption(getString(R.string.game_menu_cancel), null));
-
-        showMenuDialog(getString(R.string.game_menu_send_keys), options.toArray(new MenuOption[options.size()]));
-    }
-
-    private void showAdvancedMenu(GameInputDevice device) {
-        List<MenuOption> options = new ArrayList<>();
-        if (game.allowChangeMouseMode) {
-            options.add(new MenuOption(getString(R.string.game_menu_select_mouse_mode), true, () -> game.selectMouseMode(dialogScreenContext)));
-        }
-        
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_hud), true, game::toggleHUD));
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_floating_button), true, game::toggleFloatingButtonVisibility));
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_keyboard_model), true, game::toggleKeyboardController));
-        if (!game.isOnExternalDisplay()) {
-            options.add(new MenuOption(getString(R.string.game_menu_toggle_virtual_model), true, game::toggleVirtualController));
-        }
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_virtual_keyboard_model), true, game::toggleFullKeyboard));
-        options.add(new MenuOption(getString(R.string.game_menu_task_manager), true, () -> sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_ESCAPE})));
-
-        // **FIXED:** This is a UI navigation action, so it should not use withGameFocus.
-        options.add(new MenuOption(getString(R.string.game_menu_send_keys), () -> {
-            hideMenu();
-            showSpecialKeysMenu();
-        }));
-
-        options.add(new MenuOption(getString(R.string.game_menu_switch_touch_sensitivity_model), true, game::switchTouchSensitivity));
-        if (device != null) {
-            options.addAll(device.getGameMenuOptions());
-        }
-        options.add(new MenuOption(getString(R.string.game_menu_cancel), null));
-        showMenuDialog(getString(R.string.game_menu_advanced), options.toArray(new MenuOption[options.size()]));
+        showMenuDialog("Send keys", options.toArray(new MenuOption[options.size()]));
     }
 
     private void showServerCmd(ArrayList<String> serverCmds) {
@@ -280,57 +288,38 @@ public class GameMenu implements Game.GameMenuCallbacks {
             options.add(new MenuOption("> " + str, true, () -> game.sendExecServerCmd(finalI)));
         };
 
-        options.add(new MenuOption(getString(R.string.game_menu_cancel), null));
-
-        showMenuDialog(getString(R.string.game_menu_server_cmd), options.toArray(new MenuOption[options.size()]));
+        showMenuDialog("PC commands", options.toArray(new MenuOption[options.size()]));
     }
 
     public void showMenu(GameInputDevice device) {
+        // PocketHub Stream: a short menu for a handheld with a controller. Artemis's touch, zoom,
+        // rotation, clipboard and on-screen controller options were removed.
         List<MenuOption> options = new ArrayList<>();
 
-        options.add(new MenuOption(getString(R.string.game_menu_disconnect), game::disconnect));
-
-        options.add(new MenuOption(getString(R.string.game_menu_quit_session), game::quit));
-
-        options.add(new MenuOption(getString(R.string.game_menu_upload_clipboard), true,
-                () -> game.sendClipboard(true)));
-
-        options.add(new MenuOption(getString(R.string.game_menu_fetch_clipboard), true,
-                () -> game.getClipboard(0)));
-
-        options.add(new MenuOption(getString(R.string.game_menu_server_cmd), true,
-                () -> {
-                    ArrayList<String> serverCmds = game.getServerCmds();
-                    if (serverCmds.isEmpty()) {
-                        int themeResId = game.getApplicationInfo().theme;
-                        Context themedContext = new ContextThemeWrapper(dialogScreenContext, themeResId);
-                        new AlertDialog.Builder(themedContext)
-                                .setTitle(R.string.game_dialog_title_server_cmd_empty)
-                                .setMessage(R.string.game_dialog_message_server_cmd_empty)
-                                .show();
-                    } else {
-                        hideMenu();
-                        this.showServerCmd(serverCmds);
-                    }
-                }));
-
-        options.add(new MenuOption(getString(R.string.game_menu_toggle_keyboard), true,
-                game::toggleKeyboard));
-
-        options.add(new MenuOption(getString(game.isZoomModeEnabled() ? R.string.game_menu_disable_zoom_mode : R.string.game_menu_enable_zoom_mode), true,
-                game::toggleZoomMode));
-
-        if (dialogScreenContext == game) {
-            options.add(new MenuOption(getString(R.string.game_menu_rotate_screen), true,
-                    game::rotateScreen));
+        options.add(new MenuOption("Resume", null));
+        options.add(new MenuOption("Keyboard", true, game::toggleKeyboard));
+        options.add(new MenuOption("Send keys", () -> {
+            hideMenu();
+            showSpecialKeysMenu();
+        }));
+        if (game.allowChangeMouseMode) {
+            options.add(new MenuOption("Mouse mode", true, () -> game.selectMouseMode(dialogScreenContext)));
         }
+        options.add(new MenuOption("Stream stats on or off", true, game::toggleHUD));
+        ArrayList<String> serverCmds = game.getServerCmds();
+        if (serverCmds != null && !serverCmds.isEmpty()) {
+            options.add(new MenuOption("PC commands", () -> {
+                hideMenu();
+                showServerCmd(serverCmds);
+            }));
+        }
+        if (device != null) {
+            options.addAll(device.getGameMenuOptions());
+        }
+        options.add(new MenuOption("Back to PocketHub (game keeps running)", game::disconnect));
+        options.add(new MenuOption("Quit game", game::quit));
 
-        options.add(new MenuOption(getString(R.string.game_menu_advanced), true,
-                () -> showAdvancedMenu(device)));
-
-        options.add(new MenuOption(getString(R.string.game_menu_cancel), null));
-
-        showMenuDialog(getString(R.string.quick_menu_title), options.toArray(new MenuOption[options.size()]));
+        showMenuDialog("Stream", options.toArray(new MenuOption[options.size()]));
     }
 
     @Override

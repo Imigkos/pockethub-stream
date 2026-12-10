@@ -14,7 +14,7 @@ Copyright in all of the above stays with its authors: Cameron Gutman and the Moo
 
 ## What was changed from upstream
 
-Only what it takes to run the code as a library inside PocketHub. The C sources are unmodified; the one Java change is in `Game.java` (item 4).
+Only what it takes to run the code as a library inside PocketHub. The C sources are unmodified; the Java changes are items 4 and 5.
 
 1. **Build file.** Artemis's `app/build.gradle` became `build.gradle.kts` for an Android *library*. Only the non-root flavour is kept (no `evdev_reader`). `BuildConfig.APPLICATION_ID`, `VERSION_NAME` and `ROOT_BUILD`, which an app module generates, are declared by hand. ABIs are limited to `arm64-v8a` (the handheld) and `x86_64` (the CI emulator).
 2. **Manifest.**
@@ -25,6 +25,7 @@ Only what it takes to run the code as a library inside PocketHub. The C sources 
    - Artemis's file provider is declared as `com.pockethub.stream.StreamFileProvider`, an empty subclass of androidx's `FileProvider` (the only Java file added). PocketHub already declares androidx's class, and a manifest can declare each provider class only once. The authority is unchanged.
 3. **Removed from the app.** PocketHub's own manifest removes Artemis's PC list, app grid, settings, profiles, help, debug, discovery, computer manager, shortcut, keyboard service and poster provider with `tools:node="remove"`. The classes are still compiled; nothing can open them.
 4. **`Game.java`.** A `PocketHubHosted` intent extra hides Artemis's "Establishing connection" progress dialog (PocketHub draws its own connecting screen) and a public `connectionStage` field reports the current connection stage to it. Two `spinner` calls gained null checks. Search for `PocketHub` in the file.
+5. **Trimmed for a handheld.** `GameMenu.java` draws its menus in the stream screen's PocketHub theme and offers a short list (the advanced touch menu is gone, and the send-keys list is shorter). The AI 3D mode is removed: `Stereo3DRenderer.java`, `ReflectivePaddingInt8Minimal.java` and the MiDaS model are deleted, `StreamContainer` always uses a plain `SurfaceView`, and the LiteRT, OpenCV, MPAndroidChart and SearchPreference dependencies are dropped. The app keeps English resources only.
 5. **Not copied:** the `root` flavour, Artemis's unit tests, Play Store and F-Droid metadata, and the launcher icon source image.
 
 ## Why the whole client was copied and not just `nvstream` and `binding`

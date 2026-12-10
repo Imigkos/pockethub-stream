@@ -14,6 +14,8 @@ android {
         versionCode = providers.gradleProperty("pocketVersionCode").orElse("1").get().toInt()
         versionName = providers.gradleProperty("pocketVersionName").orElse("0.6.0").get()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // English only: drops the upstream client's 30-odd translations from the APK.
+        resourceConfigurations += "en"
     }
     buildFeatures { compose = true; buildConfig = false }
     compileOptions {

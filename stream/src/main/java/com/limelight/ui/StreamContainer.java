@@ -2,7 +2,6 @@ package com.limelight.ui;
 
 import android.content.Context;
 import android.graphics.PixelFormat;
-import android.opengl.GLSurfaceView;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.Surface;
@@ -16,14 +15,13 @@ import android.widget.FrameLayout;
 import com.limelight.Game;
 import com.limelight.LimeLog;
 import com.limelight.preferences.PreferenceConfiguration;
-import com.limelight.utils.Stereo3DRenderer;
 
 /**
  * A container that manages different stream display modes and now correctly
  * handles all input callbacks, aspect ratio scaling, and a robust surface lifecycle.
- * It uses SurfaceView for 2D and GLSurfaceView for both 3D modes.
+ * PocketHub Stream: Artemis's AI 3D modes were removed, so this is always a plain 2D SurfaceView.
  */
-public class StreamContainer extends FrameLayout implements SurfaceHolder.Callback, Stereo3DRenderer.OnSurfaceReadyListener {
+public class StreamContainer extends FrameLayout implements SurfaceHolder.Callback {
 
     public interface InputCallbacks {
         boolean handleKeyUp(KeyEvent event);
@@ -41,7 +39,6 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
 
     private Game game;
     private PreferenceConfiguration prefConfig;
-    private Stereo3DRenderer mStereoRenderer;
 
     private SurfaceView mSurfaceView;
     private Surface mCurrentSurface;
@@ -69,9 +66,7 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
 
         this.game = game;
         this.prefConfig = prefConfig;
-        this.renderMode = mapIntToStreamMode(prefConfig.renderMode);
-
-        Stereo3DRenderer.isMovieMode = renderMode == StreamMode.MODE_AI_3D_MOVIE;
+        this.renderMode = StreamMode.MODE_2D;
 
         isSurfaceReady = false;
         mCurrentSurface = null;
@@ -82,16 +77,6 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         // Always craete a surface view as a Workaround for the sizing issue of GLSurfaceView
         mSurfaceView = new SurfaceView(context);
         addView(mSurfaceView, childParams);
-
-        if (renderMode != StreamMode.MODE_2D) {
-            GLSurfaceView glSurfaceView = new GLSurfaceView(context);
-            glSurfaceView.setEGLContextClientVersion(3);
-            mStereoRenderer = new Stereo3DRenderer(glSurfaceView, this, context, prefConfig);
-            glSurfaceView.setRenderer(mStereoRenderer);
-            glSurfaceView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
-            mSurfaceView = glSurfaceView;
-            addView(mSurfaceView, childParams);
-        }
 
         mSurfaceView.getHolder().addCallback(this);
         if (mSurfaceView.getHolder().getSurface() != null && mSurfaceView.getHolder().getSurface().isValid()) {
@@ -250,24 +235,11 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         if (renderMode == StreamMode.MODE_2D) {
             isSurfaceReady = false;
             mCurrentSurface = null;
-        } else if (mStereoRenderer != null) {
-            mStereoRenderer.onSurfaceDestroyed();
         }
 
         game.surfaceDestroyed(holder);
     }
 
-    @Override
-    public void onStereo3DSurfaceReady(Surface surface) {
-        if (renderMode != StreamMode.MODE_2D) {
-            mCurrentSurface = surface;
-            notifySurfaceReady();
-        }
-    }
-
     public void onDestroy() {
-        if (mStereoRenderer != null) {
-            mStereoRenderer.onSurfaceDestroyed();
-        }
     }
 }

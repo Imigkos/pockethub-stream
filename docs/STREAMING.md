@@ -39,17 +39,11 @@ The PC is the one in **Settings › Connection › PC & network setup**: the Apo
 | Bitrate | Auto, 5–150 Mbps | Auto |
 | Custom bitrate | Any whole number from 1 to 500 Mbps, typed | — |
 | Video codec | Auto, H.264, HEVC, AV1 | Auto |
-| Frame pacing | Lowest latency, Balanced, Cap FPS, Smoothest | Lowest latency |
-| Picture fit | Fit, Fill, Stretch | Fit |
-| HDR | On, Off | Off |
-| Audio | Stereo, 5.1, 7.1 | Stereo |
 | Play audio on the PC too | On, Off | Off |
-| Apollo virtual display | On, Off | Off |
-| Controller rumble, Controller motion | On, Off | On |
 | Swap A/B and X/Y | On, Off | Off |
 | Stream stats | On, Off | Off |
 
-Artemis's other options (touch and mouse modes, on-screen controls, and similar) keep Artemis's defaults.
+These are fixed for the handheld and have no row: lowest-latency frame pacing, picture fit, HDR off, stereo audio, Apollo's virtual display on, and controller rumble and motion on. Artemis's other options (touch and mouse modes, on-screen controls, and similar) keep Artemis's defaults.
 
 ### Fallback to the Artemis app
 

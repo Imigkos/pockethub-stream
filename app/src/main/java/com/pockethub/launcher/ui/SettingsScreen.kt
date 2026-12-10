@@ -254,9 +254,6 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val fps = stepper(StreamQuality.FRAME_RATES, { it.streamFps }) { copy(streamFps = it) }
     val bitrate = stepper(StreamQuality.BITRATES, { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
-    val pacing = stepper(StreamQuality.PACING, { it.streamPacing }) { copy(streamPacing = it) }
-    val scale = stepper(StreamQuality.SCALING, { it.streamScale }) { copy(streamScale = it) }
-    val audio = stepper(StreamQuality.AUDIO, { it.streamAudio }) { copy(streamAudio = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
 
     Text("STREAM", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
@@ -275,16 +272,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
         hint = "1 to 500, such as 35")
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec)
-    SettingsAction("Frame pacing", "Lowest latency shows frames as soon as they arrive. Smoothest waits for the screen and adds a little delay.",
-        { pacing(1) }, value = StreamQuality.pacingLabel(config.streamPacing), onAdjust = pacing)
-    SettingsAction("Picture fit", "Fit keeps the whole picture, Fill crops to the screen, Stretch fills it without cropping.",
-        { scale(1) }, value = StreamQuality.scaleLabel(config.streamScale), onAdjust = scale)
-    ToggleSetting("HDR", "Streams in HDR when the PC and this screen support it.", config.streamHdr) { on -> set { it.copy(streamHdr = on) } }
-    SettingsAction("Audio", "Surround needs headphones or speakers that support it.", { audio(1) }, value = StreamQuality.audioLabel(config.streamAudio), onAdjust = audio)
     ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio) { on -> set { it.copy(streamHostAudio = on) } }
-    ToggleSetting("Apollo virtual display", "Apollo makes a screen for the stream at this resolution instead of using the PC's monitor.", config.streamVirtualDisplay) { on -> set { it.copy(streamVirtualDisplay = on) } }
-    ToggleSetting("Controller rumble", "Vibration from the game.", config.streamRumble) { on -> set { it.copy(streamRumble = on) } }
-    ToggleSetting("Controller motion", "Sends the controller's gyro to the PC for games that use it.", config.streamMotion) { on -> set { it.copy(streamMotion = on) } }
     ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons) { on -> set { it.copy(streamFlipButtons = on) } }
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> set { it.copy(streamStats = on) } }
 }

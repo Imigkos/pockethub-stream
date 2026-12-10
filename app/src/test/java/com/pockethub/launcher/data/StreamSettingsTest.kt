@@ -16,8 +16,7 @@ class StreamSettingsTest {
 
     @Test fun streamChoicesSurviveSaving() {
         val chosen = HubSettings(streamResolution = "2400x1080", streamFps = 0, streamBitrateMbps = 35, streamStats = true, streamWithArtemisApp = true,
-            streamCodec = "forceh265", streamPacing = "smoothness", streamScale = "fill", streamHdr = true, streamAudio = "71",
-            streamHostAudio = true, streamVirtualDisplay = true, streamRumble = false, streamMotion = false, streamFlipButtons = true)
+            streamCodec = "forceh265", streamHostAudio = true, streamFlipButtons = true)
         assertEquals(chosen, HubSettings.fromJson(chosen.json()))
     }
 

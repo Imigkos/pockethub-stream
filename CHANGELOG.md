@@ -9,10 +9,13 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ### Changed
 - **PC games stream inside PocketHub.** Playing a PC game or the Desktop wakes the PC as before, then streams it with the built-in client instead of opening the Artemis app. The PC is the one in Settings; the first stream shows a one-time PIN on the launch screen to enter in Apollo.
 - **One app.** Artemis's PC list, app grid, stream settings, profiles, help and discovery screens are gone. The stream screen, its menu and its messages use your PocketHub theme, the launch screen stays up while the stream connects, and the stream fades in with PocketHub's ready sound and fades back out.
+- **In-stream menu.** Shorter and drawn in your theme, with large rows and a focus ring for the D-pad: Resume, Keyboard, Send keys, Mouse mode, Stream stats, PC commands, Back to PocketHub and Quit game. Artemis's touch, zoom, rotation, clipboard and on-screen controller options are gone.
+- **Waking screen.** The wake strip names each step (looking for the PC, waking it, waiting for it to boot, starting the game), counts the seconds and shows a four-step track.
+- **Smaller app.** Artemis's AI 3D mode is removed, with its depth model, TensorFlow Lite and OpenCV, as are two unused libraries and every language but English.
 - The trial entry in Settings › Advanced is gone. **Open Artemis** leaves the quick menu unless the fallback below is on.
 
 ### Added
-- **Stream settings** in Settings › Connection: resolution (Native, presets or a custom size), frame rate (Native or 30–144), bitrate (Auto, presets or a custom value), video codec, frame pacing, picture fit, HDR, audio, PC audio, Apollo virtual display, rumble, motion, swapped face buttons and stream stats.
+- **Stream settings** in Settings › Connection: resolution (Native, presets or a custom size), frame rate (Native or 30–144), bitrate (Auto, presets or a custom value), video codec, PC audio, swapped face buttons and stream stats. Frame pacing (lowest latency), picture fit, HDR (off), audio (stereo), Apollo's virtual display, rumble and motion are fixed for the handheld.
 - **Updates from GitHub.** Settings › Updates checks PocketHub Stream's public GitHub releases, downloads the APK, verifies its size, SHA-256 and signing key, and installs it over the app. CI publishes a release for every green push to `main` signed with the permanent key.
 - **Stream with the Artemis app**, a fallback in Settings › Advanced › Demo & troubleshooting, off by default.
 

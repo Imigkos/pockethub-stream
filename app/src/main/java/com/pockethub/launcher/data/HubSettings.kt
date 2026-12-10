@@ -60,14 +60,7 @@ data class HubSettings(
     val streamBitrateMbps: Int = 0,
     val streamStats: Boolean = false,
     val streamCodec: String = "auto",
-    val streamPacing: String = "latency",
-    val streamScale: String = "fit",
-    val streamHdr: Boolean = false,
-    val streamAudio: String = "2",
     val streamHostAudio: Boolean = false,
-    val streamVirtualDisplay: Boolean = false,
-    val streamRumble: Boolean = true,
-    val streamMotion: Boolean = true,
     val streamFlipButtons: Boolean = false,
     /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
     val streamWithArtemisApp: Boolean = false
@@ -100,9 +93,7 @@ data class HubSettings(
         put("navigationSounds", navigationSounds)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
-        put("streamCodec", streamCodec); put("streamPacing", streamPacing); put("streamScale", streamScale); put("streamHdr", streamHdr)
-        put("streamAudio", streamAudio); put("streamHostAudio", streamHostAudio); put("streamVirtualDisplay", streamVirtualDisplay)
-        put("streamRumble", streamRumble); put("streamMotion", streamMotion); put("streamFlipButtons", streamFlipButtons)
+        put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -123,12 +114,7 @@ data class HubSettings(
                 j.optInt("streamBitrateMbps", 0).takeIf { StreamQuality.validBitrate(it) } ?: 0,
                 j.optBoolean("streamStats", false), streamWithArtemisApp = j.optBoolean("streamWithArtemisApp", false),
                 streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
-                streamPacing = j.optString("streamPacing").takeIf { it in StreamQuality.PACING } ?: "latency",
-                streamScale = j.optString("streamScale").takeIf { it in StreamQuality.SCALING } ?: "fit",
-                streamHdr = j.optBoolean("streamHdr", false),
-                streamAudio = j.optString("streamAudio").takeIf { it in StreamQuality.AUDIO } ?: "2",
-                streamHostAudio = j.optBoolean("streamHostAudio", false), streamVirtualDisplay = j.optBoolean("streamVirtualDisplay", false),
-                streamRumble = j.optBoolean("streamRumble", true), streamMotion = j.optBoolean("streamMotion", true),
+                streamHostAudio = j.optBoolean("streamHostAudio", false),
                 streamFlipButtons = j.optBoolean("streamFlipButtons", false))
         }.getOrDefault(HubSettings())
     }
@@ -143,9 +129,6 @@ object StreamQuality {
     val FRAME_RATES = listOf(0, 30, 60, 90, 120, 144)
     val BITRATES = listOf(0, 5, 10, 15, 20, 30, 40, 50, 80, 100, 150)
     val CODECS = listOf("auto", "neverh265", "forceh265", "forceav1")
-    val PACING = listOf("latency", "balanced", "cap-fps", "smoothness")
-    val SCALING = listOf("fit", "fill", "stretch")
-    val AUDIO = listOf("2", "51", "71")
     private val SIZE = Regex("(\\d{3,4})x(\\d{3,4})")
 
     fun validResolution(value: String) = value == NATIVE || SIZE.matchEntire(value)?.destructured?.let { (w, h) -> w.toInt() in 320..7680 && h.toInt() in 240..4320 } == true
@@ -171,9 +154,6 @@ object StreamQuality {
     fun fpsLabel(fps: Int) = if (fps == 0) "Native" else "$fps fps"
     fun bitrateLabel(mbps: Int) = if (mbps == 0) "Auto" else "$mbps Mbps"
     fun codecLabel(value: String) = when (value) { "neverh265" -> "H.264"; "forceh265" -> "HEVC"; "forceav1" -> "AV1"; else -> "Auto" }
-    fun pacingLabel(value: String) = when (value) { "balanced" -> "Balanced"; "cap-fps" -> "Cap FPS"; "smoothness" -> "Smoothest"; else -> "Lowest latency" }
-    fun scaleLabel(value: String) = when (value) { "fill" -> "Fill"; "stretch" -> "Stretch"; else -> "Fit" }
-    fun audioLabel(value: String) = when (value) { "51" -> "5.1 surround"; "71" -> "7.1 surround"; else -> "Stereo" }
     /** ◀▶ on a row: a custom value not in [options] steps from the start of the list. */
     fun <T> step(options: List<T>, current: T, by: Int): T {
         val at = options.indexOf(current)
