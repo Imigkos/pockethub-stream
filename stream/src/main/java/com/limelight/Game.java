@@ -270,6 +270,68 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // PocketHub: set when PocketHub starts the stream. PocketHub then draws its own connecting screen,
     // so Artemis's progress dialog stays hidden; connectionStage tells that screen what is happening.
     public static final String EXTRA_HOSTED_BY_POCKETHUB = "PocketHubHosted";
+    /** PocketHub Stream: the route PocketHub used (HOME or REMOTE), recorded with the session's stats. */
+    public static final String EXTRA_ROUTE = "PocketHubRoute";
+    /** PocketHub Stream: finished sessions waiting to be sent to hserver, one JSON object per line. */
+    public static final String SESSION_STATS_FILE = "stream-sessions.jsonl";
+    private final Handler statsHandler = new Handler(Looper.getMainLooper());
+    private long sessionStartMs;
+    private long rttSum;
+    private int rttCount;
+    private int rttPeak;
+    private int lastTerminationCode;
+    private final Runnable rttSampler = new Runnable() {
+        @Override
+        public void run() {
+            if (!connected) return;
+            int rtt = (int) (MoonBridge.getEstimatedRttInfo() >> 32);
+            if (rtt > 0) { rttSum += rtt; rttCount++; rttPeak = Math.max(rttPeak, rtt); }
+            statsHandler.postDelayed(this, 2000);
+        }
+    };
+
+    /** PocketHub Stream: appends this session's numbers for PocketHub to send to hserver later. */
+    private void recordSessionStats() {
+        if (!getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false) || sessionStartMs == 0 || decoderRenderer == null) return;
+        try {
+            int[] t = decoderRenderer.getSessionTotals();
+            int format = decoderRenderer.getActiveVideoFormat();
+            String codec = (format & MoonBridge.VIDEO_FORMAT_MASK_H264) != 0 ? "H.264" : (format & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0 ? "HEVC"
+                    : (format & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0 ? "AV1" : "unknown";
+            org.json.JSONObject row = new org.json.JSONObject()
+                    .put("schema", 1)
+                    .put("startedAt", new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT) {{ setTimeZone(java.util.TimeZone.getTimeZone("UTC")); }}.format(new Date(sessionStartMs)))
+                    .put("durationSec", (System.currentTimeMillis() - sessionStartMs) / 1000)
+                    .put("game", appName == null ? "" : appName)
+                    .put("resolution", prefConfig.width + "x" + prefConfig.height)
+                    .put("fps", prefConfig.fps)
+                    .put("bitrateKbps", prefConfig.bitrate)
+                    .put("codec", codec)
+                    .put("hdr", (format & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0)
+                    .put("network", getIntent().getStringExtra(EXTRA_ROUTE) == null ? "unknown" : getIntent().getStringExtra(EXTRA_ROUTE))
+                    .put("rttAvgMs", rttCount == 0 ? 0 : rttSum / rttCount)
+                    .put("rttPeakMs", rttPeak)
+                    .put("endToEndAvgMs", decoderRenderer.getAverageEndToEndLatency())
+                    .put("decodeAvgMs", decoderRenderer.getAverageDecoderLatency())
+                    .put("hostLatencyAvgMs", t[5] / 10.0)
+                    .put("hostLatencyPeakMs", t[6] / 10.0)
+                    .put("framesTotal", t[0])
+                    .put("framesReceived", t[1])
+                    .put("framesRendered", t[2])
+                    .put("framesLostNetwork", t[3])
+                    .put("networkLossEvents", t[4])
+                    .put("framesDroppedDecoder", Math.max(0, t[1] - t[2]))
+                    .put("endCode", lastTerminationCode)
+                    .put("device", Build.MODEL);
+            try (java.io.FileWriter out = new java.io.FileWriter(new java.io.File(getFilesDir(), SESSION_STATS_FILE), true)) {
+                out.write(row.toString());
+                out.write('\n');
+            }
+        } catch (Exception e) {
+            LimeLog.warning("PocketHub: couldn't record stream stats: " + e);
+        }
+        sessionStartMs = 0;
+    }
     /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
     public static final String PREF_MENU_KEY = "pockethub_menu_key";
     private int menuKeyCode;
@@ -3474,6 +3536,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        statsHandler.removeCallbacks(rttSampler);
+        if (connected) recordSessionStats();
         if (connecting || connected) {
             connecting = connected = false;
             updatePipAutoEnter();
@@ -3606,6 +3670,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;
                     LimeLog.severe("Connection terminated: " + errorCode);
+                    lastTerminationCode = errorCode;
                     stopConnection();
 
                     // Display the error dialog if it was an unexpected termination.
@@ -3710,6 +3775,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 connected = true;
                 connecting = false;
                 updatePipAutoEnter();
+                sessionStartMs = System.currentTimeMillis();
+                statsHandler.postDelayed(rttSampler, 2000);
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone

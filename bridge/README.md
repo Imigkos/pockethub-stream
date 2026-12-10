@@ -63,3 +63,9 @@ Token authentication over plain HTTP relies on the private network; over Tailsca
 `node --test bridge/test/*.test.mjs` exercises the production handler without sockets or real wake requests. To additionally test real HTTP on an unrestricted machine, set `POCKET_TEST_HTTP=true` first. Live UpSnap compatibility and phone installer behaviour need their own tests.
 
 To stop the optional service later: `docker compose down` from this directory. This retains `.env` and `/data`, and does not affect the existing UpSnap service.
+
+## Stream stats
+
+PocketHub Stream sends one record per finished stream to `POST /v1/stream-stats`, using the update read token: game, resolution, frame rate, bitrate, codec, Home or Remote route, round-trip and end-to-end latency, decode time, host latency, frames lost on the network and dropped by the decoder, duration and how it ended. The handheld keeps unsent sessions and sends them the next time PocketHub opens with hserver reachable.
+
+Records are appended to `data/stream-stats/sessions.jsonl` (capped at 20 MB; move the file aside to start a new one). Read them back with `GET /v1/stream-stats?limit=500` and the read token. No new settings are needed: rebuild and restart the container.

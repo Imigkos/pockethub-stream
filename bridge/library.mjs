@@ -91,7 +91,7 @@ async function readBody(request, limit) {
   if (total !== declared) throw failure(400, 'Body is shorter than its Content-Length');
   return Buffer.concat(chunks);
 }
-async function readJson(request, limit) {
+export async function readJson(request, limit) {
   try { return JSON.parse((await readBody(request, limit)).toString('utf8')); }
   catch (error) { throw error.status ? error : failure(400, 'Body is not valid JSON'); }
 }

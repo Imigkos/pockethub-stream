@@ -2199,6 +2199,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return capabilities;
     }
 
+    /**
+     * PocketHub Stream: whole-session frame counts for the stats sent to hserver:
+     * {total, received, rendered, lost on the network, loss events, average host latency x10, peak host latency x10}.
+     */
+    public int[] getSessionTotals() {
+        VideoStats g = globalVideoStats;
+        int hostAvg = g.framesWithHostProcessingLatency == 0 ? 0 : g.totalHostProcessingLatency / g.framesWithHostProcessingLatency;
+        return new int[] { g.totalFrames, g.totalFramesReceived, g.totalFramesRendered, g.framesLost, g.frameLossEvents, hostAvg, g.maxHostProcessingLatency };
+    }
+
     public int getAverageEndToEndLatency() {
         if (globalVideoStats.totalFramesReceived == 0) {
             return 0;

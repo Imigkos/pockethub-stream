@@ -11,6 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
 import { AutoPublisher, autoConfigFromEnv } from './auto-publisher.mjs';
 import { libraryRoutes } from './library.mjs';
+import { statsRoutes } from './stats.mjs';
 
 const PACKAGE = 'com.pockethub.launcher';
 const MAX_APK = 150 * 1024 * 1024;
@@ -115,11 +116,13 @@ export function createPocketServer(config, { requestUpstream = upstream, publish
   let waking = false;
   let lastWake = -Infinity;
   const library = libraryRoutes(config, { bearerMatches, send });
+  const stats = statsRoutes(config, { bearerMatches, send });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
     let temp;
     try {
       const route = request.url;
       if (await library(request, response, route)) return;
+      if (await stats(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
       if (request.method === 'GET' && route === '/v1/publishing') {
         if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
