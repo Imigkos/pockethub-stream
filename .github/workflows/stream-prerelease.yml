@@ -1,7 +1,8 @@
 name: PocketHub Stream pre-release
 
-# Push a tag named stream-preview-r<run id> to publish the preview APK that the
-# "Android checks and APK" run <run id> built as a GitHub pre-release.
+# Create a tag named stream-preview-r<run id> (for example by drafting a release on
+# GitHub) to publish the preview APK that the "Android checks and APK" run <run id>
+# built, as a GitHub pre-release.
 on:
   push:
     tags: ['stream-preview-r*']
@@ -48,5 +49,12 @@ jobs:
 
           SHA-256 of the APK: \`$digest\`
           EOF
-          gh release create "$TAG" PocketHubStream-preview.apk --repo "$GITHUB_REPOSITORY" \
-            --prerelease --title "PocketHub Stream preview (run $run_id)" --notes-file notes.md
+          title="PocketHub Stream preview (run $run_id)"
+          # The tag may come from a release drafted on GitHub; then fill that release in.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" PocketHubStream-preview.apk --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --prerelease --title "$title" --notes-file notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" PocketHubStream-preview.apk --repo "$GITHUB_REPOSITORY" \
+              --prerelease --title "$title" --notes-file notes.md
+          fi
