@@ -13,7 +13,7 @@ Copyright in all of the above stays with its authors: Cameron Gutman and the Moo
 
 ## What was changed from upstream
 
-Only what it takes to run the code as a library inside PocketHub. The Java and C sources are unmodified.
+Only what it takes to run the code as a library inside PocketHub. The upstream Java and C sources are unmodified.
 
 1. **Build file.** Artemis's `app/build.gradle` became `build.gradle.kts` for an Android *library*. Only the non-root flavour is kept (no `evdev_reader`). `BuildConfig.APPLICATION_ID`, `VERSION_NAME` and `ROOT_BUILD`, which an app module generates, are declared by hand. ABIs are limited to `arm64-v8a` (the handheld) and `x86_64` (the CI emulator).
 2. **Manifest.**
@@ -21,6 +21,7 @@ Only what it takes to run the code as a library inside PocketHub. The Java and C
    - `PcView` has no launcher intent filter, so there is still one PocketHub Stream icon.
    - `ShortcutTrampoline` no longer opens `.art` files and `AddComputerManually` no longer opens `art://` links, so an installed Artemis keeps those.
    - Activities that relied on the application theme now name Artemis's `AppTheme` themselves.
+   - Artemis's file provider is declared as `com.pockethub.stream.StreamFileProvider`, an empty subclass of androidx's `FileProvider` (the only Java file added). PocketHub already declares androidx's class, and a manifest can declare each provider class only once. The authority is unchanged.
 3. **Not copied:** the `root` flavour, Artemis's unit tests, Play Store and F-Droid metadata, and the launcher icon source image.
 
 ## Why the whole client was copied and not just `nvstream` and `binding`
