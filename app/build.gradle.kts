@@ -73,5 +73,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    // StreamTrialTest touches com.limelight.Game, whose superclass comes from AppCompat (an implementation detail of :stream).
+    androidTestImplementation("androidx.appcompat:appcompat:1.7.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
