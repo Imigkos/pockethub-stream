@@ -89,6 +89,16 @@ class StreamTrialTest {
         note("Host apps: ${apps.joinToString { it.appName }}")
         val app = apps.firstOrNull { it.appName.equals(appName, ignoreCase = true) } ?: apps.first()
 
+        // The stream screen lists the device's video decoders on its main thread. Right after the
+        // emulator boots, the media service can take minutes to answer, so wait for it here.
+        val codecs = arrayOfNulls<Int>(1)
+        val probe = thread(name = "codec-probe") {
+            codecs[0] = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos.size
+        }
+        probe.join(180_000)
+        assertNotNull("Media codec service did not answer within 180 s. Log:\n$log", codecs[0])
+        note("Media codecs available: ${codecs[0]}")
+
         // 3. Start the copied stream screen exactly as Artemis's own launcher does.
         val intent = Intent(context, Game::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(Game.EXTRA_HOST, host).putExtra(Game.EXTRA_PORT, NvHTTP.DEFAULT_HTTP_PORT)

@@ -360,6 +360,15 @@ jobs:
             -e streamHost 10.0.2.2 -e hostUser "$HOST_USER" -e hostPassword "$HOST_PASSWORD" -e streamSeconds 60 \
             com.pockethub.stream.test/androidx.test.runner.AndroidJUnitRunner > "$RUNNER_TEMP/stream-trial.raw" || echo "Instrumentation ended with $?"
           tr -d '\r' < "$RUNNER_TEMP/stream-trial.raw" | tee "$RUNNER_TEMP/stream-trial.log"
+          if ! grep -q '^OK (1 test)' "$RUNNER_TEMP/stream-trial.log"; then
+            echo '--- app main thread at failure'
+            pid=$(adb shell pidof com.pockethub.stream | tr -d '\r' || true)
+            if [ -n "$pid" ]; then
+              adb root > /dev/null 2>&1 || true; sleep 2
+              adb shell kill -3 "$pid" || true; sleep 3
+              adb shell 'cat $(ls -t /data/anr/* | head -1)' 2>/dev/null | tr -d '\r' | sed -n '/^"main"/,/^$/p' | head -60 || true
+            fi
+          fi
           adb logcat -d > "$RUNNER_TEMP/stream-logcat.txt" || true
           adb exec-out screencap -p > "$RUNNER_TEMP/stream-screen.png" || true
           echo '--- test notes and streaming log (logcat)'
