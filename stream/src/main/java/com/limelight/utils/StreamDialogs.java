@@ -178,13 +178,12 @@ public final class StreamDialogs {
             return;
         }
         Activity activity = activity(context);
-        if (activity == null || activity.isFinishing()) {
-            StreamDialogs.notice(context.getApplicationContext(), message, true);
-            return;
-        }
-        ViewGroup root = (ViewGroup) activity.findViewById(android.R.id.content);
+        ViewGroup root = activity == null || activity.isFinishing() ? null : (ViewGroup) activity.findViewById(android.R.id.content);
         if (root == null) {
-            StreamDialogs.notice(activity, message, true);
+            // No stream window to draw in (the stream is closing, or this came from a service): a system toast.
+            // Calling notice() again here would recurse forever, since the context still has no window.
+            android.widget.Toast.makeText(context.getApplicationContext(), message,
+                    longer ? android.widget.Toast.LENGTH_LONG : android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
 
