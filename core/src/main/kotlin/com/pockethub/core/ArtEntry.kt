@@ -5,7 +5,7 @@ import java.util.UUID
 data class ArtEntry(val hostUuid: String?, val hostName: String?, val appUuid: String?, val appId: Int?, val appName: String?) {
     val title: String get() = appName ?: "PC game"
 
-    /** The same line-based format Apollo exports and Artemis reads; parse(toArt()) round-trips. */
+    /** The line-based launcher format Apollo exports; parse(toArt()) round-trips. */
     fun toArt(): String = buildString {
         hostUuid?.let { append("[host_uuid] ").append(it).append('\n') }
         hostName?.let { append("[host_name] ").append(it).append('\n') }

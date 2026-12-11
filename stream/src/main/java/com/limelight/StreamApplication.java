@@ -5,7 +5,8 @@ import android.widget.Toast;
 
 import com.limelight.profiles.ProfilesManager;
 
-public class ArtemisApplication extends Application {
+/** Loads the stream client's saved settings profile when the app starts. */
+public class StreamApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();

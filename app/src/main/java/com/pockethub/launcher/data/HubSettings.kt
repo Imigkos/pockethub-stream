@@ -67,9 +67,7 @@ data class HubSettings(
     /** The last custom resolution typed (WIDTHxHEIGHT), kept as its own choice on the Resolution row; blank for none. */
     val streamCustomResolution: String = "",
     /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
-    val streamCustomBitrate: Int = 0,
-    /** Hidden fallback: hand games to the separate Artemis app instead of streaming in PocketHub. */
-    val streamWithArtemisApp: Boolean = false
+    val streamCustomBitrate: Int = 0
 ) {
     val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
     val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
@@ -99,7 +97,7 @@ data class HubSettings(
         put("navigationSounds", navigationSounds)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamCustomResolution", streamCustomResolution); put("streamCustomBitrate", streamCustomBitrate)
-        put("streamStats", streamStats); put("streamWithArtemisApp", streamWithArtemisApp)
+        put("streamStats", streamStats)
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
     }.toString()
     companion object {
@@ -119,7 +117,7 @@ data class HubSettings(
                 j.optString("streamResolution", StreamQuality.DEFAULT_RESOLUTION).takeIf { StreamQuality.validResolution(it) } ?: StreamQuality.DEFAULT_RESOLUTION,
                 j.optInt("streamFps", StreamQuality.DEFAULT_FPS).takeIf { it in StreamQuality.FRAME_RATES } ?: StreamQuality.DEFAULT_FPS,
                 j.optInt("streamBitrateMbps", 0).takeIf { StreamQuality.validBitrate(it) } ?: 0,
-                j.optBoolean("streamStats", false), streamWithArtemisApp = j.optBoolean("streamWithArtemisApp", false),
+                j.optBoolean("streamStats", false),
                 streamCodec = j.optString("streamCodec").takeIf { it in StreamQuality.CODECS } ?: "auto",
                 streamHostAudio = j.optBoolean("streamHostAudio", false),
                 streamFlipButtons = j.optBoolean("streamFlipButtons", false),

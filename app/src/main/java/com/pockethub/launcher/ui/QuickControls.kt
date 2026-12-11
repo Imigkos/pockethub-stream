@@ -47,7 +47,6 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
             SettingsAction("PC power", "Sleep, restart or shut down the PC", { power = true }, enabled = !wake.busy)
             SettingsAction("Tailscale", "Connection controls", tailscale)
             SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true })
-            if (config.streamWithArtemisApp) SettingsAction("Open Artemis", "Streaming client", { dismiss(); model.action { model.external.openPackage(ExternalApps.ARTEMIS_PACKAGE) } })
             SettingsAction("Settings", "All console and device options", settings)
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })

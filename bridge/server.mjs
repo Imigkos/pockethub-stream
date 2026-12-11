@@ -2,19 +2,12 @@ import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { timingSafeEqual } from 'node:crypto';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
-import { AutoPublisher, autoConfigFromEnv } from './auto-publisher.mjs';
 import { libraryRoutes } from './library.mjs';
 import { statsRoutes } from './stats.mjs';
 
-const PACKAGE = 'com.pockethub.launcher';
-const MAX_APK = 150 * 1024 * 1024;
 const privateAddresses = new net.BlockList();
 for (const [address, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16]]) privateAddresses.addSubnet(address, bits, 'ipv4');
 for (const [address, bits] of [['fc00::', 7], ['fe80::', 10]]) privateAddresses.addSubnet(address, bits, 'ipv6');
@@ -34,7 +27,6 @@ export function configFromEnv(env = process.env) {
   const config = {
     dataDir: resolve(env.DATA_DIR || './data'),
     readToken: env.READ_TOKEN || '',
-    publishToken: env.PUBLISH_TOKEN || '',
     wakeToken: env.WAKE_TOKEN || '',
     libraryToken: env.LIBRARY_TOKEN || '',
     wakeEnabled: env.WAKE_ENABLED === 'true',
@@ -44,11 +36,10 @@ export function configFromEnv(env = process.env) {
     targetId: env.UPSNAP_DEVICE_ID || '',
     configuredVersion: env.UPSNAP_VERSION || 'not recorded',
   };
-  if ([config.readToken, config.publishToken].some(t => t.length < 32)) throw new Error('READ_TOKEN and PUBLISH_TOKEN must each contain at least 32 characters');
-  if (config.readToken === config.publishToken) throw new Error('Read and publish tokens must be different');
-  if (config.libraryToken && (config.libraryToken.length < 32 || [config.readToken, config.publishToken, config.wakeToken].includes(config.libraryToken))) throw new Error('LIBRARY_TOKEN must be at least 32 characters and different from other tokens');
+  if (config.readToken.length < 32) throw new Error('READ_TOKEN must contain at least 32 characters');
+  if (config.libraryToken && (config.libraryToken.length < 32 || [config.readToken, config.wakeToken].includes(config.libraryToken))) throw new Error('LIBRARY_TOKEN must be at least 32 characters and different from other tokens');
   if (config.wakeEnabled) {
-    if (config.wakeToken.length < 32 || [config.readToken, config.publishToken, config.libraryToken].includes(config.wakeToken)) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
+    if (config.wakeToken.length < 32 || [config.readToken, config.libraryToken].includes(config.wakeToken)) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(config.targetId)) throw new Error('Configure one fixed UPSNAP_DEVICE_ID');
     if (!config.upsnapIdentity || !config.upsnapPassword) throw new Error('Configure ordinary UpSnap user credentials');
     const url = new URL(config.upsnapUrl);
@@ -99,97 +90,17 @@ function send(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   response.end(JSON.stringify(value));
 }
-async function loadRelease(config) {
-  try {
-    const release = JSON.parse(await readFile(join(config.dataDir, 'latest.json'), 'utf8'));
-    if (release.packageId !== PACKAGE || !Number.isSafeInteger(release.versionCode) || !/^[a-f0-9]{64}$/.test(release.sha256)) throw new Error('Invalid release metadata');
-    return release;
-  } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  }
-}
-function releaseFile(config, release) { return join(config.dataDir, 'releases', `${release.versionCode}-${release.sha256}.apk`); }
-
-export function createPocketServer(config, { requestUpstream = upstream, publishingStatus = () => ({ enabled: false }) } = {}) {
-  let publishing = false;
+export function createPocketServer(config, { requestUpstream = upstream } = {}) {
   let waking = false;
   let lastWake = -Infinity;
   const library = libraryRoutes(config, { bearerMatches, send });
   const stats = statsRoutes(config, { bearerMatches, send });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
-    let temp;
     try {
       const route = request.url;
       if (await library(request, response, route)) return;
       if (await stats(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
-      if (request.method === 'GET' && route === '/v1/publishing') {
-        if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
-        return send(response, 200, publishingStatus());
-      }
-      if (request.method === 'GET' && route === '/v1/update') {
-        if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
-        const release = await loadRelease(config);
-        if (!release) throw failure(404, 'No APK has been published yet');
-        return send(response, 200, release);
-      }
-      if (request.method === 'GET' && route === '/v1/apk/latest.apk') {
-        if (!bearerMatches(request, config.readToken)) throw failure(401, 'Update read token required');
-        const release = await loadRelease(config);
-        if (!release) throw failure(404, 'No APK has been published yet');
-        if (request.headers['if-match'] && request.headers['if-match'] !== `"${release.sha256}"`) throw failure(412, 'Release changed; check for updates again');
-        const file = releaseFile(config, release);
-        const info = await stat(file);
-        response.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive', 'Content-Length': info.size,
-          'Content-Disposition': 'attachment; filename="PocketHub.apk"', ETag: `"${release.sha256}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-        await pipeline(createReadStream(file), response);
-        return;
-      }
-      if (request.method === 'PUT' && route === '/v1/apk') {
-        if (!bearerMatches(request, config.publishToken)) throw failure(401, 'Publish token required');
-        if (publishing) throw failure(409, 'Another publication is in progress');
-        const rawCode = request.headers['x-version-code'];
-        const versionCode = Number(rawCode);
-        const versionName = request.headers['x-version-name'];
-        const encodedNotes = request.headers['x-release-notes-base64'] || '';
-        if (typeof encodedNotes !== 'string' || encodedNotes.length > 5340 || (encodedNotes && !/^[A-Za-z0-9+/]*={0,2}$/.test(encodedNotes))) throw failure(400, 'Invalid release notes');
-        const notesBytes = Buffer.from(encodedNotes, 'base64');
-        if (notesBytes.length > 4000 || notesBytes.toString('base64') !== encodedNotes) throw failure(400, 'Invalid release notes');
-        const sourceCommit = request.headers['x-source-commit'] || '';
-        if (typeof sourceCommit !== 'string' || (sourceCommit && !/^[a-f0-9]{40}$/.test(sourceCommit))) throw failure(400, 'Invalid source commit');
-        if (typeof rawCode !== 'string' || !/^[1-9][0-9]{0,9}$/.test(rawCode) || !Number.isSafeInteger(versionCode) || versionCode > 2100000000) throw failure(400, 'Invalid version code');
-        if (typeof versionName !== 'string' || !/^[a-zA-Z0-9._+ -]{1,64}$/.test(versionName)) throw failure(400, 'Invalid version name');
-        const length = Number(request.headers['content-length']);
-        if (!Number.isSafeInteger(length) || length < 4 || length > MAX_APK) throw failure(413, 'Send an APK with a Content-Length of 4 bytes to 150 MiB');
-        publishing = true;
-        try {
-          const previous = await loadRelease(config);
-          if (previous && versionCode <= previous.versionCode) throw failure(409, 'Version code must increase');
-          await mkdir(join(config.dataDir, 'releases'), { recursive: true });
-          temp = join(config.dataDir, `upload-${randomUUID()}.part`);
-          const digest = createHash('sha256');
-          let received = 0;
-          let magic = Buffer.alloc(0);
-          const meter = new Transform({ transform(chunk, _encoding, callback) {
-            received += chunk.length;
-            if (received > length || received > MAX_APK) return callback(failure(413, 'APK exceeds size limit'));
-            if (magic.length < 4) magic = Buffer.concat([magic, chunk]).subarray(0, 4);
-            digest.update(chunk);
-            callback(null, chunk);
-          } });
-          await pipeline(request, meter, createWriteStream(temp, { flags: 'wx', mode: 0o600 }));
-          if (received !== length || !magic.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))) throw failure(400, 'Upload is not an APK/ZIP container');
-          const release = { packageId: PACKAGE, versionCode, versionName, size: received, sha256: digest.digest('hex'), apkPath: '/v1/apk/latest.apk', changelog: notesBytes.toString('utf8'), sourceCommit };
-          await rename(temp, releaseFile(config, release));
-          temp = join(config.dataDir, `release-${randomUUID()}.part`);
-          const { writeFile } = await import('node:fs/promises');
-          await writeFile(temp, JSON.stringify(release), { mode: 0o600 });
-          await rename(temp, join(config.dataDir, 'latest.json'));
-          temp = undefined;
-          return send(response, 201, release);
-        } finally { publishing = false; }
-      }
       if (request.method === 'POST' && route === '/v1/wake') {
         if (!config.wakeEnabled) throw failure(503, 'Wake integration is disabled');
         if (!bearerMatches(request, config.wakeToken)) throw failure(401, 'Wake token required');
@@ -209,7 +120,7 @@ export function createPocketServer(config, { requestUpstream = upstream, publish
     } catch (error) {
       if (!response.headersSent && !response.destroyed) send(response, error.status || 500, { error: error.status ? error.message : 'Private service request failed' });
       else response.destroy();
-    } finally { if (temp) await rm(temp, { force: true }).catch(() => {}); }
+    }
   });
 }
 
@@ -219,18 +130,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const host = process.env.LISTEN_HOST || '127.0.0.1';
   if (!isPrivateIp(host) && !(host === '0.0.0.0' && isPrivateIp(process.env.POCKET_BIND_IP || ''))) throw new Error('Bind privately, or use the supplied Compose file with POCKET_BIND_IP');
   if (!(port >= 1 && port <= 65535)) throw new Error('Invalid PORT');
-  const source = autoConfigFromEnv();
-  const publisher = new AutoPublisher(source, { dataDir: config.dataDir, publish: async (release, apk) => {
-    const localHost = host === '0.0.0.0' ? '127.0.0.1' : host;
-    const origin = `http://${net.isIP(localHost) === 6 ? `[${localHost}]` : localHost}:${port}`;
-    const response = await fetch(origin + '/v1/apk', { method: 'PUT', signal: AbortSignal.timeout(120_000),
-      headers: { Authorization: `Bearer ${config.publishToken}`, 'Content-Type': 'application/vnd.android.package-archive',
-        'X-Version-Code': String(release.versionCode), 'X-Version-Name': release.versionName,
-        'X-Release-Notes-Base64': Buffer.from(release.changelog).toString('base64'), 'X-Source-Commit': release.commit }, body: apk });
-    if (!response.ok) throw Error(`Local publication returned ${response.status}`);
-  } });
-  createPocketServer(config, { publishingStatus: () => publisher.status() }).listen(port, host, () => {
-    console.log(`Pocket Hub private service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; library sync ${config.libraryToken ? 'enabled' : 'disabled'}; automatic publishing ${source.enabled ? 'enabled' : 'disabled'}`);
-    publisher.start();
+  createPocketServer(config).listen(port, host, () => {
+    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; library sync ${config.libraryToken ? 'enabled' : 'disabled'}`);
   });
 }

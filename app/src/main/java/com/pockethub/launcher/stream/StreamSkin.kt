@@ -29,9 +29,9 @@ import com.pockethub.launcher.ui.NavigationAudio
 import kotlinx.coroutines.delay
 
 /**
- * Dresses the built-in stream screen (Artemis's Game activity) as part of PocketHub:
+ * Dresses the stream screen (the stream client's Game activity) as part of PocketHub:
  * its dialogs and in-stream menu in the current theme, PocketHub's launch curtain while it connects
- * (instead of Artemis's progress dialog), PocketHub's ready sound, and a fade back to PocketHub.
+ * (instead of the client's progress dialog), PocketHub's ready sound, and a fade back to PocketHub.
  */
 object StreamSkin : Application.ActivityLifecycleCallbacks {
     /** The game being started, set by PocketHub just before it opens the stream screen. */
@@ -55,7 +55,7 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
         if (activity is Game && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) activity.setTheme(themeStyle(session?.theme ?: ConsoleTheme.MIDNIGHT))
     }
     override fun onActivityStarted(activity: Activity) {
-        if (activity !is Game || !activity.intent.getBooleanExtra(Game.EXTRA_HOSTED_BY_POCKETHUB, false)) return
+        if (activity !is Game) return
         val current = session ?: return
         if (activity.window.decorView.findViewWithTag<ComposeView>(CURTAIN_TAG) != null || activity.connected) return
         val view = ComposeView(activity).apply { tag = CURTAIN_TAG; isFocusable = false; isFocusableInTouchMode = false }

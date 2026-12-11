@@ -12,12 +12,9 @@ on:
       - 'playnite/**'
       - 'scripts/*.ps1'
       - 'scripts/*Romm*'
-      - 'scripts/*Updater*'
-      - 'scripts/*GitHubAccess*'
       - '.github/workflows/playnite-sync.yml'
       - '.github/workflows/romm.yml'
       - '.github/workflows/service-checks.yml'
-      - '.github/workflows/updater-setup.yml'
   push:
     # Keeps main's Gradle cache warm for pull requests.
     branches: [main]
@@ -29,12 +26,9 @@ on:
       - 'playnite/**'
       - 'scripts/*.ps1'
       - 'scripts/*Romm*'
-      - 'scripts/*Updater*'
-      - 'scripts/*GitHubAccess*'
       - '.github/workflows/playnite-sync.yml'
       - '.github/workflows/romm.yml'
       - '.github/workflows/service-checks.yml'
-      - '.github/workflows/updater-setup.yml'
   workflow_dispatch:
 permissions:
   contents: read

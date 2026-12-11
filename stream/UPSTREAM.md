@@ -14,28 +14,19 @@ Copyright in all of the above stays with its authors: Cameron Gutman and the Moo
 
 ## What was changed from upstream
 
-Only what it takes to run the code as a library inside PocketHub. The C sources are unmodified; the Java changes are items 4 and 5.
+Only the stream screen and what it needs are kept. The C sources are unmodified.
 
-1. **Build file.** Artemis's `app/build.gradle` became `build.gradle.kts` for an Android *library*. Only the non-root flavour is kept (no `evdev_reader`). `BuildConfig.APPLICATION_ID`, `VERSION_NAME` and `ROOT_BUILD`, which an app module generates, are declared by hand. ABIs are limited to `arm64-v8a` (the handheld) and `x86_64` (the CI emulator).
-2. **Manifest.**
-   - The `<application>` element keeps only Artemis's `Application` class (it loads streaming profiles) and its network security config. PocketHub owns the icon, label, theme and backup settings.
-   - `PcView` has no launcher intent filter, so there is still one PocketHub Stream icon.
-   - `ShortcutTrampoline` no longer opens `.art` files and `AddComputerManually` no longer opens `art://` links, so an installed Artemis keeps those.
-   - Activities that relied on the application theme now name Artemis's `AppTheme` themselves.
-   - Artemis's file provider is declared as `com.pockethub.stream.StreamFileProvider`, an empty subclass of androidx's `FileProvider` (the only Java file added). PocketHub already declares androidx's class, and a manifest can declare each provider class only once. The authority is unchanged.
-3. **Removed from the app.** PocketHub's own manifest removes Artemis's PC list, app grid, settings, profiles, help, debug, discovery, computer manager, shortcut, keyboard service and poster provider with `tools:node="remove"`. The classes are still compiled; nothing can open them.
-4. **`Game.java`.** A `PocketHubHosted` intent extra hides Artemis's "Establishing connection" progress dialog (PocketHub draws its own connecting screen) and a public `connectionStage` field reports the current connection stage to it. Two `spinner` calls gained null checks. Search for `PocketHub` in the file.
-5. **Trimmed for a handheld.** `GameMenu.java` draws its menus in the stream screen's PocketHub theme and offers a short list (the advanced touch menu is gone, and the send-keys list is shorter). The AI 3D mode is removed: `Stereo3DRenderer.java`, `ReflectivePaddingInt8Minimal.java` and the MiDaS model are deleted, `StreamContainer` always uses a plain `SurfaceView`, and the LiteRT, OpenCV, MPAndroidChart and SearchPreference dependencies are dropped. The app keeps English resources only.
-6. **Reconnects.** When PocketHub started the stream and it drops (not a quit), `Game.java` opens the same stream again, up to four times in a row, 1.5 s further apart each time. If the screen goes off mid-stream, it keeps the stream's intent so PocketHub reopens it when you come back.
-5. **Not copied:** the `root` flavour, Artemis's unit tests, Play Store and F-Droid metadata, and the launcher icon source image.
-
-## Why the whole client was copied and not just `nvstream` and `binding`
-
-The plan hoped to copy only the protocol (`com.limelight.nvstream`) and the decoders and input (`com.limelight.binding`), about 22,000 lines. In practice the stream screen, `Game.java`, reaches 143 of Artemis's 152 classes, and `binding` itself imports `Game`, `GameMenu`, `PreferenceConfiguration` and Artemis's resources. Cutting it down before anything runs would mean rewriting code we can't yet test, so the trial build copies the client whole and starts it from PocketHub. Shrinking it is milestone M3 work, once a stream is proven to run.
+1. **Build file.** Artemis's `app/build.gradle` became `build.gradle.kts` for an Android *library*. Only the non-root flavour is kept (no `evdev_reader`). `BuildConfig.VERSION_NAME` and `ROOT_BUILD`, which an app module generates, are declared by hand. Only `arm64-v8a` is built, plus `x86_64` for CI emulators (`-PpocketAbis=x86_64`); the other ABIs' prebuilt OpenSSL and Opus are deleted.
+2. **Manifest.** Declares only the stream screen (`Game`), the external-display touchpad, the USB controller driver and their receiver, with Artemis's network security config. `ArtemisApplication` is `StreamApplication`. The app module owns the icon, label, theme and backup settings.
+3. **Removed.** Artemis's PC list, app grid, settings and profile screens, help and debug screens, mDNS discovery, the computer manager service, Wake-on-LAN, launcher and TV shortcuts, the keyboard accessibility service and the poster provider, with their layouts, menus, icons, strings and the translations. The jmDNS, CardView, RecyclerView and ShieldControllerExtensions dependencies went with them. The error dialog's Help button (Moonlight's online troubleshooting page) is gone.
+4. **`Game.java`.** No "Establishing connection" progress dialog: the app draws its own connecting screen, and a public `connectionStage` field reports the current connection stage to it. Search for `PocketHub` in the file for the other additions (stream stats, reconnects, the quick menu button).
+5. **Trimmed for a handheld.** `GameMenu.java` draws its menus in the app's theme and offers a short list (the advanced touch menu is gone, and the send-keys list is shorter). The AI 3D mode is removed: `Stereo3DRenderer.java`, `ReflectivePaddingInt8Minimal.java` and the MiDaS model are deleted, `StreamContainer` always uses a plain `SurfaceView`, and the LiteRT, OpenCV, MPAndroidChart and SearchPreference dependencies are dropped.
+6. **Reconnects.** When the app started the stream and it drops (not a quit), `Game.java` opens the same stream again, up to four times in a row, 1.5 s further apart each time. If the screen goes off mid-stream, it keeps the stream's intent so the app reopens it when you come back.
+7. **Not copied:** the `root` flavour, Artemis's unit tests, Play Store and F-Droid metadata, and the launcher icon source image.
 
 ## Updating from upstream
 
 1. Check out the new Artemis commit and its `moonlight-common-c` submodule.
-2. Copy `app/src/main` over `src/main`, then redo the manifest changes listed above (a diff against the previous Artemis commit shows exactly what moved).
+2. Apply the upstream diff between the two Artemis commits to the files kept here (`git diff OLD NEW -- app/src/main`); files removed above stay removed.
 3. Copy the submodule's files into `src/main/jni/moonlight-core/moonlight-common-c`, including its own `enet` submodule, without any `.git`.
 4. Update the commit hashes in this file and in `build.gradle.kts`.

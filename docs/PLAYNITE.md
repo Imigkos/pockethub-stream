@@ -1,6 +1,6 @@
 # Your Playnite library on the handheld
 
-PocketHub can show every Playnite game as its own tile, with its cover, playtime and when you last played it. Picking a game wakes the PC if it's asleep, waits for Apollo, and starts that game in Artemis.
+PocketHub can show every Playnite game as its own tile, with its cover, playtime and when you last played it. Picking a game wakes the PC if it's asleep, waits for Apollo, and streams that game.
 
 The list lives on your home server and on the handheld, so it shows even while the gaming PC sleeps or you're offline.
 
@@ -10,22 +10,16 @@ The list lives on your home server and on the handheld, so it shows even while t
 | --- | --- | --- |
 | Gaming PC | [ApolloSync](https://github.com/sharkusmanch/playnite-apollo-sync) Playnite add-on | Adds the games you choose to Apollo as separate apps. Each app gets the Playnite game's ID as its Apollo UUID. |
 | Gaming PC | PocketHub library sync (`playnite/PocketHubSync`) | Sends your game list and resized artwork to the bridge whenever Playnite starts, the library updates or a game stops. It only sends games that are in Apollo. |
-| Home server | The PocketHub [bridge](../bridge/README.md) | Stores the list and artwork. The PC writes with the library token; the handheld reads with the update read token. |
-| Handheld | PocketHub | Keeps a copy, shows the games, and builds a launch file for the chosen game from the host in your imported `.art` file. |
+| Home server | The PocketHub [bridge](../bridge/README.md) | Stores the list and artwork. The PC writes with the library token; the handheld reads with the read token. |
+| Handheld | PocketHub Stream | Keeps a copy, shows the games, and streams the chosen one by its Apollo UUID. |
 
 ## Setup
 
-You need the [update service](UPDATES.md) on the home server and the Playnite launcher `.art` imported on the handheld ([Setup](SETUP.md), step 1). PocketHub uses that file to find your PC in Artemis.
+You need the [home service](../bridge/README.md) on hserver and the Playnite launcher `.art` imported on the handheld ([Setup](SETUP.md), step 1). The app uses that file to identify your PC.
 
-1. **Bridge.** From the repository on your PC, update the service and show the PC's token:
+1. **Bridge.** Install or update the [home service](../bridge/README.md#install-or-update). `install.sh` prints the gaming PC's **library token**.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\Configure-HserverUpdater.ps1 -KeepCurrentRelease -ShowLibraryToken
-   ```
-
-   It adds a `LIBRARY_TOKEN` to the service's `.env` if there isn't one and prints it under **GAMING PC**. If you run the bridge by hand, generate one with `openssl rand -hex 32`, add `LIBRARY_TOKEN=...` to `.env` and restart it.
-
-2. **ApolloSync.** In Playnite open **Add-ons > Browse**, search for ApolloSync and install it (or get the `.pext` from its [releases](https://github.com/sharkusmanch/playnite-apollo-sync/releases)). In its settings pick the filter presets for the games you want to stream and turn on the sync triggers. Leave cover export on so Artemis shows covers too.
+2. **ApolloSync.** In Playnite open **Add-ons > Browse**, search for ApolloSync and install it (or get the `.pext` from its [releases](https://github.com/sharkusmanch/playnite-apollo-sync/releases)). In its settings pick the filter presets for the games you want to stream and turn on the sync triggers.
 
 3. **PocketHub library sync.** On the gaming PC, from the repository folder:
 
@@ -42,7 +36,7 @@ You need the [update service](UPDATES.md) on the home server and the Playnite la
 
 4. **Restart Playnite.** It syncs on start. **Main menu > Extensions > PocketHub** has *Sync library to PocketHub now* and *Show last PocketHub sync result*.
 
-5. **Handheld.** Nothing new to enter: PocketHub uses the update service address and read token you already saved. The Playnite card on Home now shows your last played game and opens **PC games**.
+5. **Handheld.** Nothing new to enter: the app uses the home server address and read token in **Settings > Advanced > Home server**. The Playnite card on Home now shows your last played game and opens **PC games**.
 
 ## Using it
 
@@ -64,7 +58,7 @@ Logs are in `%LOCALAPPDATA%\PocketHub\playnite-sync.log`; resized artwork is cac
 | "No games synced yet" on the handheld | Check the sync log on the PC. Run *Sync library to PocketHub now*. |
 | Log says "Library token required" or "disabled" | The bridge has no `LIBRARY_TOKEN`, or the token differs. Repeat setup steps 1 and 3. |
 | Log says "N Playnite games are not in Apollo yet" | Those games don't match ApolloSync's filter. Add them to a synced preset or use `-IncludeGamesNotInApollo`. |
-| A game starts the wrong app or nothing | Restart Apollo after ApolloSync adds games, then refresh the app list in Artemis. Apollo 0.3.6 or newer is needed to start apps by UUID. |
+| A game starts the wrong app or nothing | Restart Apollo after ApolloSync adds games, then try again. Apollo 0.3.6 or newer is needed to start apps by UUID. |
 | "Import your Apollo .art export" | Import the Playnite launcher `.art` in Settings > Advanced. Any app's export works; PocketHub only takes the host from it. |
 
 ## Removing it

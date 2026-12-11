@@ -214,7 +214,7 @@ fun HubApp(model: HubViewModel) {
                     // Settings draws its own button legend.
                     if (shortcutsEnabled && toast == null && page != Page.SETTINGS) IdleHint(page, model.inputs)
                 }
-                // Over everything: Artemis opens over the game's launch screen, never over Home.
+                // Over everything: the stream opens over the game's launch screen, never over Home.
                 LaunchCurtain(wake, launching, config.demo, model.pcArtwork)
             }
         }

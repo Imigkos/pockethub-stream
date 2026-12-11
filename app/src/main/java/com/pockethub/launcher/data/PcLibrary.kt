@@ -87,7 +87,7 @@ class PcLibraryStore(private val folder: File) {
      */
     suspend fun sync(baseUrl: String, token: String): PcLibrary? = withContext(Dispatchers.IO) {
         PrivateEndpoints.parse(baseUrl)
-        require(token.isNotBlank()) { "Enter the update service read token in Settings" }
+        require(token.isNotBlank()) { "Enter the home server read token in Settings > Advanced" }
         val base = baseUrl.trim().trimEnd('/')
         val client = PrivateHttp.client(15)
         val previous = cached()
@@ -97,7 +97,7 @@ class PcLibraryStore(private val folder: File) {
             when {
                 response.code == 304 && previous != null -> previous
                 response.code == 404 -> null
-                response.code in listOf(401, 403) -> throw IOException("The bridge refused the read token. Check Settings > Advanced > Update service.")
+                response.code in listOf(401, 403) -> throw IOException("The bridge refused the read token. Check Settings > Advanced > Home server.")
                 !response.isSuccessful -> throw IOException("The bridge answered HTTP ${response.code}")
                 else -> {
                     val bytes = response.body?.byteStream()?.use { it.readBytesBounded(PcLibraryContract.MAX_MANIFEST) } ?: throw IOException("Empty library")

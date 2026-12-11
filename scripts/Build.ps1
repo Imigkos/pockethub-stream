@@ -3,9 +3,7 @@ param(
     [ValidateRange(1, 2100000000)][int]$VersionCode = 1,
     [ValidatePattern('^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$')][string]$VersionName = '0.5.0',
     [switch]$Install,
-    [string]$Serial,
-    [switch]$Publish,
-    [string]$UpdateUrl
+    [string]$Serial
 )
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -22,9 +20,9 @@ if (-not $env:ANDROID_HOME) {
 }
 if (-not $env:ANDROID_HOME -and -not (Test-Path -LiteralPath 'local.properties')) { throw 'Set ANDROID_HOME to your Android SDK folder, or set sdk.dir in local.properties.' }
 & .\gradlew.bat ':core:test' ':app:testDebugUnitTest' ':app:lintDebug' ':app:assembleDebug' "-PpocketVersionCode=$VersionCode" "-PpocketVersionName=$VersionName"
-if ($LASTEXITCODE -ne 0) { throw 'Android build or checks failed. No APK will be installed or published.' }
+if ($LASTEXITCODE -ne 0) { throw 'Android build or checks failed. No APK will be installed.' }
 New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-$apk = Join-Path (Get-Location) "dist\PocketHub-$VersionName.apk"
+$apk = Join-Path (Get-Location) "dist\PocketHubStream-$VersionName.apk"
 Copy-Item -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk' -Destination $apk
 Write-Output "Built: $apk"
 if ($Install) {
@@ -33,8 +31,4 @@ if ($Install) {
     if ($Serial) { $adbArgs += @('-s', $Serial) }
     & $adb @adbArgs install -r $apk
     if ($LASTEXITCODE -ne 0) { throw 'ADB installation failed. Check USB/wireless debugging and device authorization.' }
-}
-if ($Publish) {
-    if (-not $UpdateUrl) { throw 'Pass -UpdateUrl for your private hserver update service.' }
-    & (Join-Path $PSScriptRoot 'Publish-Update.ps1') -Apk $apk -VersionCode $VersionCode -VersionName $VersionName -Url $UpdateUrl
 }

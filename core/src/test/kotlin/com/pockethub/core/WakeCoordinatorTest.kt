@@ -13,10 +13,10 @@ import kotlinx.coroutines.withContext
 import kotlin.test.*
 
 class WakeCoordinatorTest {
-    @Test fun returningFromArtemisClearsHandoffWithoutRelaunching() = runTest {
+    @Test fun returningFromTheStreamClearsHandoffWithoutRelaunching() = runTest {
         val flow = WakeCoordinator(this)
         var launches = 0
-        flow.start(Environment(), WakeTiming()) { launches++; "Opened Artemis" }
+        flow.start(Environment(), WakeTiming()) { launches++; "Opened the stream" }
         advanceUntilIdle()
         flow.returnedToHub()
         assertEquals(WakePhase.IDLE, flow.state.value.phase)
@@ -133,9 +133,9 @@ class WakeCoordinatorTest {
     @Test fun launchFailureIsVisibleAndIsNotRetriedAutomatically() = runTest {
         val flow = WakeCoordinator(this)
         var launches = 0
-        flow.start(Environment(), WakeTiming()) { launches++; error("Artemis missing") }
+        flow.start(Environment(), WakeTiming()) { launches++; error("Stream failed") }
         advanceUntilIdle()
-        assertEquals(1, launches); assertEquals(WakePhase.ERROR, flow.state.value.phase); assertEquals("Artemis missing", flow.state.value.detail)
+        assertEquals(1, launches); assertEquals(WakePhase.ERROR, flow.state.value.phase); assertEquals("Stream failed", flow.state.value.detail)
     }
     @Test fun everyDemoScenarioUsesFakeDependencies() = runTest {
         for (scenario in DemoScenario.entries) {

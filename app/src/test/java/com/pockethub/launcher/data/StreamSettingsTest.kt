@@ -6,16 +6,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class StreamSettingsTest {
-    @Test fun defaultsSuitTheHandheldAndStreamInsidePocketHub() {
+    @Test fun defaultsSuitTheHandheld() {
         val settings = HubSettings()
         assertEquals("native", settings.streamResolution)
         assertEquals(60, settings.streamFps)
         assertEquals(0, settings.streamBitrateMbps)
-        assertEquals(false, settings.streamWithArtemisApp)
     }
 
     @Test fun streamChoicesSurviveSaving() {
-        val chosen = HubSettings(streamResolution = "2400x1080", streamFps = 0, streamBitrateMbps = 35, streamCustomResolution = "2400x1080", streamCustomBitrate = 35, streamStats = true, streamWithArtemisApp = true,
+        val chosen = HubSettings(streamResolution = "2400x1080", streamFps = 0, streamBitrateMbps = 35, streamCustomResolution = "2400x1080", streamCustomBitrate = 35, streamStats = true,
             streamCodec = "forceh265", streamHostAudio = true, streamFlipButtons = true, streamMenuKey = 106)
         assertEquals(chosen, HubSettings.fromJson(chosen.json()))
     }

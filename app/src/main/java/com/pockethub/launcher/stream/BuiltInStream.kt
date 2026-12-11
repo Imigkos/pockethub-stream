@@ -20,11 +20,11 @@ import java.net.URI
 import java.security.cert.X509Certificate
 
 /**
- * Streams a PC game inside PocketHub with the built-in Artemis client, instead of handing it to the Artemis app.
+ * Streams a PC game inside PocketHub with the built-in stream client.
  *
  * There is one PC: the address comes from the Apollo address PocketHub already uses to check that the PC is
  * awake. The first time, PocketHub pairs with it and shows the PIN on the launch screen; the pairing is kept in
- * the built-in client's own store, so a PC paired from the earlier trial screens is already known.
+ * the stream client's own store.
  */
 class BuiltInStream(private val context: Context) {
     /** Apollo's answers from the last background check, so Play can skip the handshake while they are fresh. */
@@ -34,7 +34,7 @@ class BuiltInStream(private val context: Context) {
     /** Forgets the warm state: the app went to the background or the PC stopped answering. */
     fun dropWarm() { warm = null }
 
-        /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
+    /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
     data class Target(val appUuid: String?, val appName: String)
 
     /**
@@ -105,7 +105,6 @@ class BuiltInStream(private val context: Context) {
             .putExtra(Game.EXTRA_VDISPLAY, true)
             .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(pc.serverCommands ?: emptyList()))
             .putExtra(Game.EXTRA_SERVER_CERT, cert?.encoded)
-            .putExtra(Game.EXTRA_HOSTED_BY_POCKETHUB, true)
 
     /** A game Apollo is running on the PC right now. */
     data class Running(val appId: Int, val appUuid: String?, val name: String)
