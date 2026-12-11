@@ -38,11 +38,11 @@ internal class NavigationAudio(context: Context) {
             UiSound.PAGE to load(context, R.raw.ui_page), UiSound.READY to load(context, R.raw.ui_ready), UiSound.ERROR to load(context, R.raw.ui_error))
     }
     private fun play(id: Int, volume: Float, rate: Float = 1f) {
-        if (id == 0 || synchronized(ready) { id !in ready }) return
+        if (released || id == 0 || synchronized(ready) { id !in ready }) return
         val stream = pool?.play(id, volume, volume, 1, 0, rate) ?: 0
         if (stream != 0) { streams[next] = stream; next = (next + 1) % streams.size }
     }
-    private fun stopAll() { streams.forEach { if (it != 0) pool?.stop(it) }; streams.fill(0) }
+    private fun stopAll() { if (released) return; streams.forEach { if (it != 0) pool?.stop(it) }; streams.fill(0) }
     fun focus(target: Any) {
         // A slight pitch drift keeps long scrolls from sounding like a metronome.
         if (policy.focus(target, SystemClock.elapsedRealtime(), enabled, active)) play(tick, 0.32f, 0.97f + Random.nextFloat() * 0.06f)
@@ -54,7 +54,19 @@ internal class NavigationAudio(context: Context) {
         if (!press && (!enabled || !active)) return
         play(cues[sound] ?: 0, when (sound) { UiSound.READY -> 0.5f; UiSound.ERROR -> 0.4f; UiSound.PAGE -> 0.3f; else -> 0.34f })
     }
-    fun release() { active = false; pool?.release() }
+    @Volatile private var released = false
+    /**
+     * SoundPool.release waits for the pool's loader threads to stop, which can take seconds (or hang) when a
+     * sound is still loading. Doing that on the main thread froze the app while it went to the background,
+     * so release on a short background thread instead.
+     */
+    fun release() {
+        active = false
+        if (released) return
+        released = true
+        val p = pool ?: return
+        Thread({ runCatching { p.release() } }, "NavigationAudio-release").apply { isDaemon = true }.start()
+    }
 }
 
 private val LocalNavigationAudio = staticCompositionLocalOf<NavigationAudio?> { null }
