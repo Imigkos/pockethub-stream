@@ -20,7 +20,6 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import com.limelight.Game;
 import com.limelight.LimeLog;
@@ -244,8 +243,7 @@ public class UiHelper {
         if (btnNoText != null) {
             builder.setNegativeButton(btnNoText, dialogClickListener);
         }
-        AlertDialog dialog = builder.create();
-        dialog.show();
+        AlertDialog dialog = StreamDialogs.show(builder);
         ((TextView)dialog.findViewById(android.R.id.message)).setMovementMethod(LinkMovementMethod.getInstance());
     }
 

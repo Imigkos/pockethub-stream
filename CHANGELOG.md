@@ -9,6 +9,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ### Changed
 - **One app, not a fork.** The leftovers from the old PocketHub and the Artemis app are gone: the "Stream with the Artemis app" fallback, Copy settings from PocketHub, the hserver APK update service, and the stream client's unused PC list, app grid, settings, profiles, help, discovery and shortcut code (about 22,000 lines). The stream error dialog no longer has a Help button to Moonlight's website.
 - **Home server.** Settings › Advanced › *Update service* is now **Home server** (same address and token, used for the Playnite library and stream stats). The connection check tests it with a stats read. The bridge drops its APK update and auto-publish endpoints; `bridge/install.sh` installs or updates it on hserver.
+- **One look everywhere.** Every dialog, menu and notice in the stream uses the PocketHub theme: rounded cards, theme colours and the same focus ring as Home. Notices appear as a themed bar at the bottom of the stream instead of grey system toasts. Text fields, menus and other stock controls in the app now take their colours from the theme, and popups no longer pick up a tint.
 - **Leaner releases.** Smaller arm64-only APK, Opus interface sounds; releases are published by hand from GitHub Actions with notes from the merged PRs.
 
 ### Added
@@ -18,6 +19,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Quick menu button.** Settings › Connection › Quick menu button: press any spare controller button (a back paddle, L3, Select) to open the in-stream menu with it. Swiping still works.
 
 ### Fixed
+- The in-stream quick menu's focus ring no longer overlaps the text of the highlighted item.
 - **Keyboard** in the in-stream menu opens the full PC keyboard overlay (what a four-finger tap shows) instead of Android's text keyboard.
 - The focus outline on buttons such as Play and Wake & Play now fits the button instead of sitting outside it.
 - Play no longer flips to Wake & Play when one status check misses; the PC must miss three in a row.

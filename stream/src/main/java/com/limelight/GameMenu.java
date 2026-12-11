@@ -9,23 +9,16 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
-import android.view.Gravity;
 import android.view.ViewGroup;
-import android.view.WindowManager;
-import android.widget.ListView;
 import android.widget.TextView;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.widget.ArrayAdapter;
-import android.widget.Toast;
 
+import com.limelight.utils.StreamDialogs;
 import com.limelight.binding.input.GameInputDevice;
 import com.limelight.binding.input.KeyboardTranslator;
 import com.limelight.utils.KeyConfigHelper;
@@ -122,28 +115,11 @@ public class GameMenu implements Game.GameMenuCallbacks {
         return new ContextThemeWrapper(dialogScreenContext, game.getTheme());
     }
 
-    private static int themeColor(Context context, int attr, int fallback) {
-        TypedValue value = new TypedValue();
-        return context.getTheme().resolveAttribute(attr, value, true) ? value.data : fallback;
-    }
-
-    private static int dp(Context context, float value) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.getResources().getDisplayMetrics()));
-    }
-
-    private static GradientDrawable rounded(Context context, int fill, int stroke) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(context, 12));
-        shape.setColor(fill);
-        if (stroke != Color.TRANSPARENT) shape.setStroke(dp(context, 2), stroke);
-        return shape;
-    }
-
     private void showMenuDialog(String title, MenuOption[] options) {
         AlertDialog.Builder builder = new AlertDialog.Builder(menuContext());
         Context themed = builder.getContext();
-        int accent = themeColor(themed, android.R.attr.colorAccent, Color.WHITE);
-        int text = themeColor(themed, android.R.attr.textColorPrimary, Color.WHITE);
+        int accent = StreamDialogs.color(themed, android.R.attr.colorAccent, Color.WHITE);
+        int text = StreamDialogs.color(themed, android.R.attr.textColorPrimary, Color.WHITE);
 
         TextView heading = new TextView(themed);
         heading.setText(title.toUpperCase(java.util.Locale.ROOT));
@@ -151,7 +127,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
         heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         heading.setLetterSpacing(0.12f);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setPadding(dp(themed, 24), dp(themed, 22), dp(themed, 24), dp(themed, 8));
+        heading.setPadding(StreamDialogs.dp(themed, 24), StreamDialogs.dp(themed, 22), StreamDialogs.dp(themed, 24), StreamDialogs.dp(themed, 8));
         builder.setCustomTitle(heading);
 
         final ArrayAdapter<String> actions = new ArrayAdapter<String>(themed, android.R.layout.simple_list_item_1) {
@@ -159,20 +135,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView row = convertView instanceof TextView ? (TextView) convertView : new TextView(themed);
                 row.setText(getItem(position));
-                row.setTextColor(text);
-                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-                row.setMinHeight(dp(themed, 56));
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                // The ring is inset 12 dp from the row's edges; 32 dp of padding keeps the text well clear of it.
-                row.setPadding(dp(themed, 32), dp(themed, 6), dp(themed, 32), dp(themed, 6));
-                row.setIncludeFontPadding(true);
-                StateListDrawable states = new StateListDrawable();
-                int glow = (accent & 0x00FFFFFF) | 0x33000000;
-                states.addState(new int[]{android.R.attr.state_pressed}, rounded(themed, glow, accent));
-                states.addState(new int[]{android.R.attr.state_focused}, rounded(themed, glow, accent));
-                states.addState(new int[]{android.R.attr.state_selected}, rounded(themed, glow, accent));
-                states.addState(new int[]{}, rounded(themed, Color.TRANSPARENT, Color.TRANSPARENT));
-                row.setBackground(new InsetDrawable(states, dp(themed, 12), dp(themed, 4), dp(themed, 12), dp(themed, 4)));
+                StreamDialogs.row(row, accent, text);
                 return row;
             }
         };
@@ -193,21 +156,10 @@ public class GameMenu implements Game.GameMenuCallbacks {
             currentDialog.dismiss();
         }
         currentDialog = builder.show();
-        ListView list = currentDialog.getListView();
-        if (list != null) {
-            list.setSelector(new ColorDrawable(Color.TRANSPARENT));
-            list.setDrawSelectorOnTop(false);
-            list.setDivider(null);
-            list.setDividerHeight(0);
-            list.setPadding(0, 0, 0, dp(themed, 14));
-            list.setClipToPadding(false);
-        }
-
+        StreamDialogs.style(currentDialog);
         Window window = currentDialog.getWindow();
 
         if (window != null) {
-            window.setLayout(Math.min(dp(themed, 480), themed.getResources().getDisplayMetrics().widthPixels), WindowManager.LayoutParams.WRAP_CONTENT);
-            window.setDimAmount(0.6f);
             View decorView = window.getDecorView();
             decorView.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
                 @Override
@@ -275,7 +227,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
                 }
             } catch (Exception e) {
                 e.printStackTrace();
-                Toast.makeText(game,getString(R.string.wrong_import_format),Toast.LENGTH_SHORT).show();
+                StreamDialogs.notice(game, getString(R.string.wrong_import_format), false);
             }
         }
         showMenuDialog("Send keys", options.toArray(new MenuOption[options.size()]));

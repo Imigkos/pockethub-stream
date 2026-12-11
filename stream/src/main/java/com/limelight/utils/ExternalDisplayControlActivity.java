@@ -30,7 +30,6 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -126,12 +125,10 @@ public class ExternalDisplayControlActivity extends AppCompatActivity implements
                 if (secondaryDisplay != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     ActivityOptions options = ActivityOptions.makeBasic();
                     options.setLaunchDisplayId(secondaryDisplay.getDisplayId());
-                    Toast.makeText(this,
-                            getString(R.string.external_display_info,
+                    StreamDialogs.notice(this, getString(R.string.external_display_info,
                                     secondaryDisplay.getMode().getPhysicalWidth(),
                                     secondaryDisplay.getMode().getPhysicalHeight(),
-                                    secondaryDisplay.getMode().getRefreshRate()),
-                            Toast.LENGTH_LONG).show();
+                                    secondaryDisplay.getMode().getRefreshRate()), true);
 
                     startActivity(gameIntent, options.toBundle());
                 } else {
@@ -148,7 +145,7 @@ public class ExternalDisplayControlActivity extends AppCompatActivity implements
     private void initViews() {
         if (Game.instance == null) {
             if (failCount > 10) {
-                Toast.makeText(this, getString(R.string.no_game_instance), Toast.LENGTH_LONG).show();
+                StreamDialogs.notice(this, getString(R.string.no_game_instance), true);
                 finish();
             }
             // Wait for the intent to get started
@@ -554,7 +551,7 @@ public class ExternalDisplayControlActivity extends AppCompatActivity implements
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 showStickyNotification();
             } else {
-                Toast.makeText(this, getString(R.string.permission_denied), Toast.LENGTH_SHORT).show();
+                StreamDialogs.notice(this, getString(R.string.permission_denied), false);
             }
         }
     }

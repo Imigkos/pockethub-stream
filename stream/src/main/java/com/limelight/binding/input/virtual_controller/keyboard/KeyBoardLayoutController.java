@@ -5,6 +5,7 @@
 package com.limelight.binding.input.virtual_controller.keyboard;
 
 import android.annotation.SuppressLint;
+import com.limelight.utils.StreamDialogs;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -261,11 +262,13 @@ public class KeyBoardLayoutController {
     private void initKeyPopup() {
         // Create the popup window
         keyPopupText = new TextView(context);
-        keyPopupText.setBackgroundResource(R.drawable.key_popup_background);
-        keyPopupText.setTextColor(Color.WHITE);
+        int accent = StreamDialogs.activityColor(context, android.R.attr.colorAccent, Color.WHITE);
+        int surface = StreamDialogs.activityColor(context, android.R.attr.colorBackground, Color.DKGRAY);
+        keyPopupText.setBackground(StreamDialogs.rounded(context, surface, accent, 12));
+        keyPopupText.setTextColor(StreamDialogs.activityColor(context, android.R.attr.textColorPrimary, Color.WHITE));
         keyPopupText.setTextSize(32);
         keyPopupText.setGravity(Gravity.CENTER);
-        keyPopupText.setPadding(24, 16, 24, 16);
+        keyPopupText.setPadding(StreamDialogs.dp(context, 20), StreamDialogs.dp(context, 10), StreamDialogs.dp(context, 20), StreamDialogs.dp(context, 10));
 
         keyPopup = new PopupWindow(
                 keyPopupText,
