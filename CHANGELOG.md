@@ -17,6 +17,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - The focus outline on buttons such as Play and Wake & Play now fits the button instead of sitting outside it.
 - Play no longer flips to Wake & Play when one status check misses; the PC must miss three in a row.
 - The quick menu's focus outline no longer touches the text. Quit game and Back to PocketHub are now the first two options.
+- The app no longer freezes for a moment, and sometimes hangs, when it goes to the background while interface sounds are still loading.
 
 ## PocketHub Stream 0.2 (unreleased)
 
