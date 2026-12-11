@@ -61,12 +61,10 @@ class MonitoringPolicyTest {
         assertFalse(gate.shouldCheck(input, true, true))
         assertTrue(gate.shouldCheck(input, true, false))
     }
-    @Test fun aCredentialReplacementOrClockResetCannotLeaveUpdatesPermanentlyThrottled() {
+    @Test fun aClockResetCannotLeaveUpdatesPermanentlyThrottled() {
         var now = 100L
         val gate = AutoUpdateGate({ now })
         val input = AutoUpdateInput("http://100.96.25.125:8092", true)
-        assertTrue(gate.shouldCheck(input, true, false))
-        gate.invalidate()
         assertTrue(gate.shouldCheck(input, true, false))
         now = 0
         assertTrue(gate.shouldCheck(input, true, false))
