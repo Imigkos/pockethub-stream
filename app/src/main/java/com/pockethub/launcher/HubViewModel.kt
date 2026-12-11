@@ -23,6 +23,7 @@ import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.UpSnapApi
+import com.pockethub.launcher.data.StreamStatsUploader
 import com.pockethub.launcher.data.UpSnapDevice
 import com.pockethub.launcher.data.ConnectionDiagnostics
 import com.pockethub.launcher.data.DiagnosticsState
@@ -310,6 +311,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshApps()
         refreshDevice()
         refreshPcLibrary(quiet = true)
+        sendStreamStats()
         if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
     }
     fun releaseArtwork() = artwork { if (!foreground.value) mutableWallpaper.value = null }
@@ -502,6 +504,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         BuiltInStream.applyQuality(app, config)
         val intent = builtInStream.prepare(profile, BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop"), progress)
+        intent.putExtra(com.limelight.Game.EXTRA_ROUTE, (mutableRoute.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
         StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork)
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
@@ -511,6 +514,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private fun handoffAnimation(reduced: Boolean): Bundle? = if (reduced) null
         else ActivityOptions.makeCustomAnimation(getApplication<Application>(), android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
 
+    /** Sends finished streams' stats to hserver for later settings tuning. Quiet: unsent sessions wait for next time. */
+    private fun sendStreamStats() {
+        val config = settings.value
+        if (config.demo || config.updateUrl.isBlank()) return
+        viewModelScope.launch {
+            try { StreamStatsUploader.upload(getApplication(), config.updateUrl, vault.get("updates")) }
+            catch (e: Exception) { if (e is CancellationException) throw e }
+        }
+    }
     fun pcImage(hash: String?): File? = pcStore.image(hash)
     /** Fetches the Playnite list from the bridge if it changed. [quiet] skips the request when nothing is set up yet. */
     fun refreshPcLibrary(quiet: Boolean = false) {

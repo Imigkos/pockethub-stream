@@ -214,3 +214,33 @@ test('library sync is off unless the server has a library token', async t => {
   assert.equal((await putLibrary(url, { schema: 1, games: [] })).status, 503);
   assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken, LIBRARY_TOKEN: tokens.readToken }), /LIBRARY_TOKEN/);
 });
+
+const session = (extra = {}) => ({ schema: 1, startedAt: '2026-12-10T20:00:00Z', durationSec: 1800, game: 'Hades', resolution: '2400x1080', fps: 120,
+  bitrateKbps: 40000, codec: 'HEVC', hdr: false, network: 'HOME', rttAvgMs: 4, rttPeakMs: 19, endToEndAvgMs: 9, decodeAvgMs: 3,
+  hostLatencyAvgMs: 2.5, hostLatencyPeakMs: 7.1, framesTotal: 216000, framesReceived: 215900, framesRendered: 215880,
+  framesLostNetwork: 100, networkLossEvents: 4, framesDroppedDecoder: 20, endCode: 0, device: 'Pocket Max', ...extra });
+const postStats = (url, body, token = tokens.readToken) => fetch(`${url}/v1/stream-stats`, { method: 'POST', headers: { ...auth(token), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+test('stream stats: the handheld appends sessions with the read token and reads them back', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await postStats(url, { sessions: [session()] }, 'x'.repeat(48))).status, 401);
+  const stored = await postStats(url, { sessions: [session(), session({ game: 'Desktop', network: 'REMOTE', extra: 'dropped' })] });
+  assert.equal(stored.status, 201);
+  assert.deepEqual(await stored.json(), { stored: 2 });
+  const read = await fetch(`${url}/v1/stream-stats?limit=1`, { headers: auth(tokens.readToken) });
+  assert.equal(read.status, 200);
+  const { sessions } = await read.json();
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0].game, 'Desktop');
+  assert.equal(sessions[0].extra, undefined);
+  assert.ok(sessions[0].receivedAt);
+});
+
+test('stream stats: malformed sessions are refused whole', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await postStats(url, { sessions: [] })).status, 400);
+  assert.equal((await postStats(url, { sessions: [session(), session({ fps: '120' })] })).status, 400);
+  assert.equal((await postStats(url, { sessions: [session({ game: 'bad\nname' })] })).status, 400);
+  const read = await fetch(`${url}/v1/stream-stats`, { headers: auth(tokens.readToken) });
+  assert.deepEqual(await read.json(), { sessions: [] });
+});
