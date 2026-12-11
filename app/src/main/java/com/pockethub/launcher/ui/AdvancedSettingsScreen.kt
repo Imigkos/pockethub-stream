@@ -52,7 +52,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
         "PC" -> "PC & network" to "Where PocketHub finds your gaming PC at home and over Tailscale, and which service wakes it."
         "Account" -> "UpSnap account" to "Sign in once, then pick the PC that runs Apollo."
         "Playnite" -> "Playnite launcher" to "The Apollo .art export that opens your Playnite library."
-        "Updates" -> "Home server" to "hserver's home service: your Playnite PC games and stream stats."
+        "Updates" -> "Home server" to "hserver's home service, which keeps your stream stats."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
     }
     CompositionLocalProvider(LocalSettingsPane provides pane) {
@@ -92,7 +92,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                 "Playnite" -> {
                     SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first))
                     if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame)
-                    Text("One launcher opens your Playnite library. With the Playnite add-on syncing to your home server, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    Text("One launcher opens your Playnite library. PocketHub also uses this file to find your PC. Your PC games come straight from Apollo's app list.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                 }
                 "Updates" -> {
                     TextSetting("Home server URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")

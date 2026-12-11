@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY --chown=node:node server.mjs library.mjs stats.mjs package.json ./
+COPY --chown=node:node server.mjs stats.mjs package.json ./
 USER node
 ENV NODE_ENV=production LISTEN_HOST=0.0.0.0 DATA_DIR=/data PORT=8092
 EXPOSE 8092

@@ -7,14 +7,17 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ## PocketHub Stream 0.3 (unreleased)
 
 ### Changed
+- **PC games come from Apollo.** The PC games page reads Apollo's app list and box art straight from the paired PC (Apollo's Playnite sync puts every Playnite game there) and keeps a copy for when the PC sleeps. The Playnite add-on, its library token and the bridge's library endpoints are gone; `bridge/install.sh` removes the old token and saved list. Home's card shows the game you last started from the handheld.
+- **Sleep only.** The quick menu's PC power menu is now just **Sleep**; Shut down and Restart are gone. Sleep now waits for UpSnap's answer and shows Sleep-On-LAN's actual error, works whichever wake method is chosen, and falls back to the other saved UpSnap address when the current route has no sign-in.
+- **Wake PC only wakes.** The quick menu's Wake PC sends one wake request and stops, without waiting for Apollo.
 - **One app, not a fork.** The leftovers from the old PocketHub and the Artemis app are gone: the "Stream with the Artemis app" fallback, Copy settings from PocketHub, the hserver APK update service, and the stream client's unused PC list, app grid, settings, profiles, help, discovery and shortcut code (about 22,000 lines). The stream error dialog no longer has a Help button to Moonlight's website.
-- **Home server.** Settings › Advanced › *Update service* is now **Home server** (same address and token, used for the Playnite library and stream stats). The connection check tests it with a stats read. The bridge drops its APK update and auto-publish endpoints; `bridge/install.sh` installs or updates it on hserver.
+- **Home server.** Settings › Advanced › *Update service* is now **Home server** (same address and token, used for stream stats). The connection check tests it with a stats read. The bridge drops its APK update and auto-publish endpoints; `bridge/install.sh` installs or updates it on hserver.
 - **One look everywhere.** Every dialog, menu and notice in the stream uses the PocketHub theme: rounded cards, theme colours and the same focus ring as Home. Notices appear as a themed bar at the bottom of the stream instead of grey system toasts. Text fields, menus and other stock controls in the app now take their colours from the theme, and popups no longer pick up a tint.
 - **Leaner releases.** Smaller arm64-only APK, Opus interface sounds; releases are published by hand from GitHub Actions with notes from the merged PRs.
 
 ### Added
 - **Stay in the game.** Switch to another app (or let the screen turn off) mid-game and come back within 15 minutes: PocketHub goes straight back into the game, which kept running on the PC. Reconnecting after a dropped connection now reliably reopens the stream too.
-- **PC power.** Home's quick menu (Y) › PC power sleeps, restarts or shuts down the PC through UpSnap, after a confirm. Shut down and Restart use the shutdown command set for the PC in UpSnap; Sleep uses UpSnap's Sleep-On-LAN.
+- **PC sleep.** Home's quick menu (Y) › Sleep puts the PC to sleep through UpSnap's Sleep-On-LAN, after a confirm.
 - **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.
 - **Instant start.** While Home shows a ready PC, PocketHub keeps Apollo's answers (pairing, PC details, app list) fresh in the background and lists the device's decoders once, so Play goes straight into the stream. Nothing is kept while the app is in the background or the PC is off.
 - **Quick menu button.** Settings › Connection › Quick menu button: press any spare controller button (a back paddle, L3, Select) to open the in-stream menu with it. Swiping still works.

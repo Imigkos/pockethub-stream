@@ -23,7 +23,7 @@ Put the handheld, the gaming PC and the home server on the same [Tailscale](http
 1. Install [Apollo](https://github.com/ClassicOldSong/Apollo) on the gaming PC and add Playnite (or the games you want) as an app.
 2. Export a launcher (`.art` file) for the app you want on the Playnite card, and in the app open **Settings > Advanced > Playnite launcher** and import it. It names your PC and the app the card starts.
 3. Enter the PC's addresses (step 2 below). The first stream shows a 4-digit PIN: enter it in Apollo's web page on the PC (**Pairing** tab). The pairing is kept.
-4. Optional: to see each Playnite game on the handheld instead of one Playnite entry, follow [Playnite library](PLAYNITE.md).
+4. Optional: to see each Playnite game on the handheld, turn on Apollo's Playnite sync on the PC. PocketHub lists every app in Apollo, with its box art, on the PC games page.
 
 ## 2. Home and Remote addresses
 

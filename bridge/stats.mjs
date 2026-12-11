@@ -3,11 +3,28 @@
 // validated to a fixed shape; nothing here runs commands or reaches other hosts.
 import { appendFile, mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { readJson } from './library.mjs';
 
 export const MAX_BATCH = 200;
 export const MAX_FILE = 20 * 1024 * 1024;
 const failure = (status, message) => Object.assign(new Error(message), { status });
+
+async function readBody(request, limit) {
+  const declared = Number(request.headers['content-length']);
+  if (request.headers['transfer-encoding'] || !Number.isSafeInteger(declared) || declared < 1 || declared > limit) throw failure(413, `Send a body with a Content-Length of 1 byte to ${limit} bytes`);
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of request) {
+    total += chunk.length;
+    if (total > declared) throw failure(413, 'Body exceeds its Content-Length');
+    chunks.push(chunk);
+  }
+  if (total !== declared) throw failure(400, 'Body is shorter than its Content-Length');
+  return Buffer.concat(chunks);
+}
+export async function readJson(request, limit) {
+  try { return JSON.parse((await readBody(request, limit)).toString('utf8')); }
+  catch (error) { throw error.status ? error : failure(400, 'Body is not valid JSON'); }
+}
 
 const TEXT = { startedAt: 40, game: 200, resolution: 20, codec: 20, network: 20, device: 80 };
 const NUMBERS = ['durationSec', 'fps', 'bitrateKbps', 'rttAvgMs', 'rttPeakMs', 'endToEndAvgMs', 'decodeAvgMs', 'hostLatencyAvgMs',

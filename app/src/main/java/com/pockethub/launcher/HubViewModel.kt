@@ -77,7 +77,7 @@ private const val HANDOFF_MS = 450L
 /** How long after the screen goes off mid-stream PocketHub still reopens the stream on return. */
 /** What the full-screen launch screen shows while a game starts streaming. */
 data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
-/** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
+/** Apollo's app list on the PC. [library] is the last good copy, kept while the PC sleeps. */
 data class PcLibraryState(val library: PcLibrary? = null, val syncing: Boolean = false, val error: String? = null)
 data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
 class HubViewModel(application: Application) : AndroidViewModel(application) {
@@ -186,30 +186,57 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val desktop = running.name.equals("Desktop", ignoreCase = true)
         val pcGame = pcLibrary.value.library?.games.orEmpty().firstOrNull { running.appUuid != null && it.apolloUuid.equals(running.appUuid, ignoreCase = true) }
         val target = ArtEntry(host?.hostUuid, host?.hostName, running.appUuid, null, running.name)
-        play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), desktop))
+        play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.cover), desktop))
     }
 
-    enum class PcPowerAction(val upsnap: String, val label: String, val done: String) {
-        SLEEP("sleep", "Sleep", "Putting your PC to sleep"),
-        RESTART("reboot", "Restart", "Restarting your PC"),
-        SHUT_DOWN("shutdown", "Shut down", "Shutting down your PC")
-    }
-
-    /** Sleeps, restarts or shuts down the PC through UpSnap, on the route Home is using. */
-    fun pcPower(action: PcPowerAction) {
+    /**
+     * Puts the PC to sleep through UpSnap's Sleep-On-LAN, like UpSnap's own Sleep button. The active route's UpSnap
+     * is tried first, then the other saved one, so a route without its own sign-in still works.
+     */
+    fun pcSleep() {
         val config = settings.value
-        if (config.demo) { inform("Demo · would ${action.label.lowercase()} your PC. Nothing was sent."); return }
+        if (config.demo) { inform("Demo · would put your PC to sleep. Nothing was sent."); return }
         val profile = config.activeProfile(mutableRoute.value ?: config.location)
         viewModelScope.launch {
             try {
-                check(profile.backend == WakeBackend.UPSNAP) { "PC power uses UpSnap. Choose UpSnap as the wake method in Settings." }
-                UpSnapApi(profile.upsnapUrl, vault.upSnapToken(profile.upsnapUrl), profile.requestSeconds).power(profile.deviceId, action.upsnap)
+                val urls = listOf(profile.upsnapUrl, config.upsnapUrl, config.homeUpsnapUrl).filter { it.isNotBlank() }.distinctBy { it.trimEnd('/') }
+                var failure: Exception? = null
+                var sent = false
+                for (url in urls) {
+                    val token = vault.upSnapToken(url)
+                    if (token.isBlank()) continue
+                    try { UpSnapApi(url, token, 15).sleep(profile.deviceId); sent = true; break }
+                    catch (e: UpSnapApi.Refused) { throw e } // UpSnap reached the PC's Sleep-On-LAN and it said no: another route won't help.
+                    catch (e: Exception) { if (e is CancellationException) throw e; failure = e }
+                }
+                if (!sent) throw failure ?: IllegalStateException("Sign in to UpSnap in Settings first")
                 mutablePcRunning.value = null
                 builtInStream.dropWarm()
-                inform("${action.done}. UpSnap reports any problem on its own page.")
+                inform("Putting your PC to sleep")
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                notify(e.message ?: "Couldn't ${action.label.lowercase()} your PC")
+                notify(e.message ?: "Couldn't put your PC to sleep")
+            }
+        }
+    }
+
+    /** Sends one wake request and stops there: no waiting for Apollo and no stream. Home's status shows the PC coming up. */
+    fun wakePc() {
+        if (wake.state.value.busy) return
+        val config = settings.value
+        if (config.demo) { inform("Demo · would wake your PC. Nothing was sent."); return }
+        viewModelScope.launch {
+            try {
+                config.validate()
+                val target = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid).resolve()
+                mutableRoute.value = target
+                val active = config.activeProfile(target)
+                val token = if (active.backend == WakeBackend.UPSNAP) vault.upSnapToken(active.upsnapUrl) else vault.get("bridge")
+                LiveEnvironment(active, token, game.value?.hostUuid).wake()
+                inform("Wake sent to your PC")
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                notify(e.message ?: "Couldn't wake your PC")
             }
         }
     }
@@ -239,7 +266,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
                 .collectLatest { watching ->
                     if (!pcStatus.value.streamReady) mutablePcRunning.value = null
                     // Instant start: each check also keeps Apollo's answers warm for Play. Dropped when Home can't see a ready PC.
-                    if (!watching) builtInStream.dropWarm() else BuiltInStream.warmDecoders()
+                    if (!watching) builtInStream.dropWarm() else { BuiltInStream.warmDecoders(); refreshPcLibrary(quiet = true) }
                     while (watching) { refreshRunning(); delay(15_000) }
                 }
         }
@@ -495,35 +522,46 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun pcImage(hash: String?): File? = pcStore.image(hash)
-    /** Fetches the Playnite list from the bridge if it changed. [quiet] skips the request when nothing is set up yet. */
+    /**
+     * Reads the game list and box art straight from Apollo on the PC. [quiet] fetches art only for new apps and says
+     * nothing when the PC can't be asked; a manual refresh fetches all art again.
+     */
     fun refreshPcLibrary(quiet: Boolean = false) {
         if (pcLibraryJob?.isActive == true) return
         val config = settings.value
         if (config.demo) return
-        if (config.updateUrl.isBlank()) {
-            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Set the home server address and read token in Settings > Advanced first.")
+        if (!pcStatus.value.streamReady) {
+            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Your PC is asleep or out of reach. Wake it to refresh the list.")
             return
         }
+        val profile = config.activeProfile(mutableRoute.value ?: config.location)
         mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = true)
         pcLibraryJob = viewModelScope.launch {
             try {
-                val library = pcStore.sync(config.updateUrl, vault.get("updates"))
-                mutablePcLibrary.value = PcLibraryState(library, error = if (library == null) "No games synced yet. Set up the Playnite add-on on your PC (see docs/PLAYNITE.md)." else null)
+                val needsArt = withContext(Dispatchers.IO) { pcStore.artNeeded(allArt = !quiet) }
+                val apps = builtInStream.library(profile) { app ->
+                    !app.appName.equals("Desktop", ignoreCase = true) && needsArt(app.appUUID?.takeIf { it.isNotBlank() }, app.appName)
+                }
+                mutablePcLibrary.value = if (apps == null) mutablePcLibrary.value.copy(syncing = false,
+                    error = "PocketHub isn't paired with Apollo yet. Start Desktop once to pair, then your games appear here.")
+                else PcLibraryState(withContext(Dispatchers.IO) { pcStore.save(apps) })
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = false, error = e.message ?: "Couldn't refresh your PC games")
+                mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = false, error = e.message ?: "Couldn't read your PC's game list")
             }
         }
     }
     /** Wakes the PC if needed and starts this one game through Apollo. */
     fun playPcGame(pcGame: PcGame) {
         val config = settings.value
-        if (!config.demo && !pcGame.playable) { notify("${pcGame.name} isn't in Apollo yet. Add it with ApolloSync in Playnite on your PC, then sync again."); return }
         val host = game.value
-        // The stream finds the game on the PC by Apollo's app UUID, or by name for Desktop.
+        // The stream finds the game on the PC by Apollo's app UUID, or by name for Desktop and apps without one.
         val target = if (config.demo && host == null) ArtEntry(null, "Demo PC", null, null, pcGame.name)
             else ArtEntry(host?.hostUuid, host?.hostName, if (pcGame.desktop) null else pcGame.apolloUuid, null, if (pcGame.desktop) "Desktop" else pcGame.name)
-        play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), pcGame.desktop))
+        if (!config.demo && !pcGame.desktop) viewModelScope.launch {
+            withContext(Dispatchers.IO) { pcStore.played(pcGame) }?.let { mutablePcLibrary.value = mutablePcLibrary.value.copy(library = it) }
+        }
+        play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.cover), pcGame.desktop))
     }
     fun tailscale(connect: Boolean) = action {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
