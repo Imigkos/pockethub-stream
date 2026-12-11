@@ -5,6 +5,7 @@
 package com.limelight.binding.input.virtual_controller.keyboard;
 
 import android.app.AlertDialog;
+import com.limelight.utils.StreamDialogs;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Point;
@@ -22,7 +23,6 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 
 import com.limelight.Game;
 import com.limelight.GameMenu;
@@ -95,7 +95,7 @@ public class KeyBoardController {
         buttonConfigure.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                Toast.makeText(context, context.getString(R.string.keyboard_configure_movable), Toast.LENGTH_SHORT).show();
+                StreamDialogs.notice(context, context.getString(R.string.keyboard_configure_movable), false);
                 buttonConfigure.setTag("movable");
                 vibrator.vibrate(100); // Give haptic feedback
                 return true;
@@ -178,7 +178,7 @@ public class KeyBoardController {
                     message = context.getString(R.string.configuration_mode_exiting);
                 }
 
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
+                StreamDialogs.notice(context, message, false);
 
                 buttonConfigure.invalidate();
 
@@ -209,7 +209,7 @@ public class KeyBoardController {
                 vibrate(KeyEvent.ACTION_DOWN);
             });
             builder.setNegativeButton(context.getString(R.string.no), null);
-            builder.show();
+            StreamDialogs.show(builder);
         });
 
         // Add Keys button
@@ -495,7 +495,7 @@ public class KeyBoardController {
                     }
                 } catch (Exception e) {
                     e.printStackTrace();
-                    Toast.makeText(context, "Error loading custom keys: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    StreamDialogs.notice(context, "Error loading custom keys: " + e.getMessage(), false);
                 }
             }
 
@@ -686,17 +686,17 @@ public class KeyBoardController {
                 }
 
                 if (feedback.length() > 0) {
-                    Toast.makeText(context, feedback.toString(), Toast.LENGTH_LONG).show();
+                    StreamDialogs.notice(context, feedback.toString(), true);
                 }
             });
 
             builder.setNegativeButton(context.getString(R.string.cancel), null);
-            builder.show();
+            StreamDialogs.show(builder);
 
         } catch (Exception e) {
             LimeLog.warning("Error loading keyboard configuration: " + e.getMessage());
             e.printStackTrace();
-            Toast.makeText(context, context.getString(R.string.keyboard_load_error, e.getMessage()), Toast.LENGTH_SHORT).show();
+            StreamDialogs.notice(context, context.getString(R.string.keyboard_load_error, e.getMessage()), false);
         }
     }
 

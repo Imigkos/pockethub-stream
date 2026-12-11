@@ -1,6 +1,7 @@
 package com.limelight.binding.input.driver;
 
 import android.annotation.SuppressLint;
+import com.limelight.utils.StreamDialogs;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.BroadcastReceiver;
@@ -15,7 +16,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.view.InputDevice;
-import android.widget.Toast;
 
 import com.limelight.LimeLog;
 import com.limelight.R;
@@ -175,7 +175,7 @@ public class UsbDriverService extends Service implements UsbDriverListener {
 
                     usbManager.requestPermission(device, PendingIntent.getBroadcast(UsbDriverService.this, 0, i, intentFlags));
                 } catch (SecurityException e) {
-                    Toast.makeText(this, this.getText(R.string.error_usb_prohibited), Toast.LENGTH_LONG).show();
+                    StreamDialogs.notice(this, this.getText(R.string.error_usb_prohibited), true);
                     if (stateListener != null) {
                         stateListener.onUsbPermissionPromptCompleted();
                     }

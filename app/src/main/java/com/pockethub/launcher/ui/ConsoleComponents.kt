@@ -139,7 +139,8 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
                 }
                 else -> false
             }
-        }, shape = RoundedCornerShape(24.dp), color = Panel, contentColor = Cream, tonalElevation = 8.dp) {
+        }, shape = RoundedCornerShape(24.dp), color = Panel, contentColor = Cream,
+            border = BorderStroke(1.dp, Cream.copy(alpha = 0.08f))) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 title?.let { ProvideTextStyle(MaterialTheme.typography.headlineSmall) { it() } }
                 if (text != null) Box(Modifier.weight(1f, fill = false)) { text() }

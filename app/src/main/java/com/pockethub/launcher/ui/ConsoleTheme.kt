@@ -8,7 +8,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -125,6 +127,39 @@ private val MonoTypography: Typography by lazy {
 @Composable
 private fun fade(color: Color, spec: AnimationSpec<Color>): Color = animateColorAsState(color, spec, label = "palette").value
 
+/**
+ * Every Material colour role comes from the palette, so stock components (text fields, menus,
+ * switches, sliders, progress bars, snackbars) match the theme instead of falling back to
+ * Material's purple defaults.
+ */
+internal fun colorScheme(p: ConsolePalette): ColorScheme {
+    val raised = p.surface.blend(p.foreground, 0.06f)
+    val higher = p.surface.blend(p.foreground, 0.10f)
+    val outline = p.muted.copy(alpha = 0.55f)
+    val base = if (p.light) lightColorScheme() else darkColorScheme()
+    return base.copy(
+        primary = p.accent, onPrimary = p.background,
+        primaryContainer = p.accent.copy(alpha = 0.22f).compositeOver(p.surface), onPrimaryContainer = p.foreground,
+        inversePrimary = p.background,
+        secondary = p.secondary, onSecondary = p.background,
+        secondaryContainer = p.secondary.copy(alpha = 0.20f).compositeOver(p.surface), onSecondaryContainer = p.foreground,
+        tertiary = p.secondary, onTertiary = p.background,
+        tertiaryContainer = p.secondary.copy(alpha = 0.20f).compositeOver(p.surface), onTertiaryContainer = p.foreground,
+        background = p.background, onBackground = p.foreground,
+        surface = p.surface, onSurface = p.foreground,
+        surfaceVariant = raised, onSurfaceVariant = p.muted,
+        surfaceTint = Color.Transparent,
+        inverseSurface = p.foreground, inverseOnSurface = p.background,
+        error = p.warning, onError = p.background,
+        errorContainer = p.warning.copy(alpha = 0.20f).compositeOver(p.surface), onErrorContainer = p.foreground,
+        outline = outline, outlineVariant = p.muted.copy(alpha = 0.25f), scrim = Color.Black.copy(alpha = 0.6f),
+        surfaceBright = higher, surfaceDim = p.background,
+        surfaceContainerLowest = p.background, surfaceContainerLow = p.surface, surfaceContainer = p.surface,
+        surfaceContainerHigh = raised, surfaceContainerHighest = higher)
+}
+
+private fun Color.blend(other: Color, amount: Float): Color = other.copy(alpha = amount).compositeOver(this)
+
 @Composable
 internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigationSounds: Boolean = true, content: @Composable () -> Unit) {
     val target = palette(theme)
@@ -133,10 +168,7 @@ internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigatio
     val p = ConsolePalette(fade(target.background, spec), fade(target.surface, spec), fade(target.accent, spec), fade(target.secondary, spec),
         fade(target.glow, spec), fade(target.foreground, spec), fade(target.muted, spec), fade(target.warning, spec),
         target.backdrop, target.light, target.mono)
-    val scheme = if (p.light) lightColorScheme(primary = p.accent, onPrimary = p.background, surface = p.surface, background = p.background,
-        onSurface = p.foreground, onBackground = p.foreground, secondary = p.secondary, onSecondary = p.background)
-    else darkColorScheme(primary = p.accent, onPrimary = p.background, surface = p.surface,
-        background = p.background, onSurface = p.foreground, secondary = p.secondary, onSecondary = p.background)
+    val scheme = colorScheme(p)
     CompositionLocalProvider(LocalConsolePalette provides p, LocalReducedMotion provides reducedMotion) {
         NavigationSounds(navigationSounds) {
             MaterialTheme(colorScheme = scheme, typography = if (p.mono) MonoTypography else SansTypography, content = content)

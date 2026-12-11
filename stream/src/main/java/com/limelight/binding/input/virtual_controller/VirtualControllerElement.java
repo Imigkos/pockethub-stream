@@ -5,6 +5,7 @@
 package com.limelight.binding.input.virtual_controller;
 
 import android.app.AlertDialog;
+import com.limelight.utils.StreamDialogs;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Canvas;
@@ -122,37 +123,6 @@ public abstract class VirtualControllerElement extends View {
         super.onDraw(canvas);
     }
 
-    /*
-    protected void actionShowNormalColorChooser() {
-        AmbilWarnaDialog colorDialog = new AmbilWarnaDialog(getContext(), normalColor, true, new AmbilWarnaDialog.OnAmbilWarnaListener() {
-            @Override
-            public void onCancel(AmbilWarnaDialog dialog)
-            {}
-
-            @Override
-            public void onOk(AmbilWarnaDialog dialog, int color) {
-                normalColor = color;
-                invalidate();
-            }
-        });
-        colorDialog.show();
-    }
-
-    protected void actionShowPressedColorChooser() {
-        AmbilWarnaDialog colorDialog = new AmbilWarnaDialog(getContext(), normalColor, true, new AmbilWarnaDialog.OnAmbilWarnaListener() {
-            @Override
-            public void onCancel(AmbilWarnaDialog dialog) {
-            }
-
-            @Override
-            public void onOk(AmbilWarnaDialog dialog, int color) {
-                pressedColor = color;
-                invalidate();
-            }
-        });
-        colorDialog.show();
-    }
-    */
 
     protected void actionEnableMove() {
         currentMode = Mode.Move;
@@ -230,7 +200,7 @@ public abstract class VirtualControllerElement extends View {
         });
         AlertDialog alert = alertBuilder.create();
         // show menu
-        alert.show();
+        StreamDialogs.show(alert);
     }
 
     @Override
