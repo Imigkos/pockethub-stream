@@ -1,12 +1,13 @@
 # Building
 
-PocketHub is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) and later, targeting API 35. The repository has three parts:
+PocketHub Stream is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) and later, targeting API 35. The repository has four parts:
 
 | Folder | What it is |
 | --- | --- |
 | `app/` | The Android launcher |
 | `core/` | Plain Kotlin logic: wake flow, routing, protocol parsing, status |
-| `bridge/` | The Node.js update and wake service for your home server |
+| `stream/` | The stream client (Java and native code) |
+| `bridge/` | The Node.js home service: Playnite library, stream stats, wake |
 
 ## Cloud builds (no Android Studio needed)
 
@@ -46,12 +47,12 @@ Versions are `MAJOR.MINOR.BUILD`, for example `0.9.130`. The series (`0.9`) is `
 | Command | What it covers |
 | --- | --- |
 | `./gradlew :core:test` | Wake state machine, routing, timeouts, cancellation, `.art` and `/serverinfo` parsing, private-network policy |
-| `./gradlew :app:testDebugUnitTest` | Settings migration, themes, shelves, RomM client, downloads, update verification |
-| `node --test bridge/test/*.test.mjs` | Update service and auto-publisher (Node 22+, no npm packages) |
+| `./gradlew :app:testDebugUnitTest` | Settings, themes, shelves, RomM client, PC library, downloads, update verification |
+| `node --test bridge/test/*.test.mjs` | Home service: library sync, stream stats, wake (Node 22+, no npm packages) |
 
 Set `POCKET_TEST_HTTP=true` to also run the service tests over real HTTP.
 
 GitHub Actions also runs, only when their files change:
 
 - **RomM server checks**: boots the pinned RomM stack and exercises pairing and the catalogue API.
-- **Updater service checks** and **Playnite sync checks**: the bridge service on the home server.
+- **Home service checks** and **Playnite sync checks**: the bridge service on the home server.

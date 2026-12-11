@@ -43,7 +43,6 @@ import com.pockethub.launcher.platform.ExternalApps
 import com.pockethub.launcher.platform.InstalledApp
 import com.pockethub.launcher.platform.DeviceControls
 import com.pockethub.launcher.platform.DeviceState
-import com.pockethub.launcher.platform.PublishingInfo
 import com.pockethub.launcher.platform.WallpaperStore
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
@@ -77,7 +76,7 @@ data class Toast(val text: String, val id: Long)
 private const val HANDOFF_MS = 450L
 /** How long after the screen goes off mid-stream PocketHub still reopens the stream on return. */
 private const val RESUME_WINDOW_MS = 15 * 60 * 1000L
-/** What the full-screen launch screen shows while PocketHub hands a game to Artemis. */
+/** What the full-screen launch screen shows while a game starts streaming. */
 data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
 /** Playnite games synced through the bridge. [library] is the last good copy, kept while the PC sleeps. */
 data class PcLibraryState(val library: PcLibrary? = null, val syncing: Boolean = false, val error: String? = null)
@@ -121,8 +120,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val devices = mutableDevices.asStateFlow()
     private val mutableUpdate = MutableStateFlow(UpdateState())
     val update = mutableUpdate.asStateFlow()
-    private val mutablePublishing = MutableStateFlow<PublishingInfo?>(null)
-    val publishing = mutablePublishing.asStateFlow()
     private val mutableSigningIn = MutableStateFlow(false)
     private val mutableDiagnostics = MutableStateFlow(DiagnosticsState())
     val diagnostics = mutableDiagnostics.asStateFlow()
@@ -136,7 +133,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var lastCard: LaunchCard? = null
     private val mutableLaunching = MutableStateFlow<LaunchCard?>(null)
     val launching = mutableLaunching.asStateFlow()
-    /** Set once Artemis has taken the stream; the next return to PocketHub greets you back. */
+    /** Set once the stream has opened; the next return to Home greets you back. */
     private var handedOff: LaunchCard? = null
     private val pcStore = PcLibraryStore(File(application.filesDir, "pc-library"))
     private val mutablePcLibrary = MutableStateFlow(PcLibraryState())
@@ -146,7 +143,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val pcArtwork = com.pockethub.launcher.platform.ArtworkMemory(20 * 1024 * 1024)
     private var pcLibraryJob: Job? = null
     private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
-    private val updateAuthRevision = MutableStateFlow(0)
     private val foreground = MutableStateFlow(false)
     /** True while a screen that shows PC status is open; polling stops elsewhere. */
     private val statusShown = MutableStateFlow(true)
@@ -175,7 +171,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Asks the paired PC what it is running. Quiet: a failed check keeps the last answer. */
     fun refreshRunning() {
         val config = settings.value
-        if (config.demo || config.streamWithArtemisApp || !pcStatus.value.streamReady) { if (!pcStatus.value.streamReady) mutablePcRunning.value = null; return }
+        if (config.demo || !pcStatus.value.streamReady) { if (!pcStatus.value.streamReady) mutablePcRunning.value = null; return }
         if (runningJob?.isActive == true) return
         val profile = config.activeProfile(mutableRoute.value ?: config.location)
         runningJob = viewModelScope.launch {
@@ -285,7 +281,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         viewModelScope.launch {
-            combine(settings.autoUpdateSettings(), foreground, updateAuthRevision) { input, visible, _ -> input to visible }
+            combine(settings.autoUpdateSettings(), foreground) { input, visible -> input to visible }
                 .collect { (input, visible) ->
                     if (autoUpdateGate.shouldCheck(input, visible, updateJob?.isActive == true)) checkUpdates()
                 }
@@ -297,7 +293,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val resume = com.limelight.PocketHubResume.intent
         if (resume != null) {
             com.limelight.PocketHubResume.intent = null
-            if (System.currentTimeMillis() - com.limelight.PocketHubResume.at < RESUME_WINDOW_MS && !settings.value.streamWithArtemisApp) {
+            if (System.currentTimeMillis() - com.limelight.PocketHubResume.at < RESUME_WINDOW_MS) {
                 val app = getApplication<Application>()
                 runCatching { app.startActivity(Intent(resume).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(settings.value.reducedMotion)) }
                     .onSuccess { handedOff = null }
@@ -416,16 +412,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 config.validate()
-                val sameUpdateSource = config.updateUrl == settings.value.updateUrl
-                val updateTokenChanged = updateToken.trim() != vault.get("updates")
                 vault.put("bridge", bridgeToken.trim()); vault.put("updates", updateToken.trim())
                 repository.save(config)
-                // A new URL has its own gate. For a replacement credential on the same
-                // source, allow an immediate check without restarting PC monitoring.
-                if (sameUpdateSource && updateTokenChanged) {
-                    autoUpdateGate.invalidate()
-                    if (config.checkUpdatesOnStart && !config.demo) updateAuthRevision.value++
-                }
                 wake.reset()
                 onSaved()
                 inform("Settings saved")
@@ -456,8 +444,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         lastTarget = target
         lastCard = card
         mutableLaunching.value = if (play) card ?: LaunchCard(target?.title ?: game.value?.title ?: if (config.demo) "Demo game" else "your PC game") else null
-        // Built-in streaming unless the hidden fallback hands games to the separate Artemis app.
-        val builtIn = !config.streamWithArtemisApp
         // A short beat on LAUNCHING lets the launch screen fade in before the stream opens over it.
         val handoff = if (config.reducedMotion) 0L else HANDOFF_MS
         if (config.demo) {
@@ -468,11 +454,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         }
         action {
             config.validate()
-            if (play) {
-                check(target != null || game.value != null) { "Import your real .art game export in Settings first" }
-                // Before any wake request: a PC woken for an Artemis that can't take the game helps no one.
-                if (!builtIn) external.checkArtemisLauncher()
-            }
+            if (play) check(target != null || game.value != null) { "Import your .art launcher in Settings > Advanced first" }
             val resolver = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid)
             var streamProfile = config.activeProfile()
             val environment = object : WakeEnvironment {
@@ -492,8 +474,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }
             val card = mutableLaunching.value
             val launch: suspend ((String) -> Unit) -> String = { progress ->
-                (if (builtIn) streamBuiltIn(streamProfile, config, target ?: checkNotNull(game.value) { "Import your .art export in Settings first" }, card, progress)
-                else external.launchGame(target, handoffAnimation(config.reducedMotion))).also { handedOff = card }
+                streamBuiltIn(streamProfile, config, target ?: checkNotNull(game.value) { "Import your .art launcher in Settings > Advanced first" }, card, progress)
+                    .also { handedOff = card }
             }
             wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L, handoff), if (play) launch else null)
         }
@@ -510,7 +492,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
         return "Streaming ${if (shown.desktop) "your Desktop" else shown.title} · end the stream to come back here"
     }
-    /** Artemis fades in over the launch screen instead of sliding across Home. */
+    /** The stream fades in over the launch screen instead of sliding across Home. */
     private fun handoffAnimation(reduced: Boolean): Bundle? = if (reduced) null
         else ActivityOptions.makeCustomAnimation(getApplication<Application>(), android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
 
@@ -530,7 +512,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val config = settings.value
         if (config.demo) return
         if (config.updateUrl.isBlank()) {
-            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Set the update service address and read token in Settings > Advanced first.")
+            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Set the home server address and read token in Settings > Advanced first.")
             return
         }
         mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = true)
@@ -549,17 +531,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val config = settings.value
         if (!config.demo && !pcGame.playable) { notify("${pcGame.name} isn't in Apollo yet. Add it with ApolloSync in Playnite on your PC, then sync again."); return }
         val host = game.value
-        // Built-in streaming finds the game on the PC by Apollo's app UUID, or by name for Desktop.
-        if (!config.demo && !config.streamWithArtemisApp) {
-            val target = ArtEntry(host?.hostUuid, host?.hostName, if (pcGame.desktop) null else pcGame.apolloUuid, null, if (pcGame.desktop) "Desktop" else pcGame.name)
-            play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), pcGame.desktop))
-            return
-        }
-        if (!config.demo && host == null) { notify("Import your Apollo .art export in Settings > Advanced first. PocketHub uses it to find your PC in Artemis."); return }
-        // Apollo's Desktop app is matched by name, which Artemis's .art format allows without an app UUID.
-        val target = runCatching { if (pcGame.desktop) host?.let { ArtEntry.parse(ArtEntry(it.hostUuid, it.hostName, null, null, "Desktop").toArt()) }
-            else host?.forApp(pcGame.apolloUuid ?: pcGame.id, pcGame.name) }.getOrNull()
-            ?: if (config.demo) ArtEntry(null, "Demo PC", null, null, pcGame.name) else { notify("Couldn't prepare ${pcGame.name} for Artemis"); return }
+        // The stream finds the game on the PC by Apollo's app UUID, or by name for Desktop.
+        val target = if (config.demo && host == null) ArtEntry(null, "Demo PC", null, null, pcGame.name)
+            else ArtEntry(host?.hostUuid, host?.hostName, if (pcGame.desktop) null else pcGame.apolloUuid, null, if (pcGame.desktop) "Desktop" else pcGame.name)
         play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.background) ?: pcImage(pcGame.cover), pcGame.desktop))
     }
     fun tailscale(connect: Boolean) = action {
@@ -582,7 +556,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 // PocketHub Stream updates from its public GitHub releases; no server or token is needed.
                 val release = updater.checkGitHub()
-                mutablePublishing.value = null
                 mutableUpdate.value = if (pending.apk?.isFile == true && (release == null || pending.release!!.versionCode >= release.versionCode))
                     pending.copy(busy = false, message = "Version ${pending.release!!.versionName} is ready to install")
                 else UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)
@@ -598,7 +571,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         mutableUpdate.value = UpdateState(true, "Downloading…", release)
         updateJob = viewModelScope.launch {
             try {
-                val file = updater.download(release, vault.get("updates")) { percent -> mutableUpdate.value = UpdateState(true, "Downloading · $percent%", release) }
+                val file = updater.download(release) { percent -> mutableUpdate.value = UpdateState(true, "Downloading · $percent%", release) }
                 mutableUpdate.value = UpdateState(message = "APK verified · ready to install", release = release, apk = file)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

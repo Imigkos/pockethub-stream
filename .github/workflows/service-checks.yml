@@ -1,10 +1,10 @@
-name: Updater service checks
+name: Home service checks
 on:
   push:
     branches: [main]
-    paths: ['bridge/**', 'scripts/*Updater*', 'scripts/*Update*', 'scripts/Create-ReleaseManifest.mjs', '.github/workflows/service-checks.yml']
+    paths: ['bridge/**', '.github/workflows/service-checks.yml']
   pull_request:
-    paths: ['bridge/**', 'scripts/*Updater*', 'scripts/*Update*', 'scripts/Create-ReleaseManifest.mjs', '.github/workflows/service-checks.yml']
+    paths: ['bridge/**', '.github/workflows/service-checks.yml']
   workflow_dispatch:
 permissions:
   contents: read

@@ -83,7 +83,6 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val background by model.wallpaper.collectAsStateWithLifecycle()
     val wallpaperBusy by model.wallpaperBusy.collectAsStateWithLifecycle()
     val update by model.update.collectAsStateWithLifecycle()
-    val publishing by model.publishing.collectAsStateWithLifecycle()
     val status by model.pcStatus.collectAsStateWithLifecycle()
     val route by model.resolvedLocation.collectAsStateWithLifecycle()
     val wake by model.wake.state.collectAsStateWithLifecycle()
@@ -194,10 +193,6 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate)
                             if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate)
                             ToggleSetting("Check when PocketHub opens", "Show an update badge when a new release is available.", config.checkUpdatesOnStart) { on -> model.preferences { it.copy(checkUpdatesOnStart = on) } }
-                            SettingsAction("Update service setup", "hserver address and read token, used for your Playnite library", { advanced = "Updates" })
-                            publishing?.let { info ->
-                                SettingsStatus("Automatic publishing: ${if (info.enabled) "On" else "Off"}${info.error?.let { "\n$it" } ?: if (info.enabled) " · hserver checks successful GitHub builds" else ""}", warning = info.error != null)
-                            }
                             update.release?.changelog?.takeIf { it.isNotBlank() }?.let {
                                 Text("WHAT'S NEW", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp)); Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
                             }
@@ -207,7 +202,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus))
                             SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" })
                             SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" }, value = if (game == null) "Not imported" else null)
-                            SettingsAction("Update service", "Server address and read token", { advanced = "Updates" })
+                            SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" })
                             SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null)
                             SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } })
                         }

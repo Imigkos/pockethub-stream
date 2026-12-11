@@ -8,7 +8,7 @@ import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { createPocketServer, configFromEnv, isPrivateIp, upstream } from '../server.mjs';
 
-const tokens = { readToken: 'r'.repeat(48), publishToken: 'p'.repeat(48), wakeToken: 'w'.repeat(48), libraryToken: 'l'.repeat(48) };
+const tokens = { readToken: 'r'.repeat(48), wakeToken: 'w'.repeat(48), libraryToken: 'l'.repeat(48) };
 const handlers = new Map();
 let nextFixture = 0;
 // Default: exercise the exact production handler and its real disk writes without sockets.
@@ -59,61 +59,11 @@ async function fixture(t, options = {}) {
   return { url, calls };
 }
 const auth = token => ({ Authorization: `Bearer ${token}` });
-const apk = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('synthetic ZIP payload, NOT a valid Android APK')]);
-const publish = (url, code, body = apk) => fetch(`${url}/v1/apk`, { method: 'PUT', headers: { ...auth(tokens.publishToken), 'X-Version-Code': String(code), 'X-Version-Name': `0.1.${code}`, 'Content-Type': 'application/vnd.android.package-archive' }, body });
-
-test('update reader cannot publish, wake, or read with no token', async t => {
+test('no token reaches wake, and the read token cannot wake', async t => {
   const { url, calls } = await fixture(t);
-  assert.equal((await fetch(`${url}/v1/update`)).status, 401);
-  assert.equal((await fetch(`${url}/v1/apk/latest.apk`)).status, 401);
-  assert.equal((await fetch(`${url}/v1/apk`, { method: 'PUT', headers: auth(tokens.readToken), body: apk })).status, 401);
+  assert.equal((await fetch(`${url}/v1/wake`, { method: 'POST' })).status, 401);
   assert.equal((await fetch(`${url}/v1/wake`, { method: 'POST', headers: auth(tokens.readToken) })).status, 401);
   assert.equal(calls.length, 0);
-});
-
-test('publication status is read-authenticated and release notes survive publication', async t => {
-  const { url } = await fixture(t);
-  assert.equal((await fetch(`${url}/v1/publishing`)).status, 401);
-  assert.equal((await fetch(`${url}/v1/publishing`, { headers: auth(tokens.readToken) })).status, 200);
-  const changelog = 'Console home\nController settings';
-  const headers = { ...auth(tokens.publishToken), 'X-Version-Code': '1501', 'X-Version-Name': '0.2.15',
-    'X-Release-Notes-Base64': Buffer.from(changelog).toString('base64'), 'X-Source-Commit': 'a'.repeat(40) };
-  assert.equal((await fetch(`${url}/v1/apk`, { method: 'PUT', headers, body: apk })).status, 201);
-  const release = await (await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).json();
-  assert.equal(release.changelog, changelog); assert.equal(release.sourceCommit, 'a'.repeat(40));
-  assert.equal((await fetch(`${url}/v1/apk`, { method: 'PUT', headers: { ...headers, 'X-Release-Notes-Base64': '!bad!' }, body: apk })).status, 400);
-});
-test('publishes atomically, advertises a SHA-256, and downloads the same bytes', async t => {
-  const { url } = await fixture(t);
-  assert.equal((await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).status, 404);
-  const publication = await publish(url, 2);
-  assert.equal(publication.status, 201);
-  const release = await publication.json();
-  assert.equal(release.packageId, 'com.pockethub.launcher');
-  assert.equal(release.sha256, createHash('sha256').update(apk).digest('hex'));
-  const feed = await (await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).json();
-  assert.deepEqual(feed, release);
-  const download = await fetch(`${url}/v1/apk/latest.apk`, { headers: { ...auth(tokens.readToken), 'If-Match': `"${release.sha256}"` } });
-  assert.equal(download.status, 200);
-  assert.deepEqual(Buffer.from(await download.arrayBuffer()), apk);
-  assert.equal((await fetch(`${url}/v1/apk/latest.apk`, { headers: { ...auth(tokens.readToken), 'If-Match': '"old"' } })).status, 412);
-});
-test('rejects duplicate/lower versions and retains the current release', async t => {
-  const { url } = await fixture(t);
-  assert.equal((await publish(url, 5)).status, 201);
-  assert.equal((await publish(url, 5)).status, 409);
-  assert.equal((await publish(url, 4)).status, 409);
-  assert.equal((await publish(url, 6)).status, 201);
-  const feed = await (await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).json();
-  assert.equal(feed.versionCode, 6);
-});
-test('rejects invalid files and version metadata', async t => {
-  const { url } = await fixture(t);
-  assert.equal((await publish(url, 1, Buffer.from('bad file'))).status, 400);
-  assert.equal((await publish(url, 0)).status, 400);
-  assert.equal((await publish(url, 1.5)).status, 400);
-  assert.equal((await publish(url, 2147483647)).status, 400);
-  assert.equal((await fetch(`${url}/v1/update`, { headers: auth(tokens.readToken) })).status, 404);
 });
 test('one authenticated wake targets only the configured PC, with no retry', async t => {
   const { url, calls } = await fixture(t);
@@ -132,7 +82,7 @@ test('caller cannot choose a target or execute commands', async t => {
   assert.equal((await fetch(`${url}/../../etc/passwd`, { headers: auth(tokens.readToken) })).status, 404);
   assert.equal(calls.length, 0);
 });
-test('updates-only configuration never reaches UpSnap', async t => {
+test('with wake off, nothing reaches UpSnap', async t => {
   const { url, calls } = await fixture(t, { config: { wakeEnabled: false } });
   assert.equal((await fetch(`${url}/v1/wake`, { method: 'POST', headers: auth(tokens.wakeToken) })).status, 503);
   assert.equal(calls.length, 0);
@@ -152,9 +102,8 @@ test('private IP validation includes Tailscale and rejects public destinations',
 });
 test('configuration requires separate high-entropy tokens and private host binding', () => {
   assert.throws(() => configFromEnv({}), /32/);
-  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.readToken }), /different/);
-  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken, POCKET_BIND_IP: '0.0.0.0' }), /private/);
-  assert.equal(configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken }).wakeEnabled, false);
+  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, POCKET_BIND_IP: '0.0.0.0' }), /private/);
+  assert.equal(configFromEnv({ READ_TOKEN: tokens.readToken }).wakeEnabled, false);
 });
 
 const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('synthetic cover')]);
@@ -192,7 +141,7 @@ test('library sync: PC uploads artwork then the list, handheld reads both with t
 test('library sync: tokens are separate and artwork is verified', async t => {
   const { url } = await fixture(t);
   assert.equal((await putImage(url, png, sha(png), tokens.readToken)).status, 401);
-  assert.equal((await putLibrary(url, { schema: 1, games: [] }, tokens.publishToken)).status, 401);
+  assert.equal((await putLibrary(url, { schema: 1, games: [] }, tokens.wakeToken)).status, 401);
   assert.equal((await fetch(`${url}/v1/library`, { headers: auth(tokens.libraryToken) })).status, 401);
   assert.equal((await putImage(url, Buffer.from('<svg/>'), sha(Buffer.from('<svg/>')))).status, 415);
   assert.equal((await putImage(url, png, sha(jpeg))).status, 400);
@@ -212,7 +161,7 @@ test('library sync: rejects malformed games and removes artwork no game uses', a
 test('library sync is off unless the server has a library token', async t => {
   const { url } = await fixture(t, { config: { libraryToken: '' } });
   assert.equal((await putLibrary(url, { schema: 1, games: [] })).status, 503);
-  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, PUBLISH_TOKEN: tokens.publishToken, LIBRARY_TOKEN: tokens.readToken }), /LIBRARY_TOKEN/);
+  assert.throws(() => configFromEnv({ READ_TOKEN: tokens.readToken, LIBRARY_TOKEN: tokens.readToken }), /LIBRARY_TOKEN/);
 });
 
 const session = (extra = {}) => ({ schema: 1, startedAt: '2026-12-10T20:00:00Z', durationSec: 1800, game: 'Hades', resolution: '2400x1080', fps: 120,

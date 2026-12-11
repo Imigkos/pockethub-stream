@@ -6,6 +6,11 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ## PocketHub Stream 0.3 (unreleased)
 
+### Changed
+- **One app, not a fork.** The leftovers from the old PocketHub and the Artemis app are gone: the "Stream with the Artemis app" fallback, Copy settings from PocketHub, the hserver APK update service, and the stream client's unused PC list, app grid, settings, profiles, help, discovery and shortcut code (about 22,000 lines). The stream error dialog no longer has a Help button to Moonlight's website.
+- **Home server.** Settings › Advanced › *Update service* is now **Home server** (same address and token, used for the Playnite library and stream stats). The connection check tests it with a stats read. The bridge drops its APK update and auto-publish endpoints; `bridge/install.sh` installs or updates it on hserver.
+- **Leaner releases.** Smaller arm64-only APK, Opus interface sounds; releases are published by hand from GitHub Actions with notes from the merged PRs.
+
 ### Added
 - **PC power.** Home's quick menu (Y) › PC power sleeps, restarts or shuts down the PC through UpSnap, after a confirm. Shut down and Restart use the shutdown command set for the PC in UpSnap; Sleep uses UpSnap's Sleep-On-LAN.
 - **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.

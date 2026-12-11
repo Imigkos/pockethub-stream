@@ -12,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +52,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
         "PC" -> "PC & network" to "Where PocketHub finds your gaming PC at home and over Tailscale, and which service wakes it."
         "Account" -> "UpSnap account" to "Sign in once, then pick the PC that runs Apollo."
         "Playnite" -> "Playnite launcher" to "The Apollo .art export that opens your Playnite library."
-        "Updates" -> "Update service" to "Where PocketHub checks for new builds."
+        "Updates" -> "Home server" to "hserver's home service: your Playnite PC games and stream stats."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
     }
     CompositionLocalProvider(LocalSettingsPane provides pane) {
@@ -93,21 +92,14 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                 "Playnite" -> {
                     SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first))
                     if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame)
-                    Text("One launcher opens your Playnite library. With the Playnite add-on syncing to your update service, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    Text("One launcher opens your Playnite library. With the Playnite add-on syncing to your home server, PocketHub also uses this file to find your PC and lists each game on Home.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
                 }
                 "Updates" -> {
-                    TextSetting("Update service URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")
-                    TextSetting("Update read token", updateToken, { updateToken = it.trim() }, secret = true)
-                    Text("Save before checking for updates. Only the read token belongs here. Android still asks you to confirm installation.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    TextSetting("Home server URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")
+                    TextSetting("Home server read token", updateToken, { updateToken = it.trim() }, secret = true)
+                    Text("The read token printed by the home service's install script. App updates come from GitHub and need nothing here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
                 }
                 else -> {
-                    val context = LocalContext.current
-                    SettingsAction("Copy settings from PocketHub", "Bring over addresses, tokens, theme, pins and the Playnite launcher from the regular PocketHub app.", {
-                        (context as? com.pockethub.launcher.MainActivity)?.settingsImport?.request()
-                    })
-                    // Hidden fallback: PocketHub streams PC games itself unless this is on.
-                    ToggleSetting("Stream with the Artemis app", "Fallback only: hand PC games to the separate Artemis app instead of streaming inside PocketHub. Artemis must be installed and paired.",
-                        draft.streamWithArtemisApp) { draft = draft.copy(streamWithArtemisApp = it) }
                     ToggleSetting("Demo mode", "Simulates the PC flow without waking or streaming.", draft.demo, Modifier.focusRequester(first)) { draft = draft.copy(demo = it) }
                     val scenarios = DemoScenario.entries
                     fun scenario(by: Int) { draft = draft.copy(scenario = scenarios[Math.floorMod(draft.scenario.ordinal + by, scenarios.size)]) }

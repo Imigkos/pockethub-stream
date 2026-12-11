@@ -1,57 +1,26 @@
 # PocketHub Stream
 
-PocketHub Stream is a personal, hobby edition of [PocketHub](#what-it-does), a controller-first Android launcher for gaming handhelds. It adds **built-in PC game streaming**, using the open-source streaming client from [Artemis](https://github.com/ClassicOldSong/moonlight-android), so a game can stream inside the launcher without handing off to another app. It installs next to the regular PocketHub as `com.pockethub.stream`.
+PocketHub Stream is a controller-first Android launcher for a gaming handheld (a Mangmi Pocket Max) that streams games from your PC right inside the app. It puts PC streaming, local emulation and your Android apps behind one console-style Home screen, and talks to a small home server so you can wake your gaming PC and play whether you're at home or away.
 
 > [!IMPORTANT]
-> **Personal project, shared as is.** It is built for one person's own handheld (a Mangmi Pocket Max), gaming PC and home server. There are no releases, no support, and no promise that it works on your setup. Use it at your own risk.
+> **Personal project, shared as is.** It is built for one person's own handheld, gaming PC and home server. There is no support and no promise that it works on your setup. Use it at your own risk.
 >
 > **Not affiliated** with Moonlight, Artemis, Apollo, Sunshine, LizardByte, NVIDIA or Mangmi. Their names appear only to describe compatibility and credit their work.
->
-> **Streaming is new.** PC games now stream inside the app; see [docs/STREAMING.md](docs/STREAMING.md). The Artemis app handoff is kept as a hidden fallback.
 
-## Status
-
-| Part | State |
-| --- | --- |
-| Launcher (Home, PC wake, Playnite library, RomM, apps, themes) | Same as PocketHub, used daily |
-| Built-in streaming | PC games stream inside the app, with quality in Settings › Connection |
-| Settings copy from PocketHub | New: offered on first start (needs a matching PocketHub) |
-| Automated checks | Unit tests, lint, console UI tests, a release smoke test and an emulator stream test against a Sunshine host |
-| Tested on the real handheld and PC | Not yet |
-
-## Licence and credits
-
-PocketHub Stream is licensed under the **GNU General Public License v3** ([LICENSE](LICENSE)), because it contains GPLv3 code:
-
-- **Artemis** (ClassicOldSong/moonlight-android), a fork of **Moonlight for Android** by Cameron Gutman and the Moonlight contributors: the streaming client in [`stream/`](stream/), unmodified apart from the build changes listed in [stream/UPSTREAM.md](stream/UPSTREAM.md).
-- **moonlight-common-c** (ClassicOldSong's fork of the Moonlight core), with **ENet** (MIT), and prebuilt **OpenSSL** and **Opus** from moonlight-mobile-deps.
-
-**No Apollo or Sunshine code is in this app.** [Apollo](https://github.com/ClassicOldSong/Apollo) and [Sunshine](https://github.com/LizardByte/Sunshine) (both GPLv3) are the streaming hosts it talks to over the network. CI downloads an unmodified Sunshine release to test against, and none of it is redistributed here.
-
-The GPL lets anyone use, study, change and share this code under its terms. "Personal use" above describes how the project is meant and maintained, not an extra licence restriction. If you share a build, share its source under the GPL too.
-
-## About PocketHub
-
-Everything below describes the launcher that this edition is built on.
-
-PocketHub is a controller-first Android launcher for gaming handhelds. It puts PC game streaming, local emulation and your Android apps behind one console-style Home screen, and it talks to a small home server so you can wake your gaming PC and stream from it whether you are at home or away.
-
-See the [changelog](CHANGELOG.md) for what changed in each version, including PocketHub Stream's own entries.
-
-PocketHub runs as a normal app. It only becomes your Home app if you pick it in Android's default-apps settings, and it never switches that on its own.
+It runs as a normal app. It only becomes your Home app if you pick it in Android's default-apps settings, and never switches that on its own.
 
 ## What it does
 
-- **Play on your PC.** A large Playnite card wakes your gaming PC, waits until its game-streaming service (Apollo or Sunshine) is really ready, and then opens your game in Artemis. Live status shows whether the PC is on, asleep or ready to stream.
-- **Every Playnite game on its own.** With the Playnite add-on syncing through your home server, Home shows the game you played last and a PC games page lists your whole library with covers and playtime. Pick one and PocketHub wakes the PC and starts that game. See [Playnite library](docs/PLAYNITE.md).
-- **Home or away, automatically.** PocketHub checks whether it can reach your PC on the local network. If not, it switches to the Tailscale route. You can force Home or Remote at any time. When you are away and Tailscale is off, the main button offers to connect Tailscale instead of a wake that can't reach the PC.
-- **Emulation library.** Browse your RomM server's consoles and games with covers, screenshots and descriptions, download games to the handheld with checksum verification, and play them offline in RetroArch. Local ROMs in your own folder show up too.
-- **Continue.** Home shows your last emulated game, ready with one press.
+- **Play on your PC.** The Playnite card wakes your gaming PC, waits until Apollo is ready and streams the game inside the app. The first stream shows a one-time PIN to enter in Apollo. Live status shows whether the PC is on, asleep or ready. See [streaming](docs/STREAMING.md).
+- **Every Playnite game on its own.** With the Playnite add-on syncing through your home server, Home shows the game you played last and a PC games page lists your whole library with covers and playtime. See [Playnite library](docs/PLAYNITE.md).
+- **Resume or quit what's running.** When Apollo is already running a game, Home's PC card offers to resume it or close it.
+- **Home or away, automatically.** The app checks whether it can reach your PC on the local network and otherwise uses the Tailscale route. You can force Home or Remote. Away with Tailscale off, the main button offers to connect Tailscale.
+- **PC power.** Sleep, restart or shut down the PC from the quick menu, through UpSnap.
+- **Emulation library.** Browse your RomM server's consoles and games, download games with checksum verification and play them offline in RetroArch. Local ROMs in your own folder show up too.
 - **Android apps.** A curated app library with All, Pinned and Recent shelves, search, letter jump, reversible hiding, and a pinned order you arrange yourself.
-- **Quick menu.** A side panel with volume and brightness sliders, Tailscale, the controller guide and Settings.
-- **Console-style Settings.** Sections on L1 / R1, one-line rows with a description pane, values changed in place with left and right, and a button legend.
-- **Themes.** Midnight, Glacier, Ember and AMOLED (true black), optional background artwork with dimming, reduced motion and navigation sounds. See [themes](docs/THEMES.md).
-- **In-app updates.** PocketHub can check your own private update service, show release notes, download a verified APK and hand it to Android's installer.
+- **Quick menu.** Volume and brightness, play location, wake, PC power, Tailscale, the controller guide and Settings.
+- **Themes.** Midnight, Glacier, Ember and AMOLED, optional background artwork, reduced motion and navigation sounds. The stream's menu and messages follow the theme. See [themes](docs/THEMES.md).
+- **Updates.** Settings > Updates installs new releases from this repository, verified against the app's signing key. See [updates](docs/UPDATES.md).
 - **Demo mode.** Try the whole wake-and-play flow without any server.
 
 ## Controls
@@ -72,41 +41,49 @@ Touch works everywhere as well. The full button map is in **Settings > About** a
 
 ## What you need
 
-PocketHub works on its own for Android apps and local emulation. The PC and server features use these services, all of which are optional:
+The app works on its own for Android apps and local emulation. The PC and server features use these services, all optional:
 
 | Where | Service | Used for |
 | --- | --- | --- |
-| Handheld | [Artemis](https://github.com/ClassicOldSong/moonlight-android) | Streaming games from your PC |
 | Handheld | [Tailscale](https://tailscale.com/download/android) | Reaching home when you are away |
 | Handheld | [RetroArch](https://www.retroarch.com/?page=platforms) | Running emulated games |
-| Gaming PC | [Apollo](https://github.com/ClassicOldSong/Apollo) (or Sunshine) and Playnite | Game streaming |
+| Gaming PC | [Apollo](https://github.com/ClassicOldSong/Apollo) and Playnite | Game streaming |
 | Home server | [UpSnap](https://github.com/seriousm4x/UpSnap) | Waking the PC (Wake-on-LAN) |
 | Home server | [RomM](https://github.com/rommapp/romm) | Emulation library, metadata and downloads |
-| Home server | PocketHub update service ([bridge](bridge/README.md)) | In-app updates, and optionally a fixed wake endpoint |
+| Home server | The home service ([bridge](bridge/README.md)) | Playnite library sync, stream stats, optional wake endpoint |
 
-The home server can be any always-on Linux machine with Docker. Keep every service private to your LAN and Tailscale network; none of them should be exposed to the internet.
+Keep every service private to your LAN and Tailscale network; none of them should be exposed to the internet.
 
 ## Set it up
 
-1. **Install PocketHub** from an APK (see [building](docs/BUILDING.md)). Later versions can arrive through the app itself.
-2. **Try Demo mode first.** Open **Settings > Advanced > Demo & troubleshooting**, turn Demo mode on, pick a scenario, save with Start and select the Playnite card. No server is needed.
-3. **Connect your PC.** Follow [setup](docs/SETUP.md) to pair Artemis with Apollo, import a game launcher file, and enter your Home (LAN) and Remote (Tailscale) addresses.
+1. **Install** the APK from the latest [release](https://github.com/Imigkos/pockethub-stream/releases). Later versions arrive through Settings > Updates.
+2. **Try Demo mode first.** **Settings > Advanced > Demo & troubleshooting**, turn Demo mode on, save with Start and select the Playnite card.
+3. **Connect your PC.** Follow [setup](docs/SETUP.md) for Apollo, the launcher file, and your Home (LAN) and Remote (Tailscale) addresses.
 4. **Add wake.** Sign in under **Settings > Advanced > UpSnap account** and pick your PC.
 5. **Add emulation.** Install RetroArch, choose a ROM folder and optionally connect RomM. See [emulation](docs/EMULATION.md).
-6. **Add updates.** Point PocketHub at your update service. See [updates](docs/UPDATES.md).
 
 Turn Demo mode off again when your real setup is in place.
 
 ## Documentation
 
 - [Setup](docs/SETUP.md): server services, Home and Remote addresses, wake and streaming.
+- [Streaming](docs/STREAMING.md): playing, stream settings and how the stream client fits in.
+- [Playnite library](docs/PLAYNITE.md): every PC game on the handheld.
 - [Emulation](docs/EMULATION.md): RetroArch, ROM folders and the RomM library.
-- [Updates](docs/UPDATES.md): the private update service and automatic publishing.
+- [Updates](docs/UPDATES.md): in-app updates and publishing a release.
 - [Building](docs/BUILDING.md): cloud and local builds, signing, versioning and tests.
-- [Integrations](docs/INTEGRATIONS.md): the exact Artemis, Tailscale, UpSnap and Apollo contracts PocketHub relies on.
+- [Integrations](docs/INTEGRATIONS.md): the Apollo, Tailscale and UpSnap contracts the app relies on.
 - [Themes](docs/THEMES.md): palettes and colour rules.
-- [Update service](bridge/README.md): deploying the bridge container.
+- [Home service](bridge/README.md): installing the bridge on hserver.
+- [Changelog](CHANGELOG.md).
 
-## Not included yet
+## Licence and credits
 
-Cloud save sync, SD-card libraries, multi-disc games, 7z/RAR archives and resumable downloads.
+PocketHub Stream is licensed under the **GNU General Public License v3** ([LICENSE](LICENSE)), because it contains GPLv3 code:
+
+- The streaming client in [`stream/`](stream/) comes from **Artemis** (ClassicOldSong/moonlight-android), a fork of **Moonlight for Android** by Cameron Gutman and the Moonlight contributors. [stream/UPSTREAM.md](stream/UPSTREAM.md) lists what was changed.
+- **moonlight-common-c** (ClassicOldSong's fork of the Moonlight core), with **ENet** (MIT), and prebuilt **OpenSSL** and **Opus** from moonlight-mobile-deps.
+
+**No Apollo or Sunshine code is in this app.** [Apollo](https://github.com/ClassicOldSong/Apollo) and [Sunshine](https://github.com/LizardByte/Sunshine) (both GPLv3) are the streaming hosts it talks to over the network. CI downloads an unmodified Sunshine release to test against, and none of it is redistributed here.
+
+The GPL lets anyone use, study, change and share this code under its terms. "Personal use" above describes how the project is meant and maintained, not an extra licence restriction. If you share a build, share its source under the GPL too.

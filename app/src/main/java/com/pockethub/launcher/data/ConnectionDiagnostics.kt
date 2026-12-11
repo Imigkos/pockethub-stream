@@ -19,7 +19,7 @@ class ConnectionDiagnostics(private val settings: HubSettings, private val hostU
         if (settings.demo) return@coroutineScope ConnectionReport("Demo", listOf(
             DiagnosticRow("Streaming service", DiagnosticLevel.INFO, "Demo mode: no PC request sent"),
             DiagnosticRow("Wake service", DiagnosticLevel.INFO, "Demo mode: no wake request sent"),
-            DiagnosticRow("Update service", DiagnosticLevel.INFO, "Demo mode: no update request sent")))
+            DiagnosticRow("Home server", DiagnosticLevel.INFO, "Demo mode: no home server request sent")))
         val location = LiveRouteResolver(settings, upSnapToken, hostUuid).resolve()
         val active = settings.activeProfile(location)
         val stream = async {
@@ -45,14 +45,13 @@ class ConnectionDiagnostics(private val settings: HubSettings, private val hostU
             }
         }
         val update = async {
-            if (settings.updateUrl.isBlank() || updateToken.isBlank()) DiagnosticRow("Update service", DiagnosticLevel.INFO, "Optional update service is not configured")
-            else timed("Update service") {
+            if (settings.updateUrl.isBlank() || updateToken.isBlank()) DiagnosticRow("Home server", DiagnosticLevel.INFO, "Optional home server is not configured")
+            else timed("Home server") {
                 PrivateEndpoints.parse(settings.updateUrl)
                 val raw = PrivateHttp.text(PrivateHttp.client(active.requestSeconds), Request.Builder()
-                    .url(settings.updateUrl.trimEnd('/') + "/v1/update").header("Authorization", "Bearer $updateToken").build())
-                val json = JSONObject(raw)
-                require(json.getString("packageId") == "com.pockethub.launcher" && json.getLong("versionCode") > 0)
-                DiagnosticRow("Update service", DiagnosticLevel.READY, "Authenticated manifest read succeeded")
+                    .url(settings.updateUrl.trimEnd('/') + "/v1/stream-stats?limit=1").header("Authorization", "Bearer $updateToken").build())
+                JSONObject(raw).getJSONArray("sessions")
+                DiagnosticRow("Home server", DiagnosticLevel.READY, "Authenticated read succeeded")
             }
         }
         ConnectionReport(location.name.lowercase().replaceFirstChar { it.uppercase() }, listOf(stream.await(), wake.await(), update.await()))

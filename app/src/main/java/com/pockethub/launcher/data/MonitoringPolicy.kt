@@ -29,5 +29,4 @@ internal class AutoUpdateGate(private val now: () -> Long, private val intervalM
         lastUrl = input.url; lastTime = time
         return true
     }
-    fun invalidate() { lastUrl = null; lastTime = null }
 }

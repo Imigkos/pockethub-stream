@@ -1,29 +1,12 @@
 # Integrations
 
-The upstream contracts PocketHub relies on, checked against each project's source at the commits linked below. If you run a much newer or older version of one of these apps, check that these contracts still hold.
+The upstream contracts PocketHub Stream relies on, checked against each project's source at the commits linked below. If you run a much newer or older version of one of these apps, check that these contracts still hold.
 
-## Artemis
+## Apollo
 
-Inspected ClassicOldSong/moonlight-android commit `c5cf27f4dc822db0e863c4691e7a70c74bea977a`:
+The stream client in `stream/` speaks GameStream to Apollo directly (see [streaming](STREAMING.md)). The app pairs once with a PIN shown on the launch screen and keeps Apollo's certificate; later streams and the running-game check use that pinned certificate. Games are found in Apollo's app list by app UUID (ApolloSync gives each Playnite game its Playnite ID), or by name for Desktop. Apollo refuses a new game while another runs, so the app closes the running one first.
 
-- [AndroidManifest.xml](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/src/main/AndroidManifest.xml): exported `com.limelight.ShortcutTrampoline` accepts `ACTION_VIEW` with a `.art` content/file URI.
-- [ShortcutTrampoline.java](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/src/main/java/com/limelight/ShortcutTrampoline.java): opens the URI via ContentResolver, reads bracketed key/value lines, resolves the existing paired host, and handles game launch internally.
-- [ShortcutHelper.java](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/src/main/java/com/limelight/utils/ShortcutHelper.java): field names `host_uuid`, `host_name`, `app_uuid`, `app_name`, `app_id`; name/UUID fallbacks supported upstream.
-- [app/build.gradle](https://github.com/ClassicOldSong/moonlight-android/blob/c5cf27f4dc822db0e863c4691e7a70c74bea977a/app/build.gradle): official non-root release application ID is `com.limelight.noir`.
-
-PocketHub imports through Android's Storage Access Framework, validates content/size, copies the original bytes into private storage and shares one `content://` FileProvider URI with a temporary read grant. It explicitly targets the verified exported activity, passes `application/octet-stream`, and supplies no guessed extras or IDs. Only one imported game exists; reimport replaces it.
-
-Artemis must already know/pair with the host. A successful `startActivity` proves handoff only. Artemis may later display its own pairing, game, host or streaming error without informing PocketHub. The launcher shows handoff honestly and provides Open Artemis at all times. Before handoff, missing/unsupported activities and invalid/missing imports are reported locally.
-
-### Seamless handoff
-
-The same commit shows how the trampoline behaves once the host is online and paired: for an app it adds only the stream activity (`com.limelight.Game`, `singleTask`, `noHistory`) to Artemis's task and finishes itself; with no app it rebuilds `PcView → AppView`. `Game` is not exported, so the trampoline (and its short "Establishing connection" spinner) is the only supported way in. PocketHub builds on that:
-
-- It starts the trampoline with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`. Without the clear, the trampoline joins whatever Artemis task is already there, so a PC list opened earlier would appear when the stream ends. With it, the stream is alone in its task and ending it returns to PocketHub. Launching while another stream is still open in Artemis replaces that stream activity; Apollo resumes the same app if it is the one you picked, and Artemis asks before quitting a different running app.
-- It waits until Apollo answers `serverinfo` before handing off, so the trampoline's own wake-on-LAN retries and offline dialog are normally skipped.
-- It shows a full-screen launch screen (artwork, title, progress) for a short beat (450 ms, none with reduced motion) and opens Artemis with a fade, so Artemis appears over that screen rather than over Home.
-- It checks that the installed Artemis exports the trampoline before sending any wake request.
-- Stream quality, resolution and other stream settings are Artemis's own; there is no supported intent extra to set them, so PocketHub does not try.
+The imported `.art` launcher is the line-based file Apollo exports: bracketed key/value lines with `host_uuid`, `host_name`, `app_uuid`, `app_name` and `app_id`. The app reads the host UUID from it to check that `/serverinfo` answers from the right PC, and the app for the Playnite card.
 
 ## Tailscale
 
@@ -56,14 +39,12 @@ Loading the device list proves sign-in and read access only. Test a real wake ag
 
 ## Readiness and transport
 
-Apollo readiness is an HTTP(S) GameStream `serverinfo` response whose root status is 200 and whose streaming version and unique host ID are present. When a game export supplies a host UUID, it must match. Host/service URL, total timeout, poll interval and per-request timeout are configurable. This does not prove pairing, encoder availability or successful playback; Artemis owns those checks.
+Apollo readiness is an HTTP(S) GameStream `serverinfo` response whose root status is 200 and whose streaming version and unique host ID are present. When a game export supplies a host UUID, it must match. Host/service URL, total timeout, poll interval and per-request timeout are configurable. This does not prove pairing, encoder availability or successful playback; the stream client checks those when it connects.
 
-Network clients permit only resolved private LAN, loopback, link-local or Tailscale addresses, reject redirects, and use normal TLS verification. Literal IPs and the actual connection route are checked as well. HTTP is supported for existing private UpSnap/GameStream endpoints, without a global TLS trust bypass. Tokens are held encrypted with Android Keystore and backups are disabled. UpSnap passwords are not persisted; update publisher credentials never belong on the phone.
+Network clients permit only resolved private LAN, loopback, link-local or Tailscale addresses, reject redirects, and use normal TLS verification. Literal IPs and the actual connection route are checked as well. HTTP is supported for existing private UpSnap/GameStream endpoints, without a global TLS trust bypass. Tokens are held encrypted with Android Keystore and backups are disabled. UpSnap passwords are not persisted.
 
 ## Home/Remote and live status
 
 UpSnap's documented read-only record route is GET /api/collections/devices/records/:id; its status field reports online/offline (see the [REST API wiki](https://github.com/seriousm4x/UpSnap/wiki/Rest-API)). Foreground status first checks Apollo's validated serverinfo response, then falls back to this authenticated read route when streaming is unavailable. A missing/failed/unauthorized status response becomes Unknown, never Off. A valid Apollo response proves On + streaming readiness; an UpSnap online record can prove On without streaming readiness. Off means off/asleep as reported by UpSnap, subject to UpSnap's own monitoring configuration and update delay. Status checks never call wake or launch.
 
 Home/Remote persists separate readiness endpoints and optional separate UpSnap URLs. Existing readinessUrl/upsnapUrl migrate unchanged to Remote; Home starts blank rather than guessing a live IP. A bare PC IP/hostname uses HTTP port 47989 and /serverinfo; explicit URLs are preserved. Tokens are encrypted under per-origin keys with a legacy-token fallback. Neither selecting a profile nor returning to PocketHub toggles the VPN. The private bridge URL stays shared across locations.
-
-ShortcutTrampoline reads the imported host UUID/name and looks up the paired PC in Artemis; it has no verified override to force a stream IP. PocketHub does not add unsupported extras or modify the .art bytes. Configure both saved routes inside Artemis.

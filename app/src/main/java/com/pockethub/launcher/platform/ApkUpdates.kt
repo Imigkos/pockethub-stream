@@ -7,10 +7,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
-import com.pockethub.core.PrivateEndpoints
 import com.pockethub.launcher.data.PrivateHttp
 import com.pockethub.launcher.data.readBytesBounded
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -23,7 +21,6 @@ import java.io.File
 import java.security.MessageDigest
 
 data class ApkRelease(val versionCode: Long, val versionName: String, val size: Long, val sha256: String, val baseUrl: String, val changelog: String = "")
-data class PublishingInfo(val enabled: Boolean, val error: String?, val lastChecked: String?)
 
 class ApkUpdates(private val context: Context) {
     companion object {
@@ -43,14 +40,6 @@ class ApkUpdates(private val context: Context) {
         saved.restore(installedVersion(), ::validateSignature) { coroutine.ensureActive() }
     }
     suspend fun discard() = withContext(Dispatchers.IO) { saved.clear() }
-    suspend fun publishingInfo(baseUrl: String, token: String): PublishingInfo? = withContext(Dispatchers.IO) {
-        try {
-            val raw = PrivateHttp.text(PrivateHttp.client(5), Request.Builder().url(baseUrl.trimEnd('/') + "/v1/publishing").header("Authorization", "Bearer $token").build(), 8192)
-            val json = JSONObject(raw)
-            PublishingInfo(json.optBoolean("enabled"), json.optString("error").takeIf { it.isNotBlank() && it != "null" }?.take(256), json.optString("lastChecked").takeIf { it.isNotBlank() && it != "null" })
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { null } // Older update services do not expose this optional endpoint.
-    }
     /** The newest GitHub release of PocketHub Stream, or null when this build is already the newest. */
     suspend fun checkGitHub(): ApkRelease? = withContext(Dispatchers.IO) {
         val latest = PrivateHttp.response(public, Request.Builder().url(RELEASES_API).header("Accept", "application/vnd.github+json").build()).use { response ->
@@ -76,34 +65,16 @@ class ApkUpdates(private val context: Context) {
         require(size in 1..157_286_400 && Regex("[a-f0-9]{64}").matches(hash) && apk.optLong("size") == size) { "Invalid update size or hash" }
         if (code <= installedVersion()) null else ApkRelease(code, json.getString("versionName").take(80), size, hash, apkUrl, json.optString("changelog").take(4_000))
     }
-    suspend fun check(baseUrl: String, token: String): ApkRelease? = withContext(Dispatchers.IO) {
-        PrivateEndpoints.parse(baseUrl)
-        require(token.isNotBlank()) { "Enter the private update read token" }
-        val raw = PrivateHttp.text(PrivateHttp.client(10), Request.Builder().url(baseUrl.trimEnd('/') + "/v1/update")
-            .header("Authorization", "Bearer $token").build())
-        val json = JSONObject(raw)
-        require(json.getString("packageId") == context.packageName) { "Update is for a different app" }
-        val code = json.getLong("versionCode")
-        require(code > 0) { "Invalid update version" }
-        require(json.getString("apkPath") == "/v1/apk/latest.apk") { "Unsupported update download path" }
-        val size = json.getLong("size")
-        val hash = json.getString("sha256")
-        require(size in 1..157_286_400 && Regex("[a-f0-9]{64}").matches(hash)) { "Invalid update size or hash" }
-        if (code <= installedVersion()) null else ApkRelease(code, json.getString("versionName"), size, hash, baseUrl, json.optString("changelog").take(4_000))
-    }
     @Suppress("DEPRECATION")
     fun installedVersion(): Long = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
 
-    suspend fun download(release: ApkRelease, token: String, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+    suspend fun download(release: ApkRelease, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "updates").apply { mkdirs() }
         val temporary = File(folder, "download.part")
         val destination = saved.apk(release.versionCode)
         try {
-            val fromGitHub = isGitHubDownload(release.baseUrl)
-            val request = if (fromGitHub) Request.Builder().url(release.baseUrl).build()
-                else Request.Builder().url(release.baseUrl.trimEnd('/') + "/v1/apk/latest.apk")
-                    .header("Authorization", "Bearer $token").header("If-Match", "\"${release.sha256}\"").build()
-            PrivateHttp.response(if (fromGitHub) public else PrivateHttp.client(120), request).use { response ->
+            require(isGitHubDownload(release.baseUrl)) { "Unexpected download address" }
+            PrivateHttp.response(public, Request.Builder().url(release.baseUrl).build()).use { response ->
                 check(response.isSuccessful) { "APK download returned HTTP ${response.code}; check for updates again" }
                 val body = response.body ?: error("Empty APK download")
                 val length = body.contentLength()

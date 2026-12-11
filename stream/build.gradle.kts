@@ -16,14 +16,9 @@ android {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
 
-        // Artemis's app module defined these; a library module has no application ID or version.
+        // The stream client reads these; a library module doesn't generate them.
         buildConfigField("boolean", "ROOT_BUILD", "false")
-        buildConfigField("String", "APPLICATION_ID", "\"com.pockethub.stream\"")
-        buildConfigField("String", "VERSION_NAME", "\"PocketHub Stream (Artemis c5cf27f)\"")
-        resValue("string", "app_label", "PocketHub Stream")
-        resValue("string", "app_label_root", "PocketHub Stream")
-        resValue("string", "app_label_game", "PocketHub Stream")
-        resValue("string", "obtainium_app_url", "https://github.com/Imigkos/pockethub-stream")
+        buildConfigField("String", "VERSION_NAME", "\"PocketHub Stream\"")
 
         externalNativeBuild {
             ndkBuild {
@@ -38,7 +33,6 @@ android {
 
     buildFeatures {
         buildConfig = true
-        resValues = true
     }
 
     compileOptions {
@@ -71,13 +65,9 @@ dependencies {
     implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
     implementation("org.jcodec:jcodec:0.2.5")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("org.jmdns:jmdns:3.6.2")
-    implementation("com.github.cgutman:ShieldControllerExtensions:1.0.1")
     implementation("com.google.code.gson:gson:2.13.1")
     implementation("androidx.annotation:annotation:1.9.1")
-    implementation("androidx.cardview:cardview:1.0.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
     implementation("androidx.preference:preference:1.2.1")
-    implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("com.google.android.material:material:1.13.0")
 }

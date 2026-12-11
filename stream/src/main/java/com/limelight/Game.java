@@ -49,7 +49,6 @@ import com.limelight.utils.MouseModeOption;
 import com.limelight.utils.PanZoomHandler;
 import com.limelight.utils.PerformanceDataTracker;
 import com.limelight.utils.ServerHelper;
-import com.limelight.utils.ShortcutHelper;
 import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
@@ -185,7 +184,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private int currentOrientation;
 
     public NvConnection conn;
-    private SpinnerDialog spinner;
     private boolean displayedFailureDialog = false;
     private boolean connecting = false;
     public boolean connected = false;
@@ -268,9 +266,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public static final String EXTRA_VDISPLAY = "VirtualDisplay";
     public static final String EXTRA_SERVER_COMMANDS = "ServerCommands";
     public static final String EXTRA_DISPLAY_ID = "DisplayID";
-    // PocketHub: set when PocketHub starts the stream. PocketHub then draws its own connecting screen,
-    // so Artemis's progress dialog stays hidden; connectionStage tells that screen what is happening.
-    public static final String EXTRA_HOSTED_BY_POCKETHUB = "PocketHubHosted";
     /** PocketHub Stream: the route PocketHub used (HOME or REMOTE), recorded with the session's stats. */
     public static final String EXTRA_ROUTE = "PocketHubRoute";
     /** PocketHub Stream: finished sessions waiting to be sent to hserver, one JSON object per line. */
@@ -293,7 +288,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     /** PocketHub Stream: appends this session's numbers for PocketHub to send to hserver later. */
     private void recordSessionStats() {
-        if (!getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false) || sessionStartMs == 0 || decoderRenderer == null) return;
+        if (sessionStartMs == 0 || decoderRenderer == null) return;
         try {
             int[] t = decoderRenderer.getSessionTotals();
             int format = decoderRenderer.getActiveVideoFormat();
@@ -339,16 +334,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private static final int MAX_RECONNECTS = 4;
     private boolean everConnected;
 
-    private boolean hostedByPocketHub() {
-        return getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false);
-    }
-
     /**
      * PocketHub Stream: after a dropped connection, open the same stream again (the game keeps running on the PC).
      * Up to MAX_RECONNECTS tries in a row, a little longer apart each time. False when out of tries.
      */
     private boolean reconnect() {
-        if (!hostedByPocketHub() || quitOnStop) return false;
+        if (quitOnStop) return false;
         final int attempt = everConnected ? 0 : getIntent().getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0);
         if (attempt >= MAX_RECONNECTS) return false;
         LimeLog.info("PocketHub: reconnecting, attempt " + (attempt + 1));
@@ -479,11 +470,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         menuKeyCode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(PREF_MENU_KEY, 0);
 
-        // Start the spinner (PocketHub shows its own connecting screen instead)
-        if (!getIntent().getBooleanExtra(EXTRA_HOSTED_BY_POCKETHUB, false)) {
-            spinner = SpinnerDialog.displayDialog(this, getResources().getString(R.string.conn_establishing_title),
-                    getResources().getString(R.string.conn_establishing_msg), true);
-        }
 
 
         Display currentDisplay = null;
@@ -952,11 +938,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
 
         if (!decoderRenderer.isAvcSupported()) {
-            if (spinner != null) {
-                spinner.dismiss();
-                spinner = null;
-            }
-
             // If we can't find an AVC decoder, we can't proceed
             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title),
                     "This device or ROM doesn't support hardware accelerated H.264 playback.", true);
@@ -1864,7 +1845,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         super.onStop();
 
         // PocketHub Stream: the screen went off mid-stream (not a quit, Back or the Home button), so reopen it on return.
-        if (hostedByPocketHub() && conn != null && (connected || connecting) && !isFinishing()) {
+        if (conn != null && (connected || connecting) && !isFinishing()) {
             PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (power != null && !power.isInteractive()) {
                 Intent resume = new Intent(getIntent());
@@ -3561,14 +3542,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     public void stageStarting(final String stage) {
         connectionStage = stage;
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                if (spinner != null) {
-                    spinner.setMessage(getResources().getString(R.string.conn_starting) + " " + stage);
-                }
-            }
-        });
     }
 
     @Override
@@ -3616,20 +3589,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         final int portTestResult = MoonBridge.testClientConnectivity(ServerHelper.CONNECTION_TEST_SERVER, 443, portFlags);
 
         if (errorCode == 0 && portFlags != 0 && (portTestResult == MoonBridge.ML_TEST_RESULT_INCONCLUSIVE || portTestResult == 0)) {
-            if (spinner != null) {
-                spinner.setMessage(getResources().getString(R.string.unlocking_or_starting));
-            }
             return true;
         }
 
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (spinner != null) {
-                    spinner.dismiss();
-                    spinner = null;
-                }
-
                 if (!displayedFailureDialog) {
                     displayedFailureDialog = true;
                     LimeLog.severe(stage + " failed: " + errorCode);
@@ -3816,11 +3781,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (spinner != null) {
-                    spinner.dismiss();
-                    spinner = null;
-                }
-
                 connected = true;
                 everConnected = true;
                 PocketHubResume.intent = null;
@@ -3865,17 +3825,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             // Start the USB driver
             bindService(new Intent(this, UsbDriverService.class),
                     usbDriverServiceConnection, Service.BIND_AUTO_CREATE);
-        }
-
-        // Report this shortcut being used (off the main thread to prevent ANRs)
-        ComputerDetails computer = new ComputerDetails();
-        computer.name = pcName;
-        computer.uuid = Game.this.getIntent().getStringExtra(EXTRA_PC_UUID);
-        ShortcutHelper shortcutHelper = new ShortcutHelper(this);
-        shortcutHelper.reportComputerShortcutUsed(computer);
-        if (appName != null) {
-            // This may be null if launched from the "Resume Session" PC context menu item
-            shortcutHelper.reportGameLaunched(computer, app);
         }
     }
 

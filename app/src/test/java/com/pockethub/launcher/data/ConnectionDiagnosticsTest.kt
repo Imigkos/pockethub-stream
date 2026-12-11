@@ -12,7 +12,7 @@ class ConnectionDiagnosticsTest {
         MockWebServer().use { pc -> MockWebServer().use { wake -> MockWebServer().use { updates ->
             pc.enqueue(MockResponse().setBody(xml))
             wake.enqueue(MockResponse().setBody("""{"status":"offline"}"""))
-            updates.enqueue(MockResponse().setBody("""{"packageId":"com.pockethub.launcher","versionCode":100}"""))
+            updates.enqueue(MockResponse().setBody("""{"sessions":[]}"""))
             val settings = HubSettings(demo = false, connectionMode = ConnectionMode.REMOTE, readinessUrl = pc.url("/serverinfo").toString(),
                 upsnapUrl = wake.url("/").toString(), deviceId = "apollo1", updateUrl = updates.url("/").toString())
             val report = ConnectionDiagnostics(settings, "apollo-test", { "wake-read" }, "update-read").run()
@@ -24,6 +24,7 @@ class ConnectionDiagnosticsTest {
             assertEquals("/api/collections/devices/records/apollo1", wakeRequest.path)
             assertEquals("Bearer wake-read", wakeRequest.getHeader("Authorization"))
             assertEquals("Bearer update-read", updateRequest.getHeader("Authorization"))
+            assertEquals("/v1/stream-stats?limit=1", updateRequest.path)
             assertEquals(1, wake.requestCount)
         } } }
     }

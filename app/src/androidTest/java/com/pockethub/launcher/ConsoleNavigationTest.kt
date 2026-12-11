@@ -193,7 +193,7 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_START)
         visible("Media volume")
         rule.onNodeWithText("Media volume").assertExists()
-        rule.onNodeWithText("Update read token").assertDoesNotExist()
+        rule.onNodeWithText("Home server read token").assertDoesNotExist()
         key(KeyEvent.KEYCODE_BUTTON_A)
         rule.onNodeWithText("Media volume").assertIsFocused()
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
