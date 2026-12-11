@@ -10,20 +10,11 @@ PocketHub is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) and later
 
 ## Cloud builds (no Android Studio needed)
 
-Every push to `main` and every pull request runs the **Android checks and APK** workflow in GitHub Actions. Its three jobs run side by side, so a full check takes about 6 minutes:
+Every pull request and every push to `main` runs the **Android** workflow's **Build and test** job: unit tests, lint and the optimised release build, in a few minutes and without an emulator. The run summary shows the APK size. Changes that can't affect the APK (Markdown, `docs/`, `bridge/`, `romm/`, `playnite/` and the server scripts) skip it.
 
-- **Unit tests and lint**.
-- **Console UI gate**: builds the debug and test APKs, starts an Android 11 emulator from a cached snapshot and drives the app with controller key events and touch. A test that fails is retried once on its own; if it then passes, the run summary flags it as flaky.
-- **Release APK**: builds the optimized release APK, checks its signing key and opens it on an emulator for a short navigation smoke test.
+Releases are started by hand with **Run workflow** on `main`; see [Updates](UPDATES.md#publishing-a-release). Only that run starts emulators: the console UI gate, a 60-second stream trial against Sunshine, and a smoke test of the signed release APK.
 
-The emulator work runs on pull requests. When a merge to `main` produces exactly the source tree a pull-request run already passed (every job green), the push run skips the UI tests and smoke test, and only tests, builds, signs and publishes. If `main` moved in between, or the PR run hadn't finished, the push runs the full gate itself.
-
-Start it by hand with **Run workflow** to run the full UI suite, split across three emulators (pick `gate` for just the four gate tests). Download the APK from the run's artifacts:
-
-- `PocketHub-installable` is signed with your permanent key (see below). Use this one day to day.
-- `PocketHub-preview` uses a temporary key and is for throwaway testing only. Pull-request builds are always previews.
-
-The artifact keeps the file name `app-debug.apk` for compatibility with existing update services, but the APK inside is an optimized release build.
+The shipped APK contains arm64 native code only, for the Pocket Max. Emulator builds add `-PpocketAbis=x86_64`.
 
 ### Permanent signing key
 
@@ -31,7 +22,7 @@ Android only installs an update over an app signed with the same key, so create 
 
 1. Generate a password-protected PKCS#12 keystore, for example with `keytool -genkeypair -storetype PKCS12 -keyalg RSA -keysize 3072 -validity 10000 -keystore pockethub.p12 -alias pockethub`.
 2. In the repository, open **Settings > Secrets and variables > Actions** and add `POCKET_KEYSTORE_BASE64` (the keystore file, base64-encoded) and `POCKET_KEYSTORE_PASSWORD`.
-3. Run the workflow again. The key is restored only into the runner's temporary folder and removed afterwards; it's never uploaded as an artifact.
+3. Releases can now be published. The key is restored only into the runner's temporary folder and removed afterwards; it's never uploaded as an artifact.
 
 Back up the keystore and password somewhere private. Never commit them. If you lose the key, the next install needs an uninstall, which wipes PocketHub's settings.
 
@@ -48,7 +39,7 @@ On Windows, `scripts/Build.ps1 -Install` runs the same checks, builds and instal
 
 ## Versions
 
-Versions are `MAJOR.MINOR.BUILD`, for example `0.9.130`. The series (`0.9`) is `RELEASE_SERIES` in `.github/workflows/android.yml`. The build number is the Actions run number, and the version code is `run × 100 + attempt`, so every build installs over the previous one. Bump the series for a release that adds something visible; fixes ship as new builds in the current series. Record each release in [CHANGELOG.md](../CHANGELOG.md) and put the short notes the handheld shows in [release-notes.md](../release-notes.md).
+Versions are `MAJOR.MINOR.BUILD`, for example `0.9.130`. The series (`0.9`) is `RELEASE_SERIES` in `.github/workflows/android.yml`. The build number is the Actions run number, and the version code is `run × 100 + attempt`, so every build installs over the previous one. Bump the series for a release that adds something visible; fixes ship as new builds in the current series.
 
 ## Tests
 
@@ -60,10 +51,7 @@ Versions are `MAJOR.MINOR.BUILD`, for example `0.9.130`. The series (`0.9`) is `
 
 Set `POCKET_TEST_HTTP=true` to also run the service tests over real HTTP.
 
-GitHub Actions also runs:
+GitHub Actions also runs, only when their files change:
 
-- The **Console UI gate** and release smoke test above. The update service only publishes builds that pass them.
 - **RomM server checks**: boots the pinned RomM stack and exercises pairing and the catalogue API.
-- **Updater service checks** and **Updater setup checks**: the bridge service and its setup scripts.
-
-Changes that can't affect the APK skip the Android workflow: Markdown files (including `CHANGELOG.md` and `release-notes.md`), `docs/**`, `bridge/**`, `romm/**` and the RomM and updater scripts. Release-notes edits ship with the next code change. Superseded runs on branches are cancelled; runs on `main` always finish.
+- **Updater service checks** and **Playnite sync checks**: the bridge service on the home server.
