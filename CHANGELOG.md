@@ -13,6 +13,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Leaner releases.** Smaller arm64-only APK, Opus interface sounds; releases are published by hand from GitHub Actions with notes from the merged PRs.
 
 ### Added
+- **Stay in the game.** Switch to another app (or let the screen turn off) mid-game and come back within 15 minutes: PocketHub goes straight back into the game, which kept running on the PC. Reconnecting after a dropped connection now reliably reopens the stream too.
 - **PC power.** Home's quick menu (Y) › PC power sleeps, restarts or shuts down the PC through UpSnap, after a confirm. Shut down and Restart use the shutdown command set for the PC in UpSnap; Sleep uses UpSnap's Sleep-On-LAN.
 - **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.
 - **Instant start.** While Home shows a ready PC, PocketHub keeps Apollo's answers (pairing, PC details, app list) fresh in the background and lists the device's decoders once, so Play goes straight into the stream. Nothing is kept while the app is in the background or the PC is off.

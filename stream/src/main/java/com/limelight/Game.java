@@ -79,7 +79,7 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.IBinder;
 import android.os.PersistableBundle;
 import android.os.VibrationEffect;
@@ -328,28 +328,61 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         sessionStartMs = 0;
     }
 
-    /** PocketHub Stream: how many reconnects in a row led to this screen. */
-    public static final String EXTRA_RECONNECT_ATTEMPT = "PocketHubReconnectAttempt";
+    /** How many reconnects in a row led to this screen; carried across {@link #restartStream}. */
+    private static final String STATE_RECONNECT_ATTEMPT = "reconnectAttempt";
     private static final int MAX_RECONNECTS = 4;
+    private int reconnectAttempt;
+    private int nextReconnectAttempt;
     private boolean everConnected;
 
     /**
-     * PocketHub Stream: after a dropped connection, open the same stream again (the game keeps running on the PC).
+     * How long the game stays ready to resume after switching to another app (or the screen
+     * turning off). The PC keeps running it; coming back within this time goes straight back in.
+     */
+    private static final long RETURN_WINDOW_MS = 15 * 60 * 1000L;
+    private long leftAt;
+
+    /**
+     * After a dropped connection, open the same stream again (the game keeps running on the PC).
      * Up to MAX_RECONNECTS tries in a row, a little longer apart each time. False when out of tries.
      */
     private boolean reconnect() {
         if (quitOnStop) return false;
-        final int attempt = everConnected ? 0 : getIntent().getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0);
+        final int attempt = everConnected ? 0 : reconnectAttempt;
         if (attempt >= MAX_RECONNECTS) return false;
-        LimeLog.info("PocketHub: reconnecting, attempt " + (attempt + 1));
+        LimeLog.info("Reconnecting, attempt " + (attempt + 1));
         StreamDialogs.notice(this, "Connection lost. Reconnecting\u2026", false);
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            Intent again = new Intent(getIntent()).putExtra(EXTRA_RECONNECT_ATTEMPT, attempt + 1);
-            startActivity(again);
-            finish();
-            overridePendingTransition(0, 0);
-        }, 1500L * (attempt + 1));
+        new Handler(Looper.getMainLooper()).postDelayed(() -> restartStream(attempt + 1), 1500L * (attempt + 1));
         return true;
+    }
+
+    /**
+     * Starts the same stream again in a fresh screen. This activity is singleTask, so starting
+     * it again would only deliver a new intent to this instance; recreating it gives the stream a
+     * clean decoder and connection instead.
+     */
+    private void restartStream(int attempt) {
+        if (isFinishing() || isDestroyed()) return;
+        nextReconnectAttempt = attempt;
+        recreate();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_RECONNECT_ATTEMPT, nextReconnectAttempt);
+    }
+
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (leftAt == 0) return;
+        long away = SystemClock.elapsedRealtime() - leftAt;
+        leftAt = 0;
+        // Back from another app (or the screen was off): rejoin the game that kept running on the PC.
+        // Counted as a reconnect so a network that is still waking up gets a few tries.
+        if (away < RETURN_WINDOW_MS) restartStream(1);
+        else finish();
     }
     /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
     public static final String PREF_MENU_KEY = "pockethub_menu_key";
@@ -429,6 +462,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        reconnectAttempt = savedInstanceState != null ? savedInstanceState.getInt(STATE_RECONNECT_ATTEMPT, 0) : 0;
 
         instance = this;
         timerHandler = new Handler(Looper.getMainLooper());
@@ -1843,16 +1877,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     protected void onStop() {
         super.onStop();
 
-        // PocketHub Stream: the screen went off mid-stream (not a quit, Back or the Home button), so reopen it on return.
-        if (conn != null && (connected || connecting) && !isFinishing()) {
-            PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            if (power != null && !power.isInteractive()) {
-                Intent resume = new Intent(getIntent());
-                resume.removeExtra(EXTRA_RECONNECT_ATTEMPT);
-                PocketHubResume.intent = resume;
-                PocketHubResume.at = System.currentTimeMillis();
-            }
-        }
+        // Being recreated to start the stream again: the new screen takes over.
+        boolean restarting = isChangingConfigurations();
+        // Switched to another app or the screen went off mid-game (not a quit, Back or Home):
+        // stay in the task and rejoin when the player comes back (see onRestart).
+        boolean stayForReturn = !restarting && !isFinishing() && !quitOnStop && !displayedFailureDialog
+                && conn != null && (connected || connecting || everConnected)
+                && !isInPictureInPictureMode() && !isOnExternalDisplay();
+        if (stayForReturn) leftAt = SystemClock.elapsedRealtime();
 
         Dialog.closeDialogs();
 
@@ -1911,7 +1943,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 message += selectedVideoFormat;
             }
 
-            if (message != null) {
+            if (message != null && !stayForReturn && !restarting) {
                 if (prefConfig.enableLatencyToast) {
                     StreamDialogs.notice(this, message, true);
                 }
@@ -1944,7 +1976,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         }
 
-        finish();
+        if (!stayForReturn && !restarting) finish();
     }
 
     public static String formatCurrentTime(long currentTimeMillis) {
@@ -3598,7 +3630,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     LimeLog.severe(stage + " failed: " + errorCode);
 
                     // PocketHub Stream: while reconnecting, the network may still be coming back; keep trying.
-                    if (getIntent().getIntExtra(EXTRA_RECONNECT_ATTEMPT, 0) > 0 && reconnect()) {
+                    if (reconnectAttempt > 0 && reconnect()) {
                         return;
                     }
 
@@ -3781,7 +3813,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             public void run() {
                 connected = true;
                 everConnected = true;
-                PocketHubResume.intent = null;
                 connecting = false;
                 updatePipAutoEnter();
                 sessionStartMs = System.currentTimeMillis();
