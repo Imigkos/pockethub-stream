@@ -31,8 +31,8 @@ android {
             }
         }
         ndk {
-            // The Mangmi Pocket Max is arm64; x86_64 is for the CI emulator.
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // The Mangmi Pocket Max is arm64. CI's x86_64 emulator builds pass -PpocketAbis=x86_64.
+            abiFilters += providers.gradleProperty("pocketAbis").orElse("arm64-v8a").get().split(',')
         }
     }
 
