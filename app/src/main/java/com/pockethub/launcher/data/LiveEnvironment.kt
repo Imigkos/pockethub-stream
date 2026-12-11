@@ -46,14 +46,35 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
             .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
         Unit
     }
-    /** Sleeps, restarts or shuts down the PC through UpSnap ("sleep", "reboot" or "shutdown"). */
-    suspend fun power(device: String, action: String) = withContext(Dispatchers.IO) {
-        require(action in setOf("sleep", "reboot", "shutdown"))
+    /** UpSnap reached the PC's Sleep-On-LAN service and it refused, with UpSnap's own message. */
+    class Refused(message: String) : IOException(message)
+
+    /**
+     * Puts the PC to sleep through UpSnap's Sleep-On-LAN, the same request as UpSnap's own Sleep button. It waits for
+     * UpSnap's answer instead of using async=true, which answers OK before Sleep-On-LAN is asked and hides any failure.
+     */
+    suspend fun sleep(device: String) = withContext(Dispatchers.IO) {
         require(Regex("[a-zA-Z0-9_-]{1,80}").matches(device)) { "Select the Apollo device in Settings" }
         require(token.isNotBlank()) { "Sign in to UpSnap in Settings first" }
-        // A mutation like wake: sent once, never retried. UpSnap runs it in the background and answers at once.
-        PrivateHttp.text(client, Request.Builder().url(endpoint("/api/upsnap/$action/$device?async=true"))
-            .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
+        val request = Request.Builder().url(endpoint("/api/upsnap/sleep/$device"))
+            .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build()
+        try {
+            PrivateHttp.response(client, request).use { response ->
+                if (response.isSuccessful) return@use
+                val detail = runCatching { JSONObject(response.body?.string().orEmpty()).optString("message") }.getOrNull().orEmpty()
+                when (response.code) {
+                    400 -> throw Refused("Sleep-On-LAN on your PC didn't answer UpSnap${if (detail.isBlank()) "" else ": $detail"}. Check that it runs on the PC and that UpSnap's Sleep-On-LAN port matches.")
+                    401 -> throw IOException("UpSnap sign-in expired. Sign in again in Settings.")
+                    403 -> throw IOException("This UpSnap user may not change the PC's power. Give it the Power permission for the PC in UpSnap.")
+                    404 -> throw IOException("UpSnap doesn't know this device. Select the PC again in Settings.")
+                    else -> throw IOException("UpSnap answered HTTP ${response.code}${if (detail.isBlank()) "" else ": $detail"}")
+                }
+            }
+        } catch (e: java.io.InterruptedIOException) {
+            // Sleep-On-LAN can go to sleep before it answers, so UpSnap may still be waiting: the request did go out.
+            // A connect timeout means it never left the handheld.
+            if (e.message.orEmpty().contains("connect", ignoreCase = true)) throw IOException("Couldn't reach UpSnap at $base")
+        }
         Unit
     }
     suspend fun status(device: String): String = withContext(Dispatchers.IO) {

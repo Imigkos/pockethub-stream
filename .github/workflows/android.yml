@@ -9,10 +9,8 @@ on:
       - 'docs/**'
       - 'bridge/**'
       - 'romm/**'
-      - 'playnite/**'
       - 'scripts/*.ps1'
       - 'scripts/*Romm*'
-      - '.github/workflows/playnite-sync.yml'
       - '.github/workflows/romm.yml'
       - '.github/workflows/service-checks.yml'
   push:
@@ -23,10 +21,8 @@ on:
       - 'docs/**'
       - 'bridge/**'
       - 'romm/**'
-      - 'playnite/**'
       - 'scripts/*.ps1'
       - 'scripts/*Romm*'
-      - '.github/workflows/playnite-sync.yml'
       - '.github/workflows/romm.yml'
       - '.github/workflows/service-checks.yml'
   workflow_dispatch:

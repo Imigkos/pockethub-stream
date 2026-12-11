@@ -1,6 +1,6 @@
 # Home service (bridge)
 
-A small private service for hserver. It keeps your Playnite PC game list for the handheld, collects stream stats, and can offer a fixed wake endpoint for one UpSnap device. It runs no shell commands, mounts no Docker socket and never lets a caller choose a target. Node 22+, no npm dependencies. App updates don't use it: they come from GitHub releases ([Updates](../docs/UPDATES.md)).
+A small private service for hserver. It collects stream stats and can offer a fixed wake endpoint for one UpSnap device. It runs no shell commands, mounts no Docker socket and never lets a caller choose a target. Node 22+, no npm dependencies. App updates don't use it: they come from GitHub releases ([Updates](../docs/UPDATES.md)).
 
 ## Install or update
 
@@ -11,7 +11,7 @@ scp -r bridge hserver:pockethub-bridge
 ssh -t hserver bash pockethub-bridge/install.sh
 ```
 
-`install.sh` keeps the existing `.env` and data in `~/pockethub-updater`, creates any missing tokens, rebuilds the container and prints the handheld's read token and the gaming PC's library token. It binds to `100.96.25.125`; set `POCKET_BIND_IP` to use another LAN or Tailscale address. Never use `0.0.0.0` or a public address, and don't add port forwarding, a public reverse proxy or Tailscale Funnel.
+`install.sh` keeps the existing `.env` and data in `~/pockethub-updater`, creates any missing tokens, rebuilds the container and prints the handheld's read token. It also removes the old Playnite library sync (its token and saved list). It binds to `100.96.25.125`; set `POCKET_BIND_IP` to use another LAN or Tailscale address. Never use `0.0.0.0` or a public address, and don't add port forwarding, a public reverse proxy or Tailscale Funnel.
 
 For bridge wake, add `WAKE_ENABLED=true`, a separate `WAKE_TOKEN`, your `UPSNAP_URL`, the PC's `UPSNAP_DEVICE_ID`, an ordinary UpSnap user's identity and password, and the `UPSNAP_VERSION` you run to `.env` (see `.env.example`), then run `install.sh` again.
 
@@ -27,11 +27,6 @@ In PocketHub Stream, open **Settings > Advanced > Home server** and enter `http:
 | --- | --- | --- |
 | `GET /health` | None, private binding | Liveness only |
 | `POST /v1/wake` | Wake token | One configured UpSnap device; empty body only |
-| `GET /v1/library` | Read token | Playnite game list synced from the PC; ETag / If-None-Match |
-| `GET /v1/library/images/SHA256` | Read token | One artwork file, named by its SHA-256 |
-| `POST /v1/library/missing` | Library token | Which of the listed artwork hashes the server lacks |
-| `PUT /v1/library/images/SHA256` | Library token | PNG, JPEG or WebP up to 3 MiB; must match its hash |
-| `PUT /v1/library` | Library token | Replace the game list (schema 1, up to 5000 games); unused artwork is removed |
 | `POST /v1/stream-stats` | Read token | Append one finished stream's stats |
 | `GET /v1/stream-stats?limit=500` | Read token | Read recent stream stats back |
 

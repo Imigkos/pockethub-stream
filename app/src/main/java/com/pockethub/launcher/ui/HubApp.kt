@@ -158,19 +158,19 @@ fun HubApp(model: HubViewModel) {
                         val body = Modifier.weight(1f).fillMaxWidth()
                         when (page) {
                             Page.HOME -> {
-                                val library = pcLibrary.library?.takeIf { it.games.isNotEmpty() }
+                                val library = pcLibrary.library?.takeIf { it.count > 0 }
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive, library != null)
                                 val hero = library?.let { lib ->
                                     val last = lib.lastPlayed
-                                    PcHero(last?.name ?: "Your games", last?.let { "Last played · ${it.playtime}" } ?: "Pick a game to stream", lib.games.size,
-                                        last?.let { model.pcImage(it.background) ?: model.pcImage(it.cover) })
+                                    PcHero(last?.name ?: "Your games", if (last != null) "Last played" else "Pick a game to stream", lib.count,
+                                        last?.let { model.pcImage(it.cover) })
                                 }
                                 // A game already running on the PC takes the card: A resumes it, X quits it.
                                 val running = pcRunning?.takeIf { !wake.busy && status.streamReady }
                                 val runningHero = running?.let { now ->
                                     val known = library?.games?.firstOrNull { now.appUuid != null && it.apolloUuid.equals(now.appUuid, ignoreCase = true) }
-                                    PcHero(known?.name ?: now.name, "Running on your PC", library?.games?.size ?: 0,
-                                        known?.let { model.pcImage(it.background) ?: model.pcImage(it.cover) })
+                                    PcHero(known?.name ?: now.name, "Running on your PC", library?.count ?: 0,
+                                        known?.let { model.pcImage(it.cover) })
                                 }
                                 HomeScreen(gba, status, config, route, if (running != null) HeroAction.RESUME else action, homeFocus, { homeFocus = it }, onHero = {
                                     if (running != null) model.resumeRunning() else when (action) {
@@ -187,8 +187,7 @@ fun HubApp(model: HubViewModel) {
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork, selectedPcGame, { selectedPcGame = it },
-                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) },
-                                    { openSettings(SettingsCategory.ADVANCED) }, body)
+                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body)
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(body, onSettings = { openSettings(SettingsCategory.EMULATION) }, model = gba,

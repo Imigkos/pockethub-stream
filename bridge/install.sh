@@ -15,10 +15,12 @@ mkdir -p "$DEST/data"
 if [[ ! -e "$DEST/.env" ]]; then
     printf 'POCKET_BIND_IP=%s\nREAD_TOKEN=%s\nWAKE_ENABLED=false\n' "$BIND_IP" "$(openssl rand -hex 32)" > "$DEST/.env"
 fi
-grep -q '^LIBRARY_TOKEN=.\+' "$DEST/.env" || printf 'LIBRARY_TOKEN=%s\n' "$(openssl rand -hex 32)" >> "$DEST/.env"
+# Playnite library sync is gone: PocketHub reads games straight from Apollo.
+sed -i '/^LIBRARY_TOKEN=/d' "$DEST/.env"
 chmod 600 "$DEST/.env"
-rm -f -- "$DEST/auto-publisher.mjs" "$DEST/artifact.mjs"
-for file in server.mjs library.mjs stats.mjs package.json Dockerfile compose.yaml; do cp -- "$SOURCE/$file" "$DEST/$file"; done
+rm -f -- "$DEST/auto-publisher.mjs" "$DEST/artifact.mjs" "$DEST/library.mjs"
+rm -rf -- "$DEST/data/library"
+for file in server.mjs stats.mjs package.json Dockerfile compose.yaml; do cp -- "$SOURCE/$file" "$DEST/$file"; done
 [[ "$(stat -c %u "$DEST/data")" == 1000 ]] || sudo chown 1000:1000 "$DEST/data"
 
 cd "$DEST"
@@ -27,7 +29,6 @@ for attempt in {1..20}; do
     if curl --noproxy '*' -fsS --max-time 3 "http://$BIND_IP:8092/health" > /dev/null; then
         printf '\nRunning at http://%s:8092\n' "$BIND_IP"
         printf 'Handheld (Settings > Advanced > Home server read token): %s\n' "$(sed -n 's/^READ_TOKEN=//p' .env)"
-        printf 'Gaming PC (Playnite library token): %s\n' "$(sed -n 's/^LIBRARY_TOKEN=//p' .env)"
         exit 0
     fi
     sleep 1

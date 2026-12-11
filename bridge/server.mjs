@@ -5,7 +5,6 @@ import net from 'node:net';
 import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { libraryRoutes } from './library.mjs';
 import { statsRoutes } from './stats.mjs';
 
 const privateAddresses = new net.BlockList();
@@ -28,7 +27,6 @@ export function configFromEnv(env = process.env) {
     dataDir: resolve(env.DATA_DIR || './data'),
     readToken: env.READ_TOKEN || '',
     wakeToken: env.WAKE_TOKEN || '',
-    libraryToken: env.LIBRARY_TOKEN || '',
     wakeEnabled: env.WAKE_ENABLED === 'true',
     upsnapUrl: env.UPSNAP_URL || '',
     upsnapIdentity: env.UPSNAP_IDENTITY || '',
@@ -37,9 +35,8 @@ export function configFromEnv(env = process.env) {
     configuredVersion: env.UPSNAP_VERSION || 'not recorded',
   };
   if (config.readToken.length < 32) throw new Error('READ_TOKEN must contain at least 32 characters');
-  if (config.libraryToken && (config.libraryToken.length < 32 || [config.readToken, config.wakeToken].includes(config.libraryToken))) throw new Error('LIBRARY_TOKEN must be at least 32 characters and different from other tokens');
   if (config.wakeEnabled) {
-    if (config.wakeToken.length < 32 || [config.readToken, config.libraryToken].includes(config.wakeToken)) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
+    if (config.wakeToken.length < 32 || config.wakeToken === config.readToken) throw new Error('WAKE_TOKEN must be at least 32 characters and different from other tokens');
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(config.targetId)) throw new Error('Configure one fixed UPSNAP_DEVICE_ID');
     if (!config.upsnapIdentity || !config.upsnapPassword) throw new Error('Configure ordinary UpSnap user credentials');
     const url = new URL(config.upsnapUrl);
@@ -93,12 +90,10 @@ function send(response, status, value) {
 export function createPocketServer(config, { requestUpstream = upstream } = {}) {
   let waking = false;
   let lastWake = -Infinity;
-  const library = libraryRoutes(config, { bearerMatches, send });
   const stats = statsRoutes(config, { bearerMatches, send });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
     try {
       const route = request.url;
-      if (await library(request, response, route)) return;
       if (await stats(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
       if (request.method === 'POST' && route === '/v1/wake') {
@@ -131,6 +126,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!isPrivateIp(host) && !(host === '0.0.0.0' && isPrivateIp(process.env.POCKET_BIND_IP || ''))) throw new Error('Bind privately, or use the supplied Compose file with POCKET_BIND_IP');
   if (!(port >= 1 && port <= 65535)) throw new Error('Invalid PORT');
   createPocketServer(config).listen(port, host, () => {
-    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; library sync ${config.libraryToken ? 'enabled' : 'disabled'}`);
+    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}`);
   });
 }

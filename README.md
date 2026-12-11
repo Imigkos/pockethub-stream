@@ -12,7 +12,7 @@ It runs as a normal app. It only becomes your Home app if you pick it in Android
 ## What it does
 
 - **Play on your PC.** The Playnite card wakes your gaming PC, waits until Apollo is ready and streams the game inside the app. The first stream shows a one-time PIN to enter in Apollo. Live status shows whether the PC is on, asleep or ready. See [streaming](docs/STREAMING.md).
-- **Every Playnite game on its own.** With the Playnite add-on syncing through your home server, Home shows the game you played last and a PC games page lists your whole library with covers and playtime. See [Playnite library](docs/PLAYNITE.md).
+- **Every PC game on its own.** The PC games page reads Apollo's app list and box art straight from the PC (Apollo's Playnite sync puts every Playnite game there), keeps a copy for when the PC sleeps, and Home shows the game you last started.
 - **Resume or quit what's running.** When Apollo is already running a game, Home's PC card offers to resume it or close it.
 - **Home or away, automatically.** The app checks whether it can reach your PC on the local network and otherwise uses the Tailscale route. You can force Home or Remote. Away with Tailscale off, the main button offers to connect Tailscale.
 - **PC power.** Sleep, restart or shut down the PC from the quick menu, through UpSnap.
@@ -50,7 +50,7 @@ The app works on its own for Android apps and local emulation. The PC and server
 | Gaming PC | [Apollo](https://github.com/ClassicOldSong/Apollo) and Playnite | Game streaming |
 | Home server | [UpSnap](https://github.com/seriousm4x/UpSnap) | Waking the PC (Wake-on-LAN) |
 | Home server | [RomM](https://github.com/rommapp/romm) | Emulation library, metadata and downloads |
-| Home server | The home service ([bridge](bridge/README.md)) | Playnite library sync, stream stats, optional wake endpoint |
+| Home server | The home service ([bridge](bridge/README.md)) | Stream stats, optional wake endpoint |
 
 Keep every service private to your LAN and Tailscale network; none of them should be exposed to the internet.
 
@@ -68,7 +68,6 @@ Turn Demo mode off again when your real setup is in place.
 
 - [Setup](docs/SETUP.md): server services, Home and Remote addresses, wake and streaming.
 - [Streaming](docs/STREAMING.md): playing, stream settings and how the stream client fits in.
-- [Playnite library](docs/PLAYNITE.md): every PC game on the handheld.
 - [Emulation](docs/EMULATION.md): RetroArch, ROM folders and the RomM library.
 - [Updates](docs/UPDATES.md): in-app updates and publishing a release.
 - [Building](docs/BUILDING.md): cloud and local builds, signing, versioning and tests.

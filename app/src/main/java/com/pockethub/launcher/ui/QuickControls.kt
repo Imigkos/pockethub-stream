@@ -43,40 +43,26 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
             BrightnessSetting(model, device) { dismiss() }
             SettingsAction("Play location", "Automatic, Home or Remote", { model.cycleConnectionMode(1) }, value = config.connectionMode.label,
                 enabled = !wake.busy, onAdjust = model::cycleConnectionMode)
-            SettingsAction("Wake PC", "Wake without opening a stream", { dismiss(); model.play(false) }, enabled = !wake.busy)
-            SettingsAction("PC power", "Sleep, restart or shut down the PC", { power = true }, enabled = !wake.busy)
+            SettingsAction("Wake PC", "Only wakes the PC, no stream", { dismiss(); model.wakePc() }, enabled = !wake.busy)
+            SettingsAction("Sleep", "Put the PC to sleep", { power = true }, enabled = !wake.busy)
             SettingsAction("Tailscale", "Connection controls", tailscale)
             SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true })
             SettingsAction("Settings", "All console and device options", settings)
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
     if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
-    if (power) PcPowerDialog({ power = false }) { action -> power = false; dismiss(); model.pcPower(action) }
+    if (power) PcPowerDialog({ power = false }) { power = false; dismiss(); model.pcSleep() }
 }
 
-/** Sleep, Restart or Shut down, then a second press to confirm. Cancel holds focus, so a stray A does nothing. */
+/** Asks once before putting the PC to sleep. Cancel holds focus, so a stray A does nothing. */
 @Composable
-internal fun PcPowerDialog(dismiss: () -> Unit, run: (HubViewModel.PcPowerAction) -> Unit) {
-    var chosen by remember { mutableStateOf<HubViewModel.PcPowerAction?>(null) }
-    val first = remember { FocusRequester() }
+internal fun PcPowerDialog(dismiss: () -> Unit, run: () -> Unit) {
     val cancel = remember { FocusRequester() }
-    val pick = chosen
-    if (pick == null) {
-        ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = first, title = { Text("PC power") }, text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Sent through UpSnap, like Wake.", color = Muted)
-                HubButton("Sleep", { chosen = HubViewModel.PcPowerAction.SLEEP }, Modifier.fillMaxWidth().focusRequester(first))
-                HubButton("Restart", { chosen = HubViewModel.PcPowerAction.RESTART }, Modifier.fillMaxWidth())
-                HubButton("Shut down", { chosen = HubViewModel.PcPowerAction.SHUT_DOWN }, Modifier.fillMaxWidth())
-            }
-        }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
-    } else {
-        ConsoleAlertDialog(onDismissRequest = { chosen = null }, focusConfirm = false, initialFocus = cancel,
-            title = { Text("${pick.label} your PC?") },
-            text = { Text("A game running on the PC closes, and anything unsaved in it is lost.", color = Muted) },
-            dismissButton = { DialogButton(onClick = { chosen = null }, modifier = Modifier.focusRequester(cancel)) { Text("Cancel") } },
-            confirmButton = { DialogButton(onClick = { run(pick) }) { Text(pick.label) } })
-    }
+    ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = cancel,
+        title = { Text("Put your PC to sleep?") },
+        text = { Text("Sent through UpSnap. A game running on the PC is paused, and Wake brings it back.", color = Muted) },
+        dismissButton = { DialogButton(onClick = dismiss, modifier = Modifier.focusRequester(cancel)) { Text("Cancel") } },
+        confirmButton = { DialogButton(onClick = run) { Text("Sleep") } })
 }
 
 /** Volume with an inline level: left / right or the touch buttons change it, no extra dialog. */

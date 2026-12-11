@@ -12,6 +12,7 @@ import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.StreamQuality
+import com.pockethub.launcher.data.readBytesBounded
 import android.hardware.display.DisplayManager
 import android.view.Display
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +122,21 @@ class BuiltInStream(private val context: Context) {
             else {
                 val app = apps?.firstOrNull { it.appId == pc.runningGameId }
                 Running(pc.runningGameId, app?.appUUID, app?.appName ?: "A game")
+            }
+        }
+    }
+
+    /**
+     * Apollo's app list, with box art for the apps [wantArt] picks. Null when the PC isn't paired yet:
+     * Apollo only shows its list to a paired client, so this never starts pairing.
+     */
+    suspend fun library(profile: HubSettings, wantArt: (NvApp) -> Boolean): List<com.pockethub.launcher.data.ApolloApp>? = runInterruptible(Dispatchers.IO) {
+        pairedHost(profile) { http, _, _ ->
+            http.appList.map { app ->
+                val art = if (!wantArt(app)) null else runCatching {
+                    http.getBoxArt(app)?.use { it.readBytesBounded(com.pockethub.launcher.data.PcLibraryContract.MAX_IMAGE) }
+                }.getOrNull()
+                com.pockethub.launcher.data.ApolloApp(app.appUUID?.takeIf { it.isNotBlank() }, app.appName, art)
             }
         }
     }
