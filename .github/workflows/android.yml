@@ -65,6 +65,13 @@ jobs:
           fi
           size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
           echo "Release APK: $((size / 1024)) KiB" >> "$GITHUB_STEP_SUMMARY"
+      - name: R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping
+          if-no-files-found: ignore
+          retention-days: 14
+          path: app/build/outputs/mapping/release/mapping.txt
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -242,8 +249,16 @@ jobs:
           ./gradlew :app:assembleRelease "${version[@]}"
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk out/PocketHubStream.apk
+          # Kept with the run so crash traces from this release can be retraced.
+          cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"
           ./gradlew :app:assembleRelease "${version[@]}" -PpocketAbis=x86_64
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/smoke.apk"
+      - name: Release R8 mapping
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-mapping
+          retention-days: 90
+          path: ${{ runner.temp }}/mapping.txt
       - name: Remove the signing key
         if: always()
         run: rm -f -- "$RUNNER_TEMP/signing.p12"
