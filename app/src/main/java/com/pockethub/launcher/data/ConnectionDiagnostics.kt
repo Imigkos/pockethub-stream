@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 enum class DiagnosticLevel { READY, ATTENTION, UNAVAILABLE, INFO }
 data class DiagnosticRow(val title: String, val level: DiagnosticLevel, val detail: String, val elapsedMs: Long = 0)
-data class ConnectionReport(val location: String, val rows: List<DiagnosticRow>, val checkedAt: Long = System.currentTimeMillis())
+data class ConnectionReport(val location: String, val rows: List<DiagnosticRow>)
 data class DiagnosticsState(val busy: Boolean = false, val report: ConnectionReport? = null, val message: String = "")
 
 /** Only GET probes. Running this report never wakes, launches or changes a VPN. */
