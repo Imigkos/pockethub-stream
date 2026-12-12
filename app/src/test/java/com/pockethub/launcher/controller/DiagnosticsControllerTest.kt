@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pockethub.launcher.controller
 
 import com.pockethub.launcher.data.ConnectionReport
@@ -5,6 +7,7 @@ import com.pockethub.launcher.data.DiagnosticLevel
 import com.pockethub.launcher.data.DiagnosticRow
 import com.pockethub.launcher.data.DiagnosticsState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.IOException

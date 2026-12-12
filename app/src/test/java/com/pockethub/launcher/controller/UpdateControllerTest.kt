@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pockethub.launcher.controller
 
 import com.pockethub.launcher.UpdateState
@@ -5,6 +7,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.SavedUpdate
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent

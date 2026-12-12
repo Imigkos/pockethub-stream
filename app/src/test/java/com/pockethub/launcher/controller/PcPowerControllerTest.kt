@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
 package com.pockethub.launcher.controller
 
 import com.pockethub.core.ArtEntry
@@ -5,6 +7,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.platform.NetworkState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
