@@ -1,0 +1,25 @@
+# Detekt for PocketHub Stream: bug-prone patterns only (coroutines, exceptions, potential bugs, performance,
+# empty blocks), on top of detekt's defaults. Style and size rules are off: review covers those, and Android
+# lint covers the Android side. Run it with scripts/Run-Detekt.sh.
+config:
+  validation: true
+
+complexity:
+  active: false
+style:
+  active: false
+naming:
+  active: false
+comments:
+  active: false
+
+empty-blocks:
+  # Reports if-statements that have no else at all (Kotlin 2 code).
+  EmptyElseBlock:
+    active: false
+
+exceptions:
+  # PocketHub catches Exception where it shows the failure to a person; com.pockethub.core.catching keeps
+  # cancellation intact, which is what this rule is after.
+  TooGenericExceptionCaught:
+    active: false
