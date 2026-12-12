@@ -10,7 +10,11 @@ import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvApp
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import com.pockethub.launcher.controller.PcHost
+import com.pockethub.launcher.controller.RunningApp
+import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcLibraryContract
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.readBytesBounded
 import android.hardware.display.DisplayManager
@@ -27,13 +31,13 @@ import java.security.cert.X509Certificate
  * awake. The first time, PocketHub pairs with it and shows the PIN on the launch screen; the pairing is kept in
  * the stream client's own store.
  */
-class BuiltInStream(private val context: Context) {
+class BuiltInStream(private val context: Context) : PcHost {
     /** Apollo's answers from the last background check, so Play can skip the handshake while they are fresh. */
     private class Warm(val readinessUrl: String, val at: Long, val pc: ComputerDetails, val apps: List<NvApp>, val cert: X509Certificate)
     @Volatile private var warm: Warm? = null
 
     /** Forgets the warm state: the app went to the background or the PC stopped answering. */
-    fun dropWarm() { warm = null }
+    override fun dropWarm() { warm = null }
 
     /** What to start on the PC: Apollo's app UUID when PocketHub knows it, else the app's name (such as Desktop). */
     data class Target(val appUuid: String?, val appName: String)
@@ -107,21 +111,18 @@ class BuiltInStream(private val context: Context) {
             .putExtra(Game.EXTRA_SERVER_COMMANDS, ArrayList(pc.serverCommands ?: emptyList()))
             .putExtra(Game.EXTRA_SERVER_CERT, cert?.encoded)
 
-    /** A game Apollo is running on the PC right now. */
-    data class Running(val appId: Int, val appUuid: String?, val name: String)
-
     /**
      * What the PC is running, or null when nothing is or the PC isn't paired yet. Apollo only reports the
      * running game to a paired client, so this never starts pairing.
      */
-    suspend fun running(profile: HubSettings): Running? = runInterruptible(Dispatchers.IO) {
+    override suspend fun running(profile: HubSettings): RunningApp? = runInterruptible(Dispatchers.IO) {
         pairedHost(profile) { http, pc, cert ->
             val apps = runCatching { http.appList }.getOrNull()
             warm = apps?.let { Warm(profile.readinessUrl, System.currentTimeMillis(), pc, it, cert) }
             if (pc.runningGameId == 0) null
             else {
                 val app = apps?.firstOrNull { it.appId == pc.runningGameId }
-                Running(pc.runningGameId, app?.appUUID, app?.appName ?: "A game")
+                RunningApp(pc.runningGameId, app?.appUUID, app?.appName ?: "A game")
             }
         }
     }
@@ -130,19 +131,20 @@ class BuiltInStream(private val context: Context) {
      * Apollo's app list, with box art for the apps [wantArt] picks. Null when the PC isn't paired yet:
      * Apollo only shows its list to a paired client, so this never starts pairing.
      */
-    suspend fun library(profile: HubSettings, wantArt: (NvApp) -> Boolean): List<com.pockethub.launcher.data.ApolloApp>? = runInterruptible(Dispatchers.IO) {
+    override suspend fun library(profile: HubSettings, wantArt: (uuid: String?, name: String) -> Boolean): List<ApolloApp>? = runInterruptible(Dispatchers.IO) {
         pairedHost(profile) { http, _, _ ->
             http.appList.map { app ->
-                val art = if (!wantArt(app)) null else runCatching {
-                    http.getBoxArt(app)?.use { it.readBytesBounded(com.pockethub.launcher.data.PcLibraryContract.MAX_IMAGE) }
+                val uuid = app.appUUID?.takeIf { it.isNotBlank() }
+                val art = if (!wantArt(uuid, app.appName)) null else runCatching {
+                    http.getBoxArt(app)?.use { it.readBytesBounded(PcLibraryContract.MAX_IMAGE) }
                 }.getOrNull()
-                com.pockethub.launcher.data.ApolloApp(app.appUUID?.takeIf { it.isNotBlank() }, app.appName, art)
+                ApolloApp(uuid, app.appName, art)
             }
         }
     }
 
     /** Closes whatever is running on the PC. */
-    suspend fun quitRunning(profile: HubSettings) = runInterruptible(Dispatchers.IO) {
+    override suspend fun quitRunning(profile: HubSettings): Boolean = runInterruptible(Dispatchers.IO) {
         checkNotNull(pairedHost(profile) { http, pc, _ -> warm = null; if (pc.runningGameId != 0) http.quitApp() else true }) { "Your PC isn't paired yet" }
     }
 

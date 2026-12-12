@@ -20,9 +20,9 @@ class ProfilesAndStatusTest {
     @Test fun oldSettingsKeepWorkingRemoteAddressAndSelectedDevice() {
         val settings = HubSettings.fromJson("""{"demo":false,"readinessUrl":"http://100.83.184.83:47989/serverinfo","deviceId":"apollo1"}""")
         assertEquals(PlayLocation.REMOTE, settings.location)
-        assertEquals("http://100.83.184.83:47989/serverinfo", settings.activeReadinessUrl)
+        assertEquals("http://100.83.184.83:47989/serverinfo", settings.activeProfile().readinessUrl)
         assertEquals("apollo1", settings.deviceId)
-        assertEquals("", settings.copy(location = PlayLocation.HOME).activeReadinessUrl)
+        assertEquals("", settings.copy(location = PlayLocation.HOME).activeProfile().readinessUrl)
         assertEquals(50, settings.artworkDimPercent)
         assertTrue(settings.navigationSounds)
     }
@@ -44,7 +44,7 @@ class ProfilesAndStatusTest {
         assertEquals(original.homeReadinessUrl, restored.activeProfile().readinessUrl)
         assertEquals(original.homeUpsnapUrl, restored.activeProfile().upsnapUrl)
         assertEquals(original.readinessUrl, restored.copy(location = PlayLocation.REMOTE).activeProfile().readinessUrl)
-        assertEquals(original.upsnapUrl, restored.copy(homeUpsnapUrl = "").activeUpsnapUrl)
+        assertEquals(original.upsnapUrl, restored.copy(homeUpsnapUrl = "").activeProfile().upsnapUrl)
     }
     @Test fun pollingUsesReadOnlyRecordAndDoesNotWakeOfflinePc() = runTest {
         MockWebServer().use { apollo -> MockWebServer().use { upsnap ->

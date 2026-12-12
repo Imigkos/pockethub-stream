@@ -1,85 +1,77 @@
 package com.pockethub.launcher
 
+import android.app.ActivityOptions
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.limelight.Game
 import com.pockethub.core.ArtEntry
-import com.pockethub.core.DemoEnvironment
-import com.pockethub.core.DemoScenario
-import com.pockethub.core.WakeCoordinator
-import com.pockethub.core.WakeTiming
-import com.pockethub.core.PcPower
-import com.pockethub.core.PcStatus
-import com.pockethub.core.PcStatusMonitor
 import com.pockethub.core.ConnectionMode
-import com.pockethub.core.WakeEnvironment
-import com.pockethub.core.Probe
+import com.pockethub.core.WakeCoordinator
+import com.pockethub.core.catching
+import com.pockethub.launcher.controller.ActiveRoute
+import com.pockethub.launcher.controller.DiagnosticsController
+import com.pockethub.launcher.controller.LaunchController
+import com.pockethub.launcher.controller.LivePcLinks
+import com.pockethub.launcher.controller.PcLibraryController
+import com.pockethub.launcher.controller.PcPowerController
+import com.pockethub.launcher.controller.PcStatusController
+import com.pockethub.launcher.controller.RunningGameController
+import com.pockethub.launcher.controller.StreamOpener
+import com.pockethub.launcher.controller.UpdateController
+import com.pockethub.launcher.controller.UserNotices
+import com.pockethub.launcher.data.ConnectionDiagnostics
 import com.pockethub.launcher.data.HubSettings
-import com.pockethub.launcher.data.LiveEnvironment
-import com.pockethub.launcher.data.LivePcStatus
-import com.pockethub.launcher.data.LiveRouteResolver
-import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.data.PcGame
+import com.pockethub.launcher.data.PcLibraryStore
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
-import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.StreamStatsUploader
+import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.UpSnapDevice
-import com.pockethub.launcher.data.ConnectionDiagnostics
-import com.pockethub.launcher.data.DiagnosticsState
-import com.pockethub.launcher.data.WakeBackend
-import com.pockethub.launcher.data.PcGame
-import com.pockethub.launcher.data.PcLibrary
-import com.pockethub.launcher.data.PcLibraryStore
-import com.pockethub.launcher.data.AutoUpdateGate
-import com.pockethub.launcher.data.autoUpdateSettings
-import com.pockethub.launcher.data.pcStatusSettings
 import com.pockethub.launcher.data.statusInput
-import com.pockethub.launcher.platform.ApkRelease
 import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppCatalog
 import com.pockethub.launcher.platform.AppShelf
-import com.pockethub.launcher.platform.ExternalApps
-import com.pockethub.launcher.platform.InstalledApp
+import com.pockethub.launcher.platform.ArtworkMemory
 import com.pockethub.launcher.platform.DeviceControls
 import com.pockethub.launcher.platform.DeviceState
+import com.pockethub.launcher.platform.ExternalApps
+import com.pockethub.launcher.platform.InstalledApp
+import com.pockethub.launcher.platform.NetworkMonitor
+import com.pockethub.launcher.platform.NetworkState
+import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.WallpaperStore
-import androidx.compose.ui.graphics.ImageBitmap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.async
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.io.File
-import android.app.ActivityOptions
-import android.os.Bundle
-import android.content.Intent
 import com.pockethub.launcher.stream.BuiltInStream
 import com.pockethub.launcher.stream.StreamSkin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
 
-data class Toast(val text: String, val id: Long)
-private const val HANDOFF_MS = 450L
-/** How long after the screen goes off mid-stream PocketHub still reopens the stream on return. */
-/** What the full-screen launch screen shows while a game starts streaming. */
-data class LaunchCard(val title: String, val art: File? = null, val desktop: Boolean = false)
-/** Apollo's app list on the PC. [library] is the last good copy, kept while the PC sleeps. */
-data class PcLibraryState(val library: PcLibrary? = null, val syncing: Boolean = false, val error: String? = null)
-data class UpdateState(val busy: Boolean = false, val message: String = "Check for a newer APK", val release: ApkRelease? = null, val apk: File? = null)
+/**
+ * Everything Home, Settings and the quick menu show and do. The behaviour lives in the controllers under
+ * [com.pockethub.launcher.controller], which have their own unit tests; this class keeps the screens' API stable,
+ * builds the controllers with Android's pieces and follows the app's lifecycle.
+ */
 class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = SettingsRepository(application)
     val settings = repository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, HubSettings())
@@ -90,233 +82,97 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
     val vault = SecretVault(application)
     val external = ExternalApps(application)
+    val deviceControls = DeviceControls(application)
     private val builtInStream = BuiltInStream(application)
     private val catalog = AppCatalog(application)
-    private val updater = ApkUpdates(application)
-    private val restoredUpdate = viewModelScope.async { updater.restore() }
-    val deviceControls = DeviceControls(application)
     private val wallpaperStore = WallpaperStore(application)
+    /** The handheld's network; nothing is sent to the PC or hserver while it is offline. */
+    private val network = NetworkMonitor(application).states().stateIn(viewModelScope, SharingStarted.Eagerly, NetworkState())
+
+    private val notices = UserNotices()
+    /** A failure that waits to be dismissed. */
+    val message = notices.message
+    /** A confirmation that fades on its own. */
+    val toast = notices.toast
+
+    private val mutableGame = MutableStateFlow<ArtEntry?>(external.importedGame())
+    /** The game from the imported .art launcher; it names the Apollo host to expect. */
+    val game = mutableGame.asStateFlow()
+
+    // While PocketHub is in front, and while a screen that shows PC status is open, the PC is checked.
+    private val foreground = MutableStateFlow(false)
+    private val statusShown = MutableStateFlow(true)
+    private val authRevision = MutableStateFlow(0)
+
+    private val route = ActiveRoute()
+    /** The play location the PC was last found on, or null before the first check. */
+    val resolvedLocation = route.location
+    val wake = WakeCoordinator(viewModelScope)
+    private val links = LivePcLinks(vault)
+    private val status = PcStatusController(viewModelScope, links, route) { wake.state.value.busy }
+    val pcStatus = status.state
+    private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus)
+    /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
+    val pcRunning = running.state
+    private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO)
+    val pcLibrary = pcGames.state
+    /** Decoded box art, shared by the Home card and the game list. Apollo's covers are large, so the budget is too. */
+    val pcArtwork = ArtworkMemory(20 * 1024 * 1024)
+    private val power = PcPowerController(viewModelScope, notices, vault, links, route, settings, game, network, wakeBusy = { wake.state.value.busy })
+    private val launcher = LaunchController(wake, notices, links, route, settings, game, network,
+        StreamOpener { profile, config, entry, card, progress -> openStream(profile, config, entry, card, progress) })
+    /** What the full-screen launch screen shows while a game starts. */
+    val launching = launcher.launching
+    private val checks = DiagnosticsController(viewModelScope)
+    val diagnostics = checks.state
+    private val updates = UpdateController(viewModelScope, ApkUpdates(application), notices) { SystemClock.elapsedRealtime() }
+    val update = updates.state
+
+    private val mutableApps = MutableStateFlow<List<InstalledApp>>(emptyList())
+    val apps = mutableApps.asStateFlow()
+    private var catalogJob: Job? = null
+    private val mutableDevice = MutableStateFlow(DeviceState())
+    val device = mutableDevice.asStateFlow()
+    private val mutableDevices = MutableStateFlow<List<UpSnapDevice>>(emptyList())
+    /** UpSnap's devices after a sign-in, to pick the PC from. */
+    val devices = mutableDevices.asStateFlow()
+    private val mutableSigningIn = MutableStateFlow(false)
+    val signingIn = mutableSigningIn.asStateFlow()
+
     private val mutableWallpaper = MutableStateFlow<ImageBitmap?>(null)
     val wallpaper = mutableWallpaper.asStateFlow()
     private val wallpaperMutex = Mutex()
     private var wallpaperOperations = 0
     private val mutableWallpaperBusy = MutableStateFlow(false)
     val wallpaperBusy = mutableWallpaperBusy.asStateFlow()
-    private val mutableDevice = MutableStateFlow(DeviceState())
-    val device = mutableDevice.asStateFlow()
-    private val mutableRoute = MutableStateFlow<PlayLocation?>(null)
-    val resolvedLocation = mutableRoute.asStateFlow()
-    val wake = WakeCoordinator(viewModelScope)
-    private val mutableApps = MutableStateFlow<List<InstalledApp>>(emptyList())
-    val apps = mutableApps.asStateFlow()
-    private val mutableGame = MutableStateFlow<ArtEntry?>(external.importedGame())
-    val game = mutableGame.asStateFlow()
-    private val mutableMessage = MutableStateFlow<String?>(null)
-    val message = mutableMessage.asStateFlow()
-    private val mutableToast = MutableStateFlow<Toast?>(null)
-    val toast = mutableToast.asStateFlow()
-    private val mutableDevices = MutableStateFlow<List<UpSnapDevice>>(emptyList())
-    val devices = mutableDevices.asStateFlow()
-    private val mutableUpdate = MutableStateFlow(UpdateState())
-    val update = mutableUpdate.asStateFlow()
-    private val mutableSigningIn = MutableStateFlow(false)
-    private val mutableDiagnostics = MutableStateFlow(DiagnosticsState())
-    val diagnostics = mutableDiagnostics.asStateFlow()
-    private var diagnosticsJob: Job? = null
-    private var diagnosticsGeneration = 0L
-    val signingIn = mutableSigningIn.asStateFlow()
-    private var updateJob: Job? = null
-    private var catalogJob: Job? = null
-    private var lastPlay = true
-    private var lastTarget: ArtEntry? = null
-    private var lastCard: LaunchCard? = null
-    private val mutableLaunching = MutableStateFlow<LaunchCard?>(null)
-    val launching = mutableLaunching.asStateFlow()
-    /** Set once the stream has opened; the next return to Home greets you back. */
-    private var handedOff: LaunchCard? = null
-    private val pcStore = PcLibraryStore(File(application.filesDir, "pc-library"))
-    private val mutablePcLibrary = MutableStateFlow(PcLibraryState())
-    val pcLibrary = mutablePcLibrary.asStateFlow()
-    /** Decoded Playnite artwork, shared by the Home card and the game list. */
-    // Playnite backgrounds are large (up to 1280 px); a bigger budget keeps the grid and game page from re-decoding.
-    val pcArtwork = com.pockethub.launcher.platform.ArtworkMemory(20 * 1024 * 1024)
-    private var pcLibraryJob: Job? = null
-    private val autoUpdateGate = AutoUpdateGate({ android.os.SystemClock.elapsedRealtime() })
-    private val foreground = MutableStateFlow(false)
-    /** True while a screen that shows PC status is open; polling stops elsewhere. */
-    private val statusShown = MutableStateFlow(true)
-    fun showingStatus(shown: Boolean) { statusShown.value = shown }
+
     private val mutableInputs = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Every controller press; drives idle-only hints. */
     val inputs = mutableInputs.asSharedFlow()
-    fun onInput() { mutableInputs.tryEmit(Unit) }
-    private val authRevision = MutableStateFlow(0)
-    private val statusMonitor = PcStatusMonitor(viewModelScope)
-    private var lastStatusInputs: Any? = null
-    val pcStatus = statusMonitor.state
     private val mutableController = MutableSharedFlow<Int>(extraBufferCapacity = 8)
+    /** Controller shortcuts (Start, Y, L1/R1, L2/R2) that MainActivity routes to the screen in front. */
     val controllerEvents = mutableController.asSharedFlow()
-    fun controllerShortcut(key: Int) { mutableController.tryEmit(key) }
-    private val mutableSounds = MutableSharedFlow<com.pockethub.launcher.platform.UiSound>(extraBufferCapacity = 4)
+    private val mutableSounds = MutableSharedFlow<UiSound>(extraBufferCapacity = 4)
     /** Press cues from the controller path; the UI plays them when navigation sounds are on. */
     val sounds = mutableSounds.asSharedFlow()
-    fun sound(cue: com.pockethub.launcher.platform.UiSound) { mutableSounds.tryEmit(cue) }
-
-    private val mutablePcRunning = MutableStateFlow<BuiltInStream.Running?>(null)
-    /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
-    val pcRunning = mutablePcRunning.asStateFlow()
-    private var runningJob: Job? = null
-
-    /** Asks the paired PC what it is running. Quiet: a failed check keeps the last answer. */
-    fun refreshRunning() {
-        val config = settings.value
-        if (config.demo || !pcStatus.value.streamReady) { if (!pcStatus.value.streamReady) mutablePcRunning.value = null; return }
-        if (runningJob?.isActive == true) return
-        val profile = config.activeProfile(mutableRoute.value ?: config.location)
-        runningJob = viewModelScope.launch {
-            try { mutablePcRunning.value = builtInStream.running(profile) }
-            catch (e: Exception) { if (e is CancellationException) throw e }
-        }
-    }
-
-    /** Streams the game already running on the PC. */
-    fun resumeRunning() {
-        val running = mutablePcRunning.value ?: return
-        val host = game.value
-        val desktop = running.name.equals("Desktop", ignoreCase = true)
-        val pcGame = pcLibrary.value.library?.games.orEmpty().firstOrNull { running.appUuid != null && it.apolloUuid.equals(running.appUuid, ignoreCase = true) }
-        val target = ArtEntry(host?.hostUuid, host?.hostName, running.appUuid, null, running.name)
-        play(true, target, LaunchCard(pcGame?.name ?: running.name, if (desktop || pcGame == null) null else pcImage(pcGame.cover), desktop))
-    }
-
-    /**
-     * Puts the PC to sleep through UpSnap's Sleep-On-LAN, like UpSnap's own Sleep button. The active route's UpSnap
-     * is tried first, then the other saved one, so a route without its own sign-in still works.
-     */
-    fun pcSleep() {
-        val config = settings.value
-        if (config.demo) { inform("Demo · would put your PC to sleep. Nothing was sent."); return }
-        val profile = config.activeProfile(mutableRoute.value ?: config.location)
-        viewModelScope.launch {
-            try {
-                val urls = listOf(profile.upsnapUrl, config.upsnapUrl, config.homeUpsnapUrl).filter { it.isNotBlank() }.distinctBy { it.trimEnd('/') }
-                var failure: Exception? = null
-                var sent = false
-                for (url in urls) {
-                    val token = vault.upSnapToken(url)
-                    if (token.isBlank()) continue
-                    try { UpSnapApi(url, token, 15).sleep(profile.deviceId); sent = true; break }
-                    catch (e: UpSnapApi.Refused) { throw e } // UpSnap reached the PC's Sleep-On-LAN and it said no: another route won't help.
-                    catch (e: Exception) { if (e is CancellationException) throw e; failure = e }
-                }
-                if (!sent) throw failure ?: IllegalStateException("Sign in to UpSnap in Settings first")
-                mutablePcRunning.value = null
-                builtInStream.dropWarm()
-                inform("Putting your PC to sleep")
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                notify(e.message ?: "Couldn't put your PC to sleep")
-            }
-        }
-    }
-
-    /** Sends one wake request and stops there: no waiting for Apollo and no stream. Home's status shows the PC coming up. */
-    fun wakePc() {
-        if (wake.state.value.busy) return
-        val config = settings.value
-        if (config.demo) { inform("Demo · would wake your PC. Nothing was sent."); return }
-        viewModelScope.launch {
-            try {
-                config.validate()
-                val target = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid).resolve()
-                mutableRoute.value = target
-                val active = config.activeProfile(target)
-                val token = if (active.backend == WakeBackend.UPSNAP) vault.upSnapToken(active.upsnapUrl) else vault.get("bridge")
-                LiveEnvironment(active, token, game.value?.hostUuid).wake()
-                inform("Wake sent to your PC")
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                notify(e.message ?: "Couldn't wake your PC")
-            }
-        }
-    }
-
-    /** Closes the game running on the PC. */
-    fun quitRunning() {
-        val running = mutablePcRunning.value ?: return
-        val config = settings.value
-        val profile = config.activeProfile(mutableRoute.value ?: config.location)
-        viewModelScope.launch {
-            try {
-                builtInStream.quitRunning(profile)
-                mutablePcRunning.value = null
-                inform("Closed ${running.name} on your PC")
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                notify(e.message ?: "Couldn't close ${running.name} on your PC")
-            }
-        }
-    }
 
     init {
-        viewModelScope.launch {
-            // While Home can see a ready PC, check what it is running every 15 s.
-            combine(pcStatus.map { it.streamReady }.distinctUntilChanged(), foreground, statusShown) { ready, visible, shown -> ready && visible && shown }
-                .distinctUntilChanged()
-                .collectLatest { watching ->
-                    if (!pcStatus.value.streamReady) mutablePcRunning.value = null
-                    // Instant start: each check also keeps Apollo's answers warm for Play. Dropped when Home can't see a ready PC.
-                    if (!watching) builtInStream.dropWarm() else { BuiltInStream.warmDecoders(); refreshPcLibrary(quiet = true) }
-                    while (watching) { refreshRunning(); delay(15_000) }
-                }
-        }
-        viewModelScope.launch {
-            restoredUpdate.await()?.let { saved ->
-                if (updateJob?.isActive != true) mutableUpdate.value = UpdateState(message = "Version ${saved.release.versionName} is ready to install", release = saved.release, apk = saved.file)
-            }
-        }
+        // While Home can see a ready PC, check what it is running every 15 s. Each start also warms what an instant
+        // Play needs: the video decoders and Apollo's game list.
+        val watching = combine(pcStatus.map { it.streamReady }.distinctUntilChanged(), foreground, statusShown) { ready, visible, shown -> ready && visible && shown }
+        running.watch(watching) { BuiltInStream.warmDecoders(); refreshPcLibrary(quiet = true) }
+        status.watch(settings, game.map { it?.hostUuid }, combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision, network)
+        updates.watch(settings, foreground, network.map { it.online })
         artwork { mutableWallpaper.value = wallpaperStore.load() }
-        viewModelScope.launch {
-            val cached = withContext(Dispatchers.IO) { pcStore.cached() }
-            if (mutablePcLibrary.value.library == null) mutablePcLibrary.value = mutablePcLibrary.value.copy(library = cached)
-        }
-        viewModelScope.launch {
-            combine(settings.pcStatusSettings(), game.map { it?.hostUuid }.distinctUntilChanged(),
-                combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision) { config, hostUuid, visible, _ ->
-                Triple(config, hostUuid, visible)
-            }.collect { (config, hostUuid, visible) ->
-                // Returning to PocketHub re-checks without flashing "Checking"; only new connection inputs clear the status.
-                val inputs = config.statusInput() to hostUuid
-                val keep = inputs == lastStatusInputs
-                lastStatusInputs = inputs
-                if (!visible) statusMonitor.stop()
-                else if (config.demo) { mutableRoute.value = null; statusMonitor.start(keepLast = keep) { PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks") } }
-                else {
-                    if (!keep) mutableRoute.value = null
-                    val resolver = LiveRouteResolver(config, vault::upSnapToken, hostUuid)
-                    val sources = PlayLocation.entries.associateWith { target ->
-                        val active = config.activeProfile(target)
-                        LivePcStatus(active, vault.upSnapToken(active.upsnapUrl), hostUuid)
-                    }
-                    statusMonitor.start(keepLast = keep) {
-                        val target = if (wake.state.value.busy) mutableRoute.value ?: resolver.resolve() else resolver.resolve()
-                        if (!wake.state.value.busy || mutableRoute.value == null) mutableRoute.value = target
-                        sources.getValue(mutableRoute.value ?: target).observe()
-                    }
-                }
-            }
-        }
-        viewModelScope.launch {
-            combine(settings.autoUpdateSettings(), foreground) { input, visible -> input to visible }
-                .collect { (input, visible) ->
-                    if (autoUpdateGate.shouldCheck(input, visible, updateJob?.isActive == true)) checkUpdates()
-                }
-        }
     }
 
+    fun showingStatus(shown: Boolean) { statusShown.value = shown }
+    fun onInput() { mutableInputs.tryEmit(Unit) }
+    fun controllerShortcut(key: Int) { mutableController.tryEmit(key) }
+    fun sound(cue: UiSound) { mutableSounds.tryEmit(cue) }
+
     fun onForeground() {
-        handedOff?.let { inform("Welcome back from ${if (it.desktop) "your Desktop" else it.title}") }
-        handedOff = null
+        launcher.takeHandoff()?.let { inform("Welcome back from ${if (it.desktop) "your Desktop" else it.title}") }
         wake.returnedToHub()
         foreground.value = true
         authRevision.value++
@@ -326,29 +182,59 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         sendStreamStats()
         if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
     }
+
+    fun onBackground() { foreground.value = false; status.stop(); cancelConnectionCheck() }
     fun releaseArtwork() = artwork { if (!foreground.value) mutableWallpaper.value = null }
-    fun onBackground() { foreground.value = false; statusMonitor.stop(); cancelConnectionCheck() }
+
+    // Messages.
+    fun notify(message: String) = notices.notify(message)
+    fun dismissMessage() = notices.dismissMessage()
+    /** Non-blocking confirmation; use [notify] for failures that need attention. */
+    fun inform(text: String) = notices.inform(text)
+    fun dismissToast(id: Long) = notices.dismissToast(id)
+    fun action(block: () -> Unit) { catching(block).onFailure { notices.fail(it, "Action failed") } }
+
+    // Wake & Play and the PC.
+    fun play(play: Boolean = true, target: ArtEntry? = null, card: LaunchCard? = null) = launcher.play(play, target, card)
+    fun retry() = launcher.retry()
+    /** Wakes the PC if needed and starts this one game through Apollo. */
+    fun playPcGame(pcGame: PcGame) {
+        val config = settings.value
+        val (target, card) = LaunchController.target(pcGame, game.value, config.demo, ::pcImage)
+        if (!config.demo && !pcGame.desktop) pcGames.played(pcGame)
+        launcher.play(true, target, card)
+    }
+    /** Streams the game already running on the PC. */
+    fun resumeRunning() {
+        val now = running.state.value ?: return
+        val (target, card) = LaunchController.resume(now, game.value, pcLibrary.value.library, ::pcImage)
+        launcher.play(true, target, card)
+    }
+    /** Closes the game running on the PC. */
+    fun quitRunning() = running.quit()
+    /** Sends one wake request and stops there: no waiting for Apollo and no stream. */
+    fun wakePc() = power.wake()
+    /** Puts the PC to sleep through UpSnap's Sleep-On-LAN. */
+    fun pcSleep() = power.sleep { running.clear() }
+    fun pcImage(hash: String?): File? = pcGames.image(hash)
+    /** Reads the game list and box art from Apollo; [quiet] skips explanations and box art that is already saved. */
+    fun refreshPcLibrary(quiet: Boolean = false) {
+        val config = settings.value
+        if (config.demo) return
+        pcGames.refresh(route.profile(config), pcStatus.value.streamReady, network.value.online, quiet)
+    }
+
     fun runConnectionCheck() {
-        if (diagnosticsJob?.isActive == true || wake.state.value.busy) return
-        val generation = ++diagnosticsGeneration
-        val runner = ConnectionDiagnostics(settings.value, game.value?.hostUuid, vault::upSnapToken, vault.get("updates"))
-        mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = true, message = "")
-        diagnosticsJob = viewModelScope.launch {
-            try {
-                val report = runner.run()
-                if (generation == diagnosticsGeneration) mutableDiagnostics.value = DiagnosticsState(report = report)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                if (generation == diagnosticsGeneration) mutableDiagnostics.value = DiagnosticsState(message = "Connection check couldn't finish. Check the network and saved addresses.")
-            } finally {
-                if (generation == diagnosticsGeneration) mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = false)
-            }
+        if (wake.state.value.busy) return
+        val config = settings.value
+        val hostUuid = game.value?.hostUuid
+        checks.run(online = config.demo || network.value.online) {
+            ConnectionDiagnostics(config, hostUuid, vault::upSnapToken, vault.updateToken()).run()
         }
     }
-    fun cancelConnectionCheck() {
-        diagnosticsGeneration++; diagnosticsJob?.cancel()
-        mutableDiagnostics.value = mutableDiagnostics.value.copy(busy = false)
-    }
+    fun cancelConnectionCheck() = checks.cancel()
+
+    // Settings.
     fun preferences(change: (HubSettings) -> HubSettings) {
         // Appearance and device preferences apply at any time; only route changes wait for a running wake.
         if (wake.state.value.busy && change(settings.value).statusInput() != settings.value.statusInput()) {
@@ -359,46 +245,75 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun cycleConnectionMode(delta: Int) = preferences {
         it.copy(connectionMode = ConnectionMode.entries[Math.floorMod(it.connectionMode.ordinal + delta, ConnectionMode.entries.size)])
     }
+    fun adjustArtworkDimming(delta: Int) = preferences {
+        it.copy(artworkDimPercent = (it.artworkDimPercent + delta.coerceIn(-1, 1) * 5).coerceIn(20, 85))
+    }
+    fun save(config: HubSettings, bridgeToken: String, updateToken: String, onSaved: () -> Unit) {
+        viewModelScope.launch {
+            catching {
+                config.validate()
+                vault.put(SecretVault.BRIDGE, bridgeToken.trim()); vault.put(SecretVault.UPDATES, updateToken.trim())
+                repository.save(config)
+                wake.reset()
+                onSaved()
+                inform("Settings saved")
+            }.onFailure { notices.fail(it, "Could not save settings") }
+        }
+    }
+    fun signIn(baseUrl: String, identity: String, password: String) {
+        if (mutableSigningIn.value) return
+        mutableSigningIn.value = true
+        viewModelScope.launch {
+            try {
+                catching {
+                    require(identity.isNotBlank() && password.isNotBlank()) { "Enter an UpSnap user email and password" }
+                    val token = UpSnapApi(baseUrl, "").login(identity, password)
+                    val found = UpSnapApi(baseUrl, token).devices()
+                    // Keep separate tokens per origin; preserve the old installation's legacy token.
+                    vault.putUpSnapToken(baseUrl, token)
+                    authRevision.value++
+                    mutableDevices.value = found
+                    inform("Signed in, ${found.size} devices found. Select Apollo, then save settings.")
+                }.onFailure { notices.fail(it, "UpSnap sign-in failed") }
+            } finally { mutableSigningIn.value = false }
+        }
+    }
+
+    // Device.
     // Storage, network and settings reads stay off the main thread so focus animations never stall.
     fun refreshDevice() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.read() } }
     fun refreshDeviceLevels() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.readLevels(mutableDevice.value) } }
     fun adjustVolume(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.volume(delta); deviceControls.readLevels(mutableDevice.value) } }
     fun adjustBrightness(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.brightness(delta); deviceControls.readLevels(mutableDevice.value) } }
-    private fun artwork(block: suspend () -> Unit) {
-        wallpaperOperations++; mutableWallpaperBusy.value = true
-        viewModelScope.launch {
-            try { wallpaperMutex.withLock { block() } }
-            catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not change background") }
-            finally { wallpaperOperations--; mutableWallpaperBusy.value = wallpaperOperations > 0 }
-        }
+    fun tailscale(connect: Boolean) = action {
+        check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
+        wake.cancel()
+        inform(external.tailscale(connect))
+        // Tailscale applies the request asynchronously; re-read the VPN state so Home updates its action.
+        viewModelScope.launch { delay(2_500); refreshDevice() }
     }
+
+    // Background artwork.
     fun importWallpaper(uri: Uri) = artwork { mutableWallpaper.value = wallpaperStore.import(uri) }
     fun clearWallpaper() = artwork {
         withContext(Dispatchers.IO) { wallpaperStore.clear() }
         mutableWallpaper.value = null
     }
-    fun adjustArtworkDimming(delta: Int) = preferences {
-        it.copy(artworkDimPercent = (it.artworkDimPercent + delta.coerceIn(-1, 1) * 5).coerceIn(20, 85))
-    }
-
-    fun notify(message: String) { mutableMessage.value = message }
-    /** Runs [block] in the view model scope; a failure shows [failure] (or the error's own message when [failure] is null). */
-    private fun launchCatching(failure: String? = null, block: suspend () -> Unit) {
+    /** Artwork changes run one at a time, in order, so a clear always wins over an import started before it. */
+    private fun artwork(block: suspend () -> Unit) {
+        wallpaperOperations++; mutableWallpaperBusy.value = true
         viewModelScope.launch {
-            try { block() } catch (e: Exception) { if (e is CancellationException) throw e; notify(failure ?: e.message ?: "Something went wrong") }
+            try { catching { wallpaperMutex.withLock { block() } }.onFailure { notices.fail(it, "Could not change background") } }
+            finally { wallpaperOperations--; mutableWallpaperBusy.value = wallpaperOperations > 0 }
         }
     }
-    fun dismissMessage() { mutableMessage.value = null }
-    /** Non-blocking confirmation; use [notify] for failures that need attention. */
-    fun inform(text: String) { mutableToast.value = Toast(text, (mutableToast.value?.id ?: 0) + 1) }
-    fun dismissToast(id: Long) { if (mutableToast.value?.id == id) mutableToast.value = null }
-    fun action(block: () -> Unit) { try { block() } catch (e: Exception) { notify(e.message ?: "Action failed") } }
+
+    // Android apps.
     fun refreshApps(invalidate: Boolean = false) {
         if (invalidate) catalog.invalidate()
         if (catalogJob?.isActive == true) return
         catalogJob = viewModelScope.launch {
-            try { mutableApps.value = catalog.load() }
-            catch (e: Exception) { if (e is CancellationException) throw e; notify("Could not load installed apps") }
+            catching { catalog.load() }.onSuccess { mutableApps.value = it }.onFailure { notify("Could not load installed apps") }
         }
     }
     fun pin(component: String) = launchCatching("Could not change pinned apps") { repository.toggleFavorite(component, apps.value.map { it.component }) }
@@ -412,102 +327,45 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreHiddenApps() = launchCatching("Could not restore hidden apps") { repository.restoreHiddenApps() }
     fun openApp(component: String) = action {
         wake.cancel(); catalog.launch(component)
-        viewModelScope.launch {
-            try { repository.recordLaunch(component) }
-            catch (e: Exception) { if (e is CancellationException) throw e } // Launch succeeded; history is optional.
-        }
+        // The launch succeeded; the recent-apps history is optional.
+        viewModelScope.launch { catching { repository.recordLaunch(component) } }
     }
     fun clearRecentApps() = launchCatching("Could not clear recent apps") { repository.clearRecentApps() }
     fun openAppInfo(component: String) = action { wake.cancel(); external.appInfo(component) }
+
+    // The imported .art launcher.
     fun importGame(uri: Uri) {
         wake.cancel()
         launchCatching { mutableGame.value = external.importGame(uri); inform("Imported ${mutableGame.value?.title}") }
     }
     fun removeGame() { wake.cancel(); external.removeGame(); mutableGame.value = null }
-    fun save(config: HubSettings, bridgeToken: String, updateToken: String, onSaved: () -> Unit) {
+
+    // Updates.
+    fun checkUpdates() = updates.check()
+    fun downloadUpdate() = updates.download()
+    fun cancelUpdate() = updates.cancel()
+    fun discardUpdate() = updates.discard()
+    fun installUpdate() = updates.install()
+
+    /** Runs [block] in the view model scope; a failure shows [failure], or the error's own words when that is null. */
+    private fun launchCatching(failure: String? = null, block: suspend () -> Unit) {
         viewModelScope.launch {
-            try {
-                config.validate()
-                vault.put("bridge", bridgeToken.trim()); vault.put("updates", updateToken.trim())
-                repository.save(config)
-                wake.reset()
-                onSaved()
-                inform("Settings saved")
-            } catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "Could not save settings") }
+            catching { block() }.onFailure { notify(failure ?: com.pockethub.core.Failures.describe(it, "Something went wrong")) }
         }
     }
-    fun signIn(baseUrl: String, identity: String, password: String) {
-        if (mutableSigningIn.value) return
-        mutableSigningIn.value = true
-        viewModelScope.launch {
-            try {
-                require(identity.isNotBlank() && password.isNotBlank()) { "Enter an UpSnap user email and password" }
-                val token = UpSnapApi(baseUrl, "").login(identity, password)
-                val devices = UpSnapApi(baseUrl, token).devices()
-                // Keep separate tokens per origin; preserve the old installation's legacy token.
-                vault.putUpSnapToken(baseUrl, token)
-                authRevision.value++
-                mutableDevices.value = devices
-                inform("Signed in, ${devices.size} devices found. Select Apollo, then save settings.")
-            } catch (e: Exception) { if (e is CancellationException) throw e; notify(e.message ?: "UpSnap sign-in failed") }
-            finally { mutableSigningIn.value = false }
-        }
-    }
-    fun play(play: Boolean = true, target: ArtEntry? = null, card: LaunchCard? = null) {
-        if (wake.state.value.busy) return
-        val config = settings.value
-        lastPlay = play
-        lastTarget = target
-        lastCard = card
-        mutableLaunching.value = if (play) card ?: LaunchCard(target?.title ?: game.value?.title ?: if (config.demo) "Demo game" else "your PC game") else null
-        // A short beat on LAUNCHING lets the launch screen fade in before the stream opens over it.
-        val handoff = if (config.reducedMotion) 0L else HANDOFF_MS
-        if (config.demo) {
-            val demoLaunch: suspend ((String) -> Unit) -> String = { "Demo complete · would launch ${target?.title ?: game.value?.title ?: "your PC game"}. No real request was sent." }
-            wake.start(DemoEnvironment(config.scenario), WakeTiming(if (config.scenario == DemoScenario.TIMEOUT) 6_000 else 12_000, 1_000, handoff),
-                if (play) demoLaunch else null)
-            return
-        }
-        action {
-            config.validate()
-            if (play) check(target != null || game.value != null) { "Import your .art launcher in Settings > Advanced first" }
-            val resolver = LiveRouteResolver(config, vault::upSnapToken, game.value?.hostUuid)
-            var streamProfile = config.activeProfile()
-            val environment = object : WakeEnvironment {
-                private var chosen: LiveEnvironment? = null
-                override suspend fun probe(): Probe {
-                    if (chosen == null) {
-                        val target = resolver.resolve()
-                        mutableRoute.value = target
-                        val active = config.activeProfile(target)
-                        streamProfile = active
-                        val token = if (active.backend == WakeBackend.UPSNAP) vault.upSnapToken(active.upsnapUrl) else vault.get("bridge")
-                        chosen = LiveEnvironment(active, token, game.value?.hostUuid)
-                    }
-                    return chosen!!.probe()
-                }
-                override suspend fun wake() { checkNotNull(chosen) { "No connection route was selected" }.wake() }
-            }
-            val card = mutableLaunching.value
-            val launch: suspend ((String) -> Unit) -> String = { progress ->
-                streamBuiltIn(streamProfile, config, target ?: checkNotNull(game.value) { "Import your .art launcher in Settings > Advanced first" }, card, progress)
-                    .also { handedOff = card }
-            }
-            wake.start(environment, WakeTiming(config.timeoutSeconds * 1_000L, config.pollSeconds * 1_000L, handoff), if (play) launch else null)
-        }
-    }
-    fun retry() = play(lastPlay, lastTarget, lastCard)
+
     /** Pairs once if needed, then opens the built-in stream screen over the launch curtain. */
-    private suspend fun streamBuiltIn(profile: HubSettings, config: HubSettings, entry: ArtEntry, card: LaunchCard?, progress: (String) -> Unit): String {
+    private suspend fun openStream(profile: HubSettings, config: HubSettings, entry: ArtEntry, card: LaunchCard?, progress: (String) -> Unit): String {
         val app = getApplication<Application>()
         BuiltInStream.applyQuality(app, config)
         val intent = builtInStream.prepare(profile, BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop"), progress)
-        intent.putExtra(com.limelight.Game.EXTRA_ROUTE, (mutableRoute.value ?: profile.location).name)
+        intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
         StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork)
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
         return "Streaming ${if (shown.desktop) "your Desktop" else shown.title} · end the stream to come back here"
     }
+
     /** The stream fades in over the launch screen instead of sliding across Home. */
     private fun handoffAnimation(reduced: Boolean): Bundle? = if (reduced) null
         else ActivityOptions.makeCustomAnimation(getApplication<Application>(), android.R.anim.fade_in, android.R.anim.fade_out).toBundle()
@@ -515,108 +373,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Sends finished streams' stats to hserver for later settings tuning. Quiet: unsent sessions wait for next time. */
     private fun sendStreamStats() {
         val config = settings.value
-        if (config.demo || config.updateUrl.isBlank()) return
-        viewModelScope.launch {
-            try { StreamStatsUploader.upload(getApplication(), config.updateUrl, vault.get("updates")) }
-            catch (e: Exception) { if (e is CancellationException) throw e }
-        }
-    }
-    fun pcImage(hash: String?): File? = pcStore.image(hash)
-    /**
-     * Reads the game list and box art straight from Apollo on the PC. [quiet] fetches art only for new apps and says
-     * nothing when the PC can't be asked; a manual refresh fetches all art again.
-     */
-    fun refreshPcLibrary(quiet: Boolean = false) {
-        if (pcLibraryJob?.isActive == true) return
-        val config = settings.value
-        if (config.demo) return
-        if (!pcStatus.value.streamReady) {
-            if (!quiet) mutablePcLibrary.value = mutablePcLibrary.value.copy(error = "Your PC is asleep or out of reach. Wake it to refresh the list.")
-            return
-        }
-        val profile = config.activeProfile(mutableRoute.value ?: config.location)
-        mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = true)
-        pcLibraryJob = viewModelScope.launch {
-            try {
-                val needsArt = withContext(Dispatchers.IO) { pcStore.artNeeded(allArt = !quiet) }
-                val apps = builtInStream.library(profile) { app ->
-                    !app.appName.equals("Desktop", ignoreCase = true) && needsArt(app.appUUID?.takeIf { it.isNotBlank() }, app.appName)
-                }
-                mutablePcLibrary.value = if (apps == null) mutablePcLibrary.value.copy(syncing = false,
-                    error = "PocketHub isn't paired with Apollo yet. Start Desktop once to pair, then your games appear here.")
-                else PcLibraryState(withContext(Dispatchers.IO) { pcStore.save(apps) })
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutablePcLibrary.value = mutablePcLibrary.value.copy(syncing = false, error = e.message ?: "Couldn't read your PC's game list")
-            }
-        }
-    }
-    /** Wakes the PC if needed and starts this one game through Apollo. */
-    fun playPcGame(pcGame: PcGame) {
-        val config = settings.value
-        val host = game.value
-        // The stream finds the game on the PC by Apollo's app UUID, or by name for Desktop and apps without one.
-        val target = if (config.demo && host == null) ArtEntry(null, "Demo PC", null, null, pcGame.name)
-            else ArtEntry(host?.hostUuid, host?.hostName, if (pcGame.desktop) null else pcGame.apolloUuid, null, if (pcGame.desktop) "Desktop" else pcGame.name)
-        if (!config.demo && !pcGame.desktop) viewModelScope.launch {
-            withContext(Dispatchers.IO) { pcStore.played(pcGame) }?.let { mutablePcLibrary.value = mutablePcLibrary.value.copy(library = it) }
-        }
-        play(true, target, LaunchCard(pcGame.name, if (pcGame.desktop) null else pcImage(pcGame.cover), pcGame.desktop))
-    }
-    fun tailscale(connect: Boolean) = action {
-        check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
-        wake.cancel()
-        inform(external.tailscale(connect))
-        // Tailscale applies the request asynchronously; re-read the VPN state so Home updates its action.
-        viewModelScope.launch { delay(2_500); refreshDevice() }
-    }
-    fun checkUpdates() {
-        if (updateJob?.isActive == true) return
-        val config = settings.value
-        val previous = update.value
-        mutableUpdate.value = previous.copy(busy = true, message = "Checking for updates…")
-        updateJob = viewModelScope.launch {
-            val recovered = restoredUpdate.await()
-            val pending = if (previous.apk?.isFile == true) previous else recovered?.takeIf { it.file.isFile }?.let {
-                UpdateState(release = it.release, apk = it.file)
-            } ?: previous.copy(apk = null)
-            try {
-                // PocketHub Stream updates from its public GitHub releases; no server or token is needed.
-                val release = updater.checkGitHub()
-                mutableUpdate.value = if (pending.apk?.isFile == true && (release == null || pending.release!!.versionCode >= release.versionCode))
-                    pending.copy(busy = false, message = "Version ${pending.release!!.versionName} is ready to install")
-                else UpdateState(message = if (release == null) "You're up to date" else "Version ${release.versionName} is available", release = release)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutableUpdate.value = pending.copy(busy = false, message = (e.message ?: "Update check failed") + if (pending.apk != null) ". Downloaded update is still ready to install." else "")
-            }
-        }
-    }
-    fun downloadUpdate() {
-        if (updateJob?.isActive == true) return
-        val release = update.value.release ?: return
-        mutableUpdate.value = UpdateState(true, "Downloading…", release)
-        updateJob = viewModelScope.launch {
-            try {
-                val file = updater.download(release) { percent -> mutableUpdate.value = UpdateState(true, "Downloading · $percent%", release) }
-                mutableUpdate.value = UpdateState(message = "APK verified · ready to install", release = release, apk = file)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                mutableUpdate.value = UpdateState(message = e.message ?: "Download failed", release = release)
-            }
-        }
-    }
-    fun cancelUpdate() { updateJob?.cancel(); mutableUpdate.value = update.value.copy(busy = false, message = "Update cancelled") }
-    fun discardUpdate() {
-        if (updateJob?.isActive == true) return
-        updateJob = viewModelScope.launch {
-            restoredUpdate.await()
-            updater.discard()
-            mutableUpdate.value = update.value.copy(busy = false, apk = null, message = "Downloaded update removed")
-        }
-    }
-    fun installUpdate() = action {
-        val file = update.value.apk ?: return@action
-        if (!updater.install(file)) notify("Allow PocketHub to install updates, then return and press Install again")
+        if (config.demo || config.updateUrl.isBlank() || !network.value.online) return
+        val pending = File(getApplication<Application>().filesDir, Game.SESSION_STATS_FILE)
+        viewModelScope.launch { catching { StreamStatsUploader.upload(pending, config.updateUrl, vault.updateToken()) } }
     }
 }
