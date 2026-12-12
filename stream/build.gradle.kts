@@ -2,7 +2,7 @@
 // with Moonlight's C core (ClassicOldSong/moonlight-common-c c999436) vendored under src/main/jni.
 // See stream/UPSTREAM.md for what was changed from upstream.
 plugins {
-    id("com.android.library")
+    alias(libs.plugins.android.library)
 }
 
 android {
@@ -61,13 +61,13 @@ android {
 }
 
 dependencies {
-    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
-    implementation("org.jcodec:jcodec:0.2.5")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.google.code.gson:gson:2.13.1")
-    implementation("androidx.annotation:annotation:1.9.1")
-    implementation("androidx.appcompat:appcompat:1.7.1")
-    implementation("androidx.preference:preference:1.2.1")
-    implementation("com.google.android.material:material:1.13.0")
+    implementation(libs.bouncycastle.prov)
+    implementation(libs.bouncycastle.pkix)
+    implementation(libs.jcodec)
+    implementation(libs.okhttp)
+    implementation(libs.gson)
+    implementation(libs.androidx.annotation)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.preference)
+    implementation(libs.material)
 }
