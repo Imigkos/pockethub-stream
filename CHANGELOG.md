@@ -1,8 +1,18 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.13`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.15`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
+
+## PocketHub Stream 0.15
+
+### Added
+- **What's new.** After an update from Settings > Updates starts, Home shows its notes once.
+- **Backup and reset.** Settings > Advanced backs up settings, pins, hidden and recent apps, per-game stream values and play history to a file, restores them, and resets look and stream settings to defaults (addresses and sign-ins stay).
+
+### Changed
+- **Faster artwork and Apps.** Covers decode a few at a time instead of one by one, and app icons load in parallel on a cold start.
+- **Docs** describe the PC card, Sleep-only power, themes, presets, offline RomM browsing, sort and playtime.
 
 ## PocketHub Stream 0.14
 

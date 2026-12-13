@@ -62,12 +62,27 @@ class PlayLog(private val read: () -> String?, private val write: (String) -> Un
         save()
     }
 
-    private fun save() {
+    /** The whole history as JSON, for a settings backup. */
+    @Synchronized fun export(): String = json().toString()
+
+    /** Replaces the history with a backup's [text]; a session in progress is forgotten. */
+    @Synchronized fun restore(text: String) {
+        val games = JSONObject(text).getJSONObject("games")
+        mutable.value = games.keys().asSequence().take(MAX_GAMES).mapNotNull { key ->
+            games.optJSONObject(key)?.let { key to PlayRecord(it.optLong("last"), it.optLong("total").coerceAtLeast(0)) }
+        }.toMap()
+        pending = null
+        save()
+    }
+
+    private fun save() { runCatching { write(json().toString()) } }
+
+    private fun json(): JSONObject {
         val games = JSONObject()
         mutable.value.forEach { (key, r) -> games.put(key, JSONObject().put("last", r.lastPlayed).put("total", r.playtime)) }
         val json = JSONObject().put("schema", 1).put("games", games)
         pending?.let { json.put("pending", JSONObject().put("key", it.key).put("at", it.at).put("left", it.left ?: JSONObject.NULL)) }
-        runCatching { write(json.toString()) }
+        return json
     }
 
     companion object {

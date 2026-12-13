@@ -11,16 +11,18 @@ It runs as a normal app. It only becomes your Home app if you pick it in Android
 
 ## What it does
 
-- **Play on your PC.** The Playnite card wakes your gaming PC, waits until Apollo is ready and streams the game inside the app. The first stream shows a one-time PIN to enter in Apollo. Live status shows whether the PC is on, asleep or ready. See [streaming](docs/STREAMING.md).
-- **Every PC game on its own.** The PC games page reads Apollo's app list and box art straight from the PC (Apollo's Playnite sync puts every Playnite game there), keeps a copy for when the PC sleeps, and Home shows the game you last started.
+- **Play on your PC.** The PC card on Home wakes your gaming PC, waits until Apollo is ready and streams the game inside the app. The first stream shows a one-time PIN to enter in Apollo. Live status shows whether the PC is on, asleep or ready. See [streaming](docs/STREAMING.md).
+- **Every PC game on its own.** The PC games page reads Apollo's app list and box art straight from the PC (Apollo's Playnite sync puts every Playnite game there), keeps a copy for when the PC sleeps, and Home shows the game you last started. Search, sort (recent, A–Z, most played), and each game's page shows when you last played it and your playtime from the handheld.
+- **Stream presets.** A Home Wi-Fi and a Remote preset for resolution, frame rate and bitrate, picked automatically by route, plus per-game values next to Play.
 - **Resume or quit what's running.** When Apollo is already running a game, Home's PC card offers to resume it or close it.
 - **Home or away, automatically.** The app checks whether it can reach your PC on the local network and otherwise uses the Tailscale route. You can force Home or Remote. Away with Tailscale off, the main button offers to connect Tailscale.
-- **PC power.** Sleep, restart or shut down the PC from the quick menu, through UpSnap.
-- **Emulation library.** Browse your RomM server's consoles and games, download games with checksum verification and play them offline in RetroArch. Local ROMs in your own folder show up too.
+- **PC power.** Wake the PC, or put it to sleep from the quick menu, through UpSnap.
+- **Emulation library.** Browse your RomM server's consoles and games, with search, filters and sort, download games with checksum verification and play them offline in RetroArch. Local ROMs in your own folder show up too. When RomM is unreachable, the saved catalogue stays browsable.
 - **Android apps.** A curated app library with All, Pinned and Recent shelves, search, letter jump, reversible hiding, and a pinned order you arrange yourself.
 - **Quick menu.** Volume and brightness, play location, wake, PC power, Tailscale, the controller guide and Settings.
-- **Themes.** Midnight, Glacier, Ember and AMOLED, optional background artwork, reduced motion and navigation sounds. The stream's menu and messages follow the theme. See [themes](docs/THEMES.md).
-- **Updates.** Settings > Updates installs new releases from this repository, verified against the app's signing key. See [updates](docs/UPDATES.md).
+- **Themes.** Twenty console themes (palette, type, corners, cursor and backdrop), optional background artwork, reduced motion and navigation sounds. The stream's menu and messages follow the theme. See [themes](docs/THEMES.md).
+- **Updates.** Settings > Updates installs new releases from this repository, verified against the app's signing key, and shows what's new once the update starts. See [updates](docs/UPDATES.md).
+- **Backup.** Settings > Advanced backs up settings, pins, stream values and play history to a file and restores them, and resets look and stream settings to defaults.
 - **Demo mode.** Try the whole wake-and-play flow without any server.
 
 ## Controls
@@ -35,7 +37,7 @@ It runs as a normal app. It only becomes your Home app if you pick it in Android
 | Start | Open or close Settings (saves on Advanced pages) |
 | Select / Menu, or long press | Actions for the focused app or game |
 | L1 / R1 | Letter jump in Browse apps; switch sections in Settings |
-| L2 / R2 | Switch app shelves |
+| L2 / R2 | Switch app shelves; switch consoles in Emulation |
 
 Touch works everywhere as well. The full button map is in **Settings > About** and in the controller guide.
 
@@ -57,7 +59,7 @@ Keep every service private to your LAN and Tailscale network; none of them shoul
 ## Set it up
 
 1. **Install** the APK from the latest [release](https://github.com/Imigkos/pockethub-stream/releases). Later versions arrive through Settings > Updates.
-2. **Try Demo mode first.** **Settings > Advanced > Demo & troubleshooting**, turn Demo mode on, save with Start and select the Playnite card.
+2. **Try Demo mode first.** **Settings > Advanced > Demo & troubleshooting**, turn Demo mode on, save with Start and select the PC card.
 3. **Connect your PC.** Follow [setup](docs/SETUP.md) for Apollo, the launcher file, and your Home (LAN) and Remote (Tailscale) addresses.
 4. **Add wake.** Sign in under **Settings > Advanced > UpSnap account** and pick your PC.
 5. **Add emulation.** Install RetroArch, choose a ROM folder and optionally connect RomM. See [emulation](docs/EMULATION.md).

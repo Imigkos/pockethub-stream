@@ -21,7 +21,7 @@ Put the handheld, the gaming PC and the home server on the same [Tailscale](http
 ## 1. Streaming: Apollo
 
 1. Install [Apollo](https://github.com/ClassicOldSong/Apollo) on the gaming PC and add Playnite (or the games you want) as an app.
-2. Export a launcher (`.art` file) for the app you want on the Playnite card, and in the app open **Settings > Advanced > Playnite launcher** and import it. It names your PC and the app the card starts.
+2. Export a launcher (`.art` file) for the app you want on the PC card, and in the app open **Settings > Advanced > Playnite launcher** and import it. It names your PC and the app the card starts.
 3. Enter the PC's addresses (step 2 below). The first stream shows a 4-digit PIN: enter it in Apollo's web page on the PC (**Pairing** tab). The pairing is kept.
 4. Optional: to see each Playnite game on the handheld, turn on Apollo's Playnite sync on the PC. PocketHub lists every app in Apollo, with its box art, on the PC games page.
 
@@ -43,7 +43,7 @@ A bare IP or hostname becomes `http://ADDRESS:47989/serverinfo`. A full URL keep
 - **Automatic** tries the Home PC first, then the home UpSnap record (which proves you are home even while the PC sleeps). If neither answers within about two seconds, it uses Remote.
 - **Home** and **Remote** always use that route.
 
-Changing the route never wakes the PC, launches a game or toggles Tailscale. Away from home with Tailscale off, the Playnite card offers **Connect Tailscale** instead.
+Changing the route never wakes the PC, launches a game or toggles Tailscale. Away from home with Tailscale off, the PC card offers **Connect Tailscale** instead.
 
 ## 3. Wake: UpSnap
 
@@ -51,7 +51,7 @@ Changing the route never wakes the PC, launches a game or toggles Tailscale. Awa
 2. Create an ordinary (non-admin) UpSnap user for PocketHub.
 3. In PocketHub open **Settings > Advanced > UpSnap account**, choose the Home or Remote sign-in address, sign in, load devices and select the gaming PC. Sign in once for each address you use. PocketHub keeps a token, not your password.
 
-With wake set up, pressing the Playnite card does this: check whether Apollo answers, send one wake request if not, wait until Apollo's `/serverinfo` is valid, then start the stream. Cancel stops waiting, though a wake already sent can't be undone. Timeouts are in **Advanced > Demo & troubleshooting**.
+With wake set up, pressing the PC card does this: check whether Apollo answers, send one wake request if not, wait until Apollo's `/serverinfo` is valid, then start the stream. Cancel stops waiting, though a wake already sent can't be undone. Timeouts are in **Advanced > Demo & troubleshooting**.
 
 As an alternative to UpSnap sign-in on the handheld, the [home service](../bridge/README.md) can expose a fixed wake endpoint for one PC. Pick **Private bridge** as the Wake service and enter its URL and wake token.
 

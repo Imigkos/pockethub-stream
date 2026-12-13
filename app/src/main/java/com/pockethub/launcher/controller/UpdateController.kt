@@ -31,6 +31,8 @@ interface UpdateSource {
     suspend fun discard()
     /** Opens Android's installer; false when PocketHub must first be allowed to install apps. */
     fun install(file: File): Boolean
+    /** Keeps [release]'s notes so the new build can show them once after it starts. */
+    fun rememberNotes(release: ApkRelease) {}
 }
 
 /**
@@ -113,6 +115,7 @@ class UpdateController(private val scope: CoroutineScope, private val source: Up
 
     fun install() {
         val file = mutable.value.apk ?: return
+        mutable.value.release?.let { release -> catching { source.rememberNotes(release) } }
         catching { source.install(file) }
             .onSuccess { opened -> if (!opened) notices.notify("Allow PocketHub to install updates, then return and press Install again") }
             .onFailure { error -> notices.fail(error, "Couldn't open the installer") }

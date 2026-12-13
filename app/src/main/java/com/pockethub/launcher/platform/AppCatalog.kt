@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 data class InstalledApp(val component: String, val label: String, val icon: ImageBitmap?)
@@ -22,12 +25,19 @@ class AppCatalog(private val context: Context) {
             snapshot?.takeIf { loadedAt == version }?.let { return@withContext it }
         }
         val pm = context.packageManager
-        val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        val found = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .filter { it.activityInfo.packageName != context.packageName }
-            .map { result ->
-                InstalledApp(ComponentName(result.activityInfo.packageName, result.activityInfo.name).flattenToString(),
-                    result.loadLabel(pm).toString(), runCatching { result.loadIcon(pm).toBitmap(96, 96).asImageBitmap() }.getOrNull())
-            }.distinctBy { it.component }.sortedBy { it.label.lowercase() }
+        // Icons load in a few parallel batches: on a cold start this is most of the time before Apps can show.
+        val apps = coroutineScope {
+            found.chunked(((found.size + 3) / 4).coerceAtLeast(1)).map { batch ->
+                async {
+                    batch.map { result ->
+                        InstalledApp(ComponentName(result.activityInfo.packageName, result.activityInfo.name).flattenToString(),
+                            result.loadLabel(pm).toString(), runCatching { result.loadIcon(pm).toBitmap(96, 96).asImageBitmap() }.getOrNull())
+                    }
+                }
+            }.awaitAll().flatten()
+        }.distinctBy { it.component }.sortedBy { it.label.lowercase() }
         synchronized(this@AppCatalog) { snapshot = apps; loadedAt = version }
         apps
     }

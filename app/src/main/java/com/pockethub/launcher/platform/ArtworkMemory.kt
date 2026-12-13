@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -19,7 +21,10 @@ class ArtworkMemory(budgetBytes: Int = 8 * 1024 * 1024) {
     private val cache = object : LruCache<String, Bitmap>(budgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
     }
-    private val decoding = Mutex()
+    // A few decodes run side by side so a grid of covers fills quickly; one key is never decoded twice at once.
+    private val decoding = Semaphore(3)
+    private val keyLocks = HashMap<String, Mutex>()
+    private fun lockFor(key: String): Mutex = synchronized(keyLocks) { keyLocks.getOrPut(key) { Mutex() } }
     private var generation = 0L
     fun clear() = synchronized(cache) { generation++; cache.evictAll() }
     fun bytes(): Int = cache.size()
@@ -28,11 +33,12 @@ class ArtworkMemory(budgetBytes: Int = 8 * 1024 * 1024) {
         val key = "${file.path}:${file.lastModified()}:${file.length()}:$maxEdge"
         // Cached artwork never waits behind another image's decode.
         cache.get(key)?.let { return@withContext it.asImageBitmap() }
-        decoding.withLock {
-            cache.get(key)?.let { return@withLock it.asImageBitmap() }
+        val lock = lockFor(key)
+        try { lock.withLock { decoding.withPermit {
+            cache.get(key)?.let { return@withPermit it.asImageBitmap() }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) return@withLock null
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) return@withPermit null
             val options = BitmapFactory.Options().apply {
                 inSampleSize = 1
                 while (bounds.outWidth / inSampleSize > maxEdge || bounds.outHeight / inSampleSize > maxEdge) inSampleSize *= 2
@@ -41,6 +47,6 @@ class ArtworkMemory(budgetBytes: Int = 8 * 1024 * 1024) {
                 synchronized(cache) { if (started == generation) cache.put(key, image) }
                 image.asImageBitmap()
             }
-        }
+        } } } finally { synchronized(keyLocks) { if (!lock.isLocked) keyLocks.remove(key) } }
     }
 }
