@@ -35,7 +35,7 @@ These are fixed for the handheld and have no row: lowest-latency frame pacing, p
 | Piece | Where | What it is |
 | --- | --- | --- |
 | Stream client | `stream/` | The stream screen and GameStream client from Artemis (Moonlight for Android), with Moonlight's C core and prebuilt OpenSSL and Opus, built as an Android library. Only the stream screen and what it needs are kept. See [stream/UPSTREAM.md](../stream/UPSTREAM.md). |
-| Launch | `stream/BuiltInStream.kt`, `HubViewModel.play` | After the wake, pairs once with the PC, finds the game by Apollo's app UUID (or Desktop by name) and opens the stream screen. Copies the quality rows into the client's preferences. |
+| Launch | `stream/BuiltInStream.kt`, `controller/LaunchController.kt` | After the wake, pairs once with the PC, finds the game by Apollo's app UUID (or Desktop by name) and opens the stream screen. Copies the quality rows into the client's preferences. |
 | Look | `stream/StreamSkin.kt`, `res/values/stream_themes.xml` | Gives the stream screen's dialogs and menu the current theme, covers the connection with the launch curtain, plays the ready sound and fades in and out. |
 | Stream stats | `data/StreamStatsUploader.kt` | Sends each finished stream's numbers to the home service. |
 | Stream test | `app/src/androidTest/.../StreamTrialTest.kt` | Runs the app's launch code against a host (pairing with the PIN it shows), streams for 60 seconds, checks that frames were decoded, leaves the stream and quits the app on the host. Runs before each release. |

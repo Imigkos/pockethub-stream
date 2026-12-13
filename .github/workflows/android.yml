@@ -1,7 +1,9 @@
 name: Android
-# Pull requests and main: build, unit tests and lint only (a few minutes, no emulator).
-# Run workflow (on main): the release. Emulator UI gate and a real stream trial, then a signed,
-# smoke-tested APK is published as a GitHub release with notes from the PRs merged since the last one.
+# Pull requests and main: unit tests, lint and a release build, static analysis and workflow checks, in parallel.
+# Pull requests that change the app, the stream client or their build also run the emulator UI gate and the
+# real stream trial, so problems show up before merging instead of at release time.
+# Run workflow (on main): the release. Every check above, then a signed, smoke-tested APK is published as a
+# GitHub release with notes from the PRs merged since the last one.
 on:
   pull_request:
     paths-ignore:
@@ -39,12 +41,49 @@ env:
   EMULATOR_PACKAGES: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;34.0.0 ndk;27.0.12077973 emulator system-images;android-30;default;x86_64'
   GATE_TESTS: 'com.pockethub.launcher.ConsoleNavigationTest#controllerCanEnterAdjustAndLeaveSettings,com.pockethub.launcher.ConsoleNavigationTest#serverGbaDownloadCachesMetadataAndRemovalKeepsOriginalsAndSaves,com.pockethub.launcher.ConsoleNavigationTest#backgroundingReleasesArtworkAndRestoresNavigation,com.pockethub.launcher.ArtworkMemoryTest'
 jobs:
-  build:
-    name: Build and test
+  changes:
+    name: What changed
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      device: ${{ steps.scope.outputs.device }}
     steps:
       - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Decide whether the device tests run
+        id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            workflow_dispatch) device=true ;;
+            pull_request)
+              # The pull request's merge commit against the base it was made from.
+              changed=$(git diff --name-only HEAD^1 HEAD)
+              printf '%s\n' "$changed"
+              if grep -qE '^(app/src/(main|androidTest)/|app/(build\.gradle\.kts|proguard-rules\.pro)|stream/|core/src/main/|gradle/libs\.versions\.toml|scripts/(Start-Emulator|Run-ConsoleTests|Start-SunshineHost)\.sh|\.github/(actions/|workflows/android\.yml))' <<< "$changed"; then
+                device=true
+              else
+                device=false
+              fi ;;
+            *) device=false ;;
+          esac
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          echo "Emulator UI gate and stream trial: $([ "$device" = true ] && echo 'run' || echo 'skipped, no app or stream changes')" >> "$GITHUB_STEP_SUMMARY"
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -54,24 +93,13 @@ jobs:
           packages: ${{ env.SDK_PACKAGES }}
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests, lint and release build
-        shell: bash
+      - name: Core and app unit tests
         run: |
           chmod +x gradlew
-          if ! ./gradlew :core:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease; then
-            report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
-            if [ -f "$report" ]; then cat "$report"; fi
-            exit 1
-          fi
-          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
-          echo "Release APK: $((size / 1024)) KiB" >> "$GITHUB_STEP_SUMMARY"
-      - name: R8 mapping
-        uses: actions/upload-artifact@v4
-        with:
-          name: r8-mapping
-          if-no-files-found: ignore
-          retention-days: 14
-          path: app/build/outputs/mapping/release/mapping.txt
+          ./gradlew :core:test :app:testReleaseUnitTest
+      - name: Test summary
+        if: ${{ !cancelled() }}
+        run: node scripts/Summarize-Tests.mjs core=core/build/test-results/test app=app/build/test-results/testReleaseUnitTest >> "$GITHUB_STEP_SUMMARY"
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -82,11 +110,136 @@ jobs:
           path: |
             core/build/reports/tests/test/
             app/build/reports/tests/testReleaseUnitTest/
-            app/build/reports/lint-results-release.html
+
+  build:
+    name: Lint and release build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ${{ env.SDK_PACKAGES }}
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Lint and release build
+        shell: bash
+        run: |
+          chmod +x gradlew
+          if ! ./gradlew :app:lintRelease :app:assembleRelease; then
+            report=app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+            if [ -f "$report" ]; then cat "$report"; fi
+            exit 1
+          fi
+      - name: APK size
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
+          line="Release APK: $((size / 1024)) KiB"
+          # Compared with the APK of the latest release, which is built the same way (arm64, R8).
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '.tag_name as $tag | .assets[] | select(.name == "PocketHubStream.apk") | "\($tag) \(.size)"' 2>/dev/null || true)
+          if [ -n "$latest" ]; then
+            read -r tag published <<< "$latest"
+            delta=$(( (size - published) / 1024 ))
+            sign=""
+            if [ "$delta" -ge 0 ]; then sign="+"; fi
+            line="$line (${sign}${delta} KiB against $tag)"
+          fi
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: R8 mapping and removed code
+        uses: actions/upload-artifact@v4
+        with:
+          name: r8-mapping
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/usage.txt
+      - name: Lint report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          if-no-files-found: ignore
+          retention-days: 7
+          path: app/build/reports/lint-results-release.html
+
+  static-analysis:
+    name: Static analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/detekt
+          key: detekt-${{ hashFiles('scripts/Run-Detekt.sh') }}
+      - name: Detekt
+        shell: bash
+        run: |
+          if ! bash scripts/Run-Detekt.sh; then
+            cat build/reports/detekt/detekt.txt 2>/dev/null || true
+            cat build/reports/detekt/detekt.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            exit 1
+          fi
+
+  repo-checks:
+    name: Workflow and script checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACTIONLINT_VERSION: '1.7.12'
+      ACTIONLINT_SHA256: '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Gradle wrapper is the published one
+        uses: gradle/actions/wrapper-validation@v4
+      - name: ShellCheck
+        shell: bash
+        run: |
+          command -v shellcheck > /dev/null || sudo apt-get install -y -qq shellcheck
+          shellcheck --version | sed -n 2p
+          shellcheck -S warning scripts/*.sh
+      - name: actionlint
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$archive"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check --status
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" actionlint
+          SHELLCHECK_OPTS='-S warning' "$RUNNER_TEMP/actionlint" -color
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: CI script tests
+        run: |
+          node --check scripts/Create-ReleaseManifest.mjs
+          node --check scripts/Write-ReleaseNotes.mjs
+          node --test scripts/test/*.test.mjs
 
   ui-gate:
     name: Console UI gate
-    if: github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: needs.changes.outputs.device == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
@@ -128,7 +281,8 @@ jobs:
     # Pair with a real GameStream host, stream for 60 s with decoded frames, close cleanly.
     # The host is Sunshine on this runner (Apollo is Windows-only and speaks the same protocol).
     name: Stream trial (emulator + Sunshine)
-    if: github.event_name == 'workflow_dispatch'
+    needs: changes
+    if: needs.changes.outputs.device == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     env:
@@ -203,7 +357,7 @@ jobs:
     # The in-app updater (Settings > Updates) installs the latest GitHub release. Only a run started by
     # hand on main, with every check green and the permanent signing key, publishes one.
     name: Publish release
-    needs: [build, ui-gate, stream-trial]
+    needs: [unit-tests, build, static-analysis, repo-checks, ui-gate, stream-trial]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-22.04
     timeout-minutes: 35
