@@ -53,9 +53,9 @@ internal fun HomeScreen(gba: GbaViewModel, status: PcStatus, config: HubSettings
         else (if (config.connectionMode == ConnectionMode.AUTO) "Auto, " else "") + (route?.label ?: "detecting")
     val emulation = ContinueBay(game?.platformSlug ?: "generic", game?.let { entry?.title ?: it.title },
         game?.let { ConsoleLibrary.name(it.platformSlug) }, state.error.takeIf { game != null }, state.error != null && game != null)
-    val cover: (@Composable (Modifier) -> Unit)? = entry?.takeIf { it.remote?.cover?.isNotBlank() == true }?.let { found ->
-        { m: Modifier -> GameArtwork(found, gba, m, scale = ContentScale.Crop) }
-    }
+    val found = entry?.takeIf { it.remote?.cover?.isNotBlank() == true }
+    val coverArt: @Composable (Modifier) -> Unit = { m -> if (found != null) GameArtwork(found, gba, m, scale = ContentScale.Crop) }
+    val cover = if (found != null) coverArt else null
     HomeBays(PcBay(status, where, action, pc, onQuit != null), art, emulation, cover, apps, focus, onFocus, onHero, onQuit,
         onContinue = { if (game == null) onEmulation() else onContinue(game) }, onEmulation = onEmulation, onApps = onApps,
         modifier = modifier.padding(4.dp))
