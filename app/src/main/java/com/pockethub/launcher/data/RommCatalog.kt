@@ -2,6 +2,9 @@ package com.pockethub.launcher.data
 
 import com.pockethub.core.PrivateEndpoints
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -18,12 +21,17 @@ import java.io.IOException
 import java.security.MessageDigest
 import com.pockethub.launcher.platform.ConsoleLibrary
 
-data class ServerPlatform(val id: Long, val slug: String, val name: String) {
-    fun json() = JSONObject().put("id", id).put("slug", slug).put("name", name)
+/**
+ * A console on the RomM server. [romCount] and [updatedAt] come from RomM's platform list, so comparing two lists
+ * tells whether the catalogue changed (games added, removed or rescanned) without reading every game.
+ */
+data class ServerPlatform(val id: Long, val slug: String, val name: String, val romCount: Int = -1, val updatedAt: String = "") {
+    fun json() = JSONObject().put("id", id).put("slug", slug).put("name", name).put("romCount", romCount).put("updatedAt", updatedAt)
     companion object {
         fun parse(j: JSONObject): ServerPlatform? = runCatching {
             val slug = ConsoleLibrary.slug(j.getString("slug"))
-            ServerPlatform(j.getLong("id"), slug, j.optString("name").takeUnless { it.isBlank() || it == "null" }?.take(100) ?: ConsoleLibrary.name(slug))
+            ServerPlatform(j.getLong("id"), slug, j.optString("name").takeUnless { it.isBlank() || it == "null" }?.take(100) ?: ConsoleLibrary.name(slug),
+                j.optInt("rom_count", j.optInt("romCount", -1)), j.optString("updated_at", j.optString("updatedAt", "")).takeUnless { it == "null" }.orEmpty().take(40))
         }.getOrNull()?.takeIf { it.id > 0 }
     }
 }
@@ -101,6 +109,11 @@ object RommContract {
 }
 
 class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
+    private companion object {
+        const val PAGE = 200
+        const val PARALLEL_PAGES = 4
+        const val MAX_GAMES = 5_000
+    }
     @Volatile private var activeDownload: okhttp3.Response? = null
     fun cancelDownload() { activeDownload?.close() }
     private fun request(url: HttpUrl, token: String) = Request.Builder().url(url).header("Authorization", "Bearer $token").build()
@@ -119,22 +132,43 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
     suspend fun catalog(base: HttpUrl, token: String): List<ServerGame> = library(base, token).games
     suspend fun library(base: HttpUrl, token: String): ServerCatalog = withContext(Dispatchers.IO) {
         val platforms = platforms(base, token)
-        val result = linkedMapOf<Long, ServerGame>()
-        var offset = 0
-        repeat(50) {
+        val names = platforms.associate { it.slug to it.name }
+        suspend fun page(offset: Int): JSONObject {
             val url = base.newBuilder().addPathSegments("api/roms")
-                .addQueryParameter("limit", "100").addQueryParameter("offset", offset.toString()).addQueryParameter("with_files", "true")
+                .addQueryParameter("limit", PAGE.toString()).addQueryParameter("offset", offset.toString()).addQueryParameter("with_files", "true")
                 .addQueryParameter("with_provider_metadata", "false").addQueryParameter("with_char_index", "false").addQueryParameter("with_rom_id_index", "false").build()
-            val response = JSONObject(PrivateHttp.text(client, request(url, token), 4 * 1024 * 1024))
-            val page = response.getJSONArray("items")
-            for (i in 0 until page.length()) RommContract.parse(page.getJSONObject(i))?.let { game ->
-                result[game.id] = game.copy(platformName = platforms.firstOrNull { it.slug == game.platformSlug }?.name ?: game.platformName)
-            }
-            val total = response.optLong("total", -1)
-            if (page.length() < 100 || (total >= 0 && offset + page.length() >= total)) return@withContext ServerCatalog(platforms, result.values.toList())
-            offset += page.length()
+            return JSONObject(PrivateHttp.text(client, request(url, token), 8 * 1024 * 1024))
         }
-        error("The catalogue exceeds 5,000 entries. Narrow the server library first.")
+        fun games(response: JSONObject): List<ServerGame> {
+            val items = response.getJSONArray("items")
+            return (0 until items.length()).mapNotNull { i -> RommContract.parse(items.getJSONObject(i)) }
+                .map { game -> game.copy(platformName = names[game.platformSlug] ?: game.platformName) }
+        }
+        // The first page says how many there are; the rest are read a few at a time instead of one after another.
+        val first = page(0)
+        val total = first.optLong("total", -1)
+        if (total > MAX_GAMES) error("The catalogue exceeds 5,000 entries. Narrow the server library first.")
+        val firstGames = games(first)
+        val rest = if (total < 0) {
+            // An older RomM without a total: page on until a short page.
+            val more = mutableListOf<ServerGame>()
+            var offset = first.getJSONArray("items").length()
+            var last = offset
+            while (last == PAGE) {
+                check(offset < MAX_GAMES) { "The catalogue exceeds 5,000 entries. Narrow the server library first." }
+                val response = page(offset); last = response.getJSONArray("items").length()
+                more += games(response); offset += last
+            }
+            more
+        } else {
+            val gate = kotlinx.coroutines.sync.Semaphore(PARALLEL_PAGES)
+            kotlinx.coroutines.coroutineScope {
+                (PAGE until total.toInt() step PAGE).map { offset -> async { gate.withPermit { games(page(offset)) } } }.awaitAll().flatten()
+            }
+        }
+        val result = linkedMapOf<Long, ServerGame>()
+        (firstGames + rest).forEach { result[it.id] = it }
+        ServerCatalog(platforms, result.values.toList())
     }
     suspend fun download(base: HttpUrl, token: String, game: ServerGame, destination: File, progress: (Long) -> Unit): File = withContext(Dispatchers.IO) {
         require(game.canDownload) { "Run a RomM scan with hash calculation before downloading this game." }

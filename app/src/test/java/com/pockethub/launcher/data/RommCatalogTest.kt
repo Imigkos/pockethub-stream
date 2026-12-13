@@ -74,6 +74,26 @@ class RommCatalogTest {
             assertFalse(request.path!!.contains(token))
         }
     }
+    @Test fun catalogReadsTheRestOfThePagesTogetherAndKeepsEveryGameOnce() = runTest {
+        MockWebServer().use { server ->
+            server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    val url = request.requestUrl!!
+                    if (url.encodedPath == "/api/platforms") return MockResponse().setBody("""[{"id":2,"slug":"gba","name":"GBA","rom_count":450,"updated_at":"2026-12-13T10:00:00"}]""")
+                    val offset = url.queryParameter("offset")!!.toInt()
+                    val limit = url.queryParameter("limit")!!.toInt()
+                    val items = JSONArray()
+                    (offset until minOf(offset + limit, 450)).forEach { items.put(JSONObject(fixture().toString()).put("id", it + 1)) }
+                    return MockResponse().setBody(JSONObject().put("items", items).put("total", 450).toString())
+                }
+            }
+            val catalog = RommClient().library(server.url("/"), token)
+            assertEquals(450, catalog.games.size)
+            assertEquals((1L..450L).toList(), catalog.games.map { it.id }.sorted())
+            assertEquals(ServerPlatform(2, "gba", "GBA", 450, "2026-12-13T10:00:00"), catalog.platforms.single())
+            assertEquals(catalog.platforms.single(), ServerPlatform.parse(catalog.platforms.single().json()))
+        }
+    }
     @Test fun pairingUsesRawTokenAndNormalizesOneTimeCode() = runTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody(JSONObject().put("raw_token", token).toString()))
