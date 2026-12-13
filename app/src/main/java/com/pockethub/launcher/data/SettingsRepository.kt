@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.pockethub.launcher.platform.AppHistory
+import com.pockethub.launcher.platform.AppNames
 import com.pockethub.launcher.platform.AppShelf
 import com.pockethub.launcher.platform.PinnedOrder
 import kotlinx.coroutines.flow.first
@@ -24,12 +25,22 @@ class SettingsRepository(context: Context) {
     private val hiddenKey = stringSetPreferencesKey("hidden_apps")
     private val shelfKey = stringPreferencesKey("library_shelf")
     private val profilesKey = stringPreferencesKey("stream_profiles")
+    private val namesKey = stringPreferencesKey("app_names")
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
     val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
     val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
     val hiddenApps = store.data.map { it[hiddenKey] ?: emptySet() }
     val libraryShelf = store.data.map { AppShelf.restore(it[shelfKey]) }
+    /** Names given to apps in PocketHub, by component. */
+    val appNames = store.data.map { AppNames.decode(it[namesKey]) }
+    /** Gives [component] a name in PocketHub; a blank name, or Android's own [original], goes back to Android's. */
+    suspend fun renameApp(component: String, name: String?, original: String) {
+        store.edit { prefs ->
+            val next = AppNames.rename(AppNames.decode(prefs[namesKey]), component, name, original)
+            if (next.isEmpty()) prefs.remove(namesKey) else prefs[namesKey] = AppNames.encode(next)
+        }
+    }
     /** Per-game stream values, keyed by [StreamProfiles.key]. */
     val streamProfiles = store.data.map { StreamProfiles.decode(it[profilesKey]) }
     /** Saves [preset] for one game on one route, or forgets it when [preset] is null. */
@@ -79,7 +90,7 @@ class SettingsRepository(context: Context) {
     suspend fun backup(plays: String?): SettingsBackup {
         val prefs = store.data.first()
         return SettingsBackup(HubSettings.fromJson(prefs[configKey]), prefs[pinsKey].orEmpty(), prefs[pinOrderKey], prefs[hiddenKey].orEmpty(),
-            prefs[recentKey], prefs[shelfKey], prefs[profilesKey], plays)
+            prefs[recentKey], prefs[shelfKey], prefs[profilesKey], plays, prefs[namesKey])
     }
     /** Replaces every preference here with [backup]'s, in one write. */
     suspend fun restore(backup: SettingsBackup) {
@@ -90,6 +101,7 @@ class SettingsRepository(context: Context) {
             prefs[hiddenKey] = backup.hidden
             fun put(key: androidx.datastore.preferences.core.Preferences.Key<String>, value: String?) { if (value == null) prefs.remove(key) else prefs[key] = value }
             put(pinOrderKey, backup.pinOrder); put(recentKey, backup.recentApps); put(shelfKey, backup.shelf); put(profilesKey, backup.streamProfiles)
+            put(namesKey, backup.appNames)
         }
     }
 }

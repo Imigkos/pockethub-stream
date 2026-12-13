@@ -1,6 +1,6 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.15`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.16`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
@@ -13,6 +13,10 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Quick panel over any app.** With PocketHub controls on (Android's accessibility settings, once), hold Select + Start for half a second in any app or game to open a themed side panel: volume, brightness, Wi-Fi, Bluetooth, notifications, recent apps, sleep, screenshot and battery. The combo can be changed or turned off; inside PocketHub it opens the quick menu even without PocketHub controls.
 - **Lock screen and Sleep.** PocketHub's own lock screen (time, date, battery, newest notifications; A or a swipe up unlocks) appears when the screen turns off, and Sleep turns the screen off from the quick menu, the quick panel or Settings.
 - The launcher's quick menu (Y) gains the same system tiles.
+- **App management.** An app's actions (Select or hold) now also rename it in PocketHub, give it artwork from any screenshot or picture, and uninstall it. Search still finds an app by Android's name; names are in backups.
+- **Storage.** Settings > Device > Storage shows free space on the internal storage and SD card, your ROMs by console with their sizes (play or delete), and the APKs in a folder you choose (install or delete).
+- **Screenshots.** Settings > Device > Screenshots sorts your captures by game: PC streams, emulated games and Android apps started from PocketHub are recognised by when you played them, and RetroArch's and Android's file names fill in the rest. Browse full screen and delete.
+- **When PocketHub starts.** Settings > Device picks the page PocketHub opens on, or resumes your last PC or emulated game once after the handheld turns on.
 
 ## PocketHub Stream 0.15
 

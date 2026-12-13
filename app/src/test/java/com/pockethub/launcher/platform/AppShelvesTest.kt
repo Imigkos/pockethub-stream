@@ -63,4 +63,22 @@ class AppShelvesTest {
         assertEquals(listOf(apps[0], apps[2]), orderedPinnedApps(apps, pins, PinnedOrder.decode("{broken")))
         assertEquals(listOf("a/.Main"), PinnedOrder.decode("[\"a/.Main\",\"a/.Main\",\"not-an-app\"]"))
     }
+    @Test fun namesAreCleanedAndClearingOneGoesBackToAndroidsName() {
+        assertEquals("Retro Arch", AppNames.clean("  Retro\n   Arch "))
+        assertEquals(AppNames.MAX_LENGTH, AppNames.clean("x".repeat(80)).length)
+        val named = AppNames.rename(emptyMap(), "a/.Main", " Al ", "Alpha")
+        assertEquals(mapOf("a/.Main" to "Al"), named)
+        assertEquals(named, AppNames.decode(AppNames.encode(named)))
+        assertEquals(emptyMap(), AppNames.rename(named, "a/.Main", "", "Alpha"))
+        assertEquals(emptyMap(), AppNames.rename(named, "a/.Main", "Alpha", "Alpha"))
+        assertEquals(emptyMap(), AppNames.decode("{\"not a component\":\"x\"}"))
+        assertEquals(emptyMap(), AppNames.decode("not json"))
+    }
+    @Test fun givenNamesSortTheLibraryAndSearchStillFindsAndroidsName() {
+        val shown = customizedApps(apps, mapOf("c/.Main" to "Alarm"), emptyMap())
+        assertEquals(listOf("Alarm", "Alpha", "Beta"), shown.map { it.label })
+        assertEquals("Clock", shown.first().systemLabel)
+        assertEquals(listOf("c/.Main"), searchApps(shown, "clock").map { it.component })
+        assertSame(apps, customizedApps(apps, emptyMap(), emptyMap()))
+    }
 }

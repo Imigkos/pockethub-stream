@@ -44,7 +44,6 @@ class DeviceControls(private val context: Context) {
     fun sound() = open(Settings.ACTION_SOUND_SETTINGS)
     fun display() = open(Settings.ACTION_DISPLAY_SETTINGS)
     fun battery() = open(Settings.ACTION_BATTERY_SAVER_SETTINGS)
-    fun storage() = open(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
     private fun open(action: String, uri: Uri? = null, fallback: String = Settings.ACTION_SETTINGS) {
         try { context.startActivity(Intent(action, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         catch (_: android.content.ActivityNotFoundException) { context.startActivity(Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

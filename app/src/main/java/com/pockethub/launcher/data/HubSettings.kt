@@ -7,6 +7,11 @@ import org.json.JSONObject
 
 enum class WakeBackend { UPSNAP, BRIDGE }
 enum class PlayLocation { HOME, REMOTE }
+/** Where PocketHub opens when it starts. [LAST_GAME] resumes the last game once per device boot, then opens Home. Stored by name. */
+enum class StartupPage(val title: String) {
+    HOME("Home"), APPS("Apps"), EMULATION("Emulation"), PC_GAMES("PC games"), LAST_GAME("Resume last game");
+    fun step(by: Int) = entries[Math.floorMod(ordinal + by.coerceIn(-1, 1), entries.size)]
+}
 /** Stored by name, so new themes are appended and an unknown name falls back to Midnight. */
 enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER, AMOLED, NEON, PHOSPHOR, DOT_MATRIX, PAPER, SAKURA, MOSS, ABYSS, SUNSET, CRIMSON, GRAPE, MOCHA, VOLT,
     PRISM, BLUEPRINT, CARTRIDGE, AURORA }
@@ -60,7 +65,8 @@ data class HubSettings(
     /** PocketHub's own lock screen when the screen turns off. */
     val lockScreen: Boolean = true,
     /** The recent apps key opens PocketHub's switcher instead of Android's. */
-    val replaceRecents: Boolean = true
+    val replaceRecents: Boolean = true,
+    val startupPage: StartupPage = StartupPage.HOME
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps) else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps)
@@ -104,6 +110,7 @@ data class HubSettings(
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
         put("streamPresetMode", streamPresetMode.name)
+        put("startupPage", startupPage.name)
         put("systemCombo", systemCombo.name); put("lockScreen", lockScreen); put("replaceRecents", replaceRecents)
     }.toString()
     companion object {
@@ -142,6 +149,7 @@ data class HubSettings(
                     s.withPreset(PlayLocation.REMOTE, if (remote.valid()) remote else HubSettings().preset(PlayLocation.REMOTE)).copy(
                         streamPresetMode = runCatching { StreamPresetMode.valueOf(j.optString("streamPresetMode", "AUTO")) }.getOrDefault(StreamPresetMode.AUTO))
                 }
+                .copy(startupPage = StartupPage.entries.firstOrNull { it.name == j.optString("startupPage") } ?: StartupPage.HOME)
                 .copy(systemCombo = runCatching { SystemCombo.valueOf(j.optString("systemCombo", "SELECT_START")) }.getOrDefault(SystemCombo.SELECT_START),
                     lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
         }.getOrDefault(HubSettings())

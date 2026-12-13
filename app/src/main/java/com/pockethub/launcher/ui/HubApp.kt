@@ -44,6 +44,7 @@ import kotlin.math.sign
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.Toast
+import com.pockethub.launcher.data.StartupPage
 import com.pockethub.launcher.platform.SystemPanel
 import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.notificationBadges
@@ -68,6 +69,16 @@ private sealed interface Overlay {
     data object Recents : Overlay
     data object Bluetooth : Overlay
     data object Battery : Overlay
+    data class Rename(val component: String) : Overlay
+    data class Artwork(val component: String) : Overlay
+}
+
+/** The app an overlay is about, if any; it closes when that app is uninstalled. */
+private val Overlay.app: String? get() = when (this) {
+    is Overlay.AppActions -> component
+    is Overlay.Rename -> component
+    is Overlay.Artwork -> component
+    else -> null
 }
 
 @Composable
@@ -172,11 +183,39 @@ fun HubApp(model: HubViewModel) {
             }
         }
         LaunchedEffect(apps, overlay) {
-            val open = overlay
-            if (open is Overlay.AppActions && apps.none { it.component == open.component }) overlay = null
+            val app = overlay?.app
+            if (app != null && apps.none { it.component == app }) overlay = null
+        }
+        // Once per launch: open the page chosen in Settings > Device, or resume the last game after a boot.
+        LaunchedEffect(Unit) {
+            when (model.startup()) {
+                // Home is where a fresh start already is.
+                StartupPage.HOME, null -> Unit
+                StartupPage.APPS -> page = Page.APPS
+                StartupPage.EMULATION -> page = Page.EMULATION
+                StartupPage.PC_GAMES -> page = Page.PC_GAMES
+                StartupPage.LAST_GAME -> {
+                    val key = model.lastGame()
+                    when (key?.substringBefore(':')) {
+                        "pc" -> model.pcGame(key.substringAfter(':'))?.takeIf { !it.desktop }?.let { last ->
+                            selectedPcGame = last.id; page = Page.PC_GAMES; model.playPcGame(last)
+                        }
+                        // "rom:<console>:<document id>"
+                        "rom" -> gba.resume(key.substringAfter(':').substringAfter(':'))
+                        else -> Unit
+                    }
+                }
+            }
         }
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importGame) }
         val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importWallpaper) }
+        // App artwork from Android's file picker; the app it is for is kept while the picker is open.
+        var artTarget by rememberSaveable { mutableStateOf<String?>(null) }
+        val artPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val target = artTarget
+            artTarget = null
+            if (uri != null && target != null) model.setAppArt(target, uri)
+        }
         KeepScreenOn(config.keepAwake)
         BackHandler(enabled = page != Page.SETTINGS && overlay == null && (wake.busy || page != Page.HOME)) {
             if (wake.busy) model.wake.cancel() else page = Page.HOME
@@ -283,7 +322,15 @@ fun HubApp(model: HubViewModel) {
                 AppActionsDialog(app, orderedPins.indexOfFirst { it.component == app.component }.takeIf { it >= 0 }, orderedPins.size,
                     { close(); model.openApp(app.component) }, { close(); model.pin(app.component) },
                     { model.moveFavorite(app.component, it) }, { overlay = Overlay.Arrange(app.component) },
-                    { close(); model.openAppInfo(app.component) }, { close(); model.hideApp(app.component) }, close)
+                    { close(); model.openAppInfo(app.component) }, { close(); model.hideApp(app.component) }, close,
+                    rename = { overlay = Overlay.Rename(app.component) }, artwork = { overlay = Overlay.Artwork(app.component) },
+                    uninstall = { close(); model.uninstallApp(app.component) })
+            }
+            is Overlay.Rename -> apps.firstOrNull { it.component == open.component }?.let { app ->
+                RenameAppDialog(app, { name -> model.renameApp(app.component, name) }) { overlay = null }
+            }
+            is Overlay.Artwork -> apps.firstOrNull { it.component == open.component }?.let { app ->
+                AppArtworkPicker(model, app, { artTarget = app.component; model.action { artPicker.launch(arrayOf("image/*")) } }) { overlay = null }
             }
             is Overlay.Arrange -> ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, open.component) { overlay = null }
             null -> Unit
