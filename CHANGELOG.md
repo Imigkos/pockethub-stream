@@ -4,6 +4,13 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.13`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.14
+
+### Added
+- **Stream presets.** Home Wi-Fi and Remote presets for resolution, frame rate and bitrate; Auto picks one from the route the PC was found on (home network or Tailscale).
+- **Per-game quick settings.** Resolution, frame rate and bitrate under Play on a game's page, kept per game and per route, with Reset.
+- **Compact stream stats** with a weak-connection hint.
+
 ## PocketHub Stream 0.3 (unreleased)
 
 ### Changed

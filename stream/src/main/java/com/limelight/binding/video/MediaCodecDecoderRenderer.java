@@ -1791,30 +1791,24 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 long rttInfo = MoonBridge.getEstimatedRttInfo();
                 StringBuilder sb = new StringBuilder();
                 if(prefs.enablePerfOverlayLite){
+                    // PocketHub Stream: one compact line for a handheld (fps, latency, decode, bitrate, loss) and a hint when the link is weak.
+                    int netLatency = (int)(rttInfo >> 32);
+                    float lossPercent = lastTwo.totalFrames > 0 ? (float)lastTwo.framesLost / lastTwo.totalFrames * 100 : 0;
+                    sb.append(String.format(java.util.Locale.US, "%.0f fps", fps.totalFps));
+                    sb.append(String.format(java.util.Locale.US, "  ·  %d ms net", netLatency));
+                    sb.append(String.format(java.util.Locale.US, "  ·  %.1f ms decode", decodeTimeMs));
                     if(TrafficStatsHelper.getPackageRxBytes(Process.myUid()) != TrafficStats.UNSUPPORTED){
                         long netData=TrafficStatsHelper.getPackageRxBytes(Process.myUid())+TrafficStatsHelper.getPackageTxBytes(Process.myUid());
                         if(lastNetDataNum!=0){
-                            sb.append(context.getString(R.string.perf_overlay_lite_bandwidth) + ": ");
-                            float realtimeNetData=(netData-lastNetDataNum)/1024f;
-                            if(realtimeNetData>=1000){
-                                sb.append(String.format("%.2f", realtimeNetData/1024f) +"M/s\t ");
-                            }else{
-                                sb.append(String.format("%.2f", realtimeNetData) +"K/s\t ");
-                            }
+                            float mbps = (netData-lastNetDataNum) * 8f / 1_000_000f;
+                            sb.append(String.format(java.util.Locale.US, "  ·  %.1f Mbps", mbps));
                         }
                         lastNetDataNum=netData;
                     }
-//                    sb.append("分辨率：");
-//                    sb.append(initialWidth + "x" + initialHeight);
-                    sb.append(context.getString(R.string.perf_overlay_lite_network_decoding_delay) + ": ");
-                    sb.append(context.getString(R.string.perf_overlay_lite_net,(int)(rttInfo >> 32)));
-                    sb.append(" / ");
-                    sb.append(context.getString(R.string.perf_overlay_lite_dectime,decodeTimeMs));
-                    sb.append("\t");
-                    sb.append(context.getString(R.string.perf_overlay_lite_packet_loss) + ": ");
-                    sb.append(context.getString(R.string.perf_overlay_lite_netdrops,(float)lastTwo.framesLost / lastTwo.totalFrames * 100));
-                    sb.append("\t FPS：");
-                    sb.append(context.getString(R.string.perf_overlay_lite_fps, fps.totalFps));
+                    sb.append(String.format(java.util.Locale.US, "  ·  %.1f%% loss", lossPercent));
+                    if (netLatency > 60 || lossPercent > 2f || fps.receivedFps < prefs.fps * 0.8f) {
+                        sb.append("  ·  ").append(context.getString(R.string.perf_overlay_lite_weak));
+                    }
                 }else{
                     sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps));
                     sb.append('\n');

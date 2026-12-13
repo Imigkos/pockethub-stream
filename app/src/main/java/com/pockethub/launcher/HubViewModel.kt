@@ -29,8 +29,12 @@ import com.pockethub.launcher.data.ConnectionDiagnostics
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
 import com.pockethub.launcher.data.PcLibraryStore
+import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
+import com.pockethub.launcher.data.StreamField
+import com.pockethub.launcher.data.StreamPreset
+import com.pockethub.launcher.data.StreamProfiles
 import com.pockethub.launcher.data.StreamStatsUploader
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.UpSnapDevice
@@ -80,6 +84,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val recentApps = repository.recentApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val hiddenApps = repository.hiddenApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
+    /** Per-game stream values from a game's quick settings, by route. */
+    val streamProfiles = repository.streamProfiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     val deviceControls = DeviceControls(application)
@@ -203,6 +209,27 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val (target, card) = LaunchController.target(pcGame, game.value, config.demo, ::pcImage)
         if (!config.demo && !pcGame.desktop) pcGames.played(pcGame)
         launcher.play(true, target, card)
+    }
+    /**
+     * The stream values [game] will use: its own for the route in use when quick settings changed them, else the
+     * route's preset. The flag says whether they are the game's own.
+     */
+    fun streamFor(config: HubSettings, profiles: Map<String, StreamPreset>, found: PlayLocation?, appUuid: String?, appName: String): Pair<StreamPreset, Boolean> {
+        val location = config.presetLocation(found)
+        val own = profiles[StreamProfiles.key(location, StreamProfiles.gameKey(appUuid, appName))]
+        return (own ?: config.preset(location)) to (own != null)
+    }
+    /** Quick settings on a game's page: steps one value and keeps it for this game on the route in use. */
+    fun stepGameStream(pcGame: PcGame, field: StreamField, by: Int) = launchCatching("Could not save the game's stream settings") {
+        val config = settings.value
+        val location = config.presetLocation(route.location.value)
+        val (current, _) = streamFor(config, streamProfiles.value, route.location.value, pcGame.apolloUuid, pcGame.name)
+        repository.setStreamProfile(StreamProfiles.key(location, StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), StreamProfiles.step(current, field, by, config))
+    }
+    /** Forgets the game's own values on the route in use, so it follows the preset again. */
+    fun resetGameStream(pcGame: PcGame) = launchCatching("Could not reset the game's stream settings") {
+        val location = settings.value.presetLocation(route.location.value)
+        repository.setStreamProfile(StreamProfiles.key(location, StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), null)
     }
     /** Streams the game already running on the PC. */
     fun resumeRunning() {
@@ -357,8 +384,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Pairs once if needed, then opens the built-in stream screen over the launch curtain. */
     private suspend fun openStream(profile: HubSettings, config: HubSettings, entry: ArtEntry, card: LaunchCard?, progress: (String) -> Unit): String {
         val app = getApplication<Application>()
-        BuiltInStream.applyQuality(app, config)
-        val intent = builtInStream.prepare(profile, BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop"), progress)
+        val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
+        val found = route.location.value ?: profile.location
+        BuiltInStream.applyQuality(app, config, streamFor(config, streamProfiles.value, found, target.appUuid, target.appName).first)
+        val intent = builtInStream.prepare(profile, target, progress)
         intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
         StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork)

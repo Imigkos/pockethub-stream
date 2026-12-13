@@ -48,8 +48,25 @@ data class HubSettings(
     /** The last custom resolution typed (WIDTHxHEIGHT), kept as its own choice on the Resolution row; blank for none. */
     val streamCustomResolution: String = "",
     /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
-    val streamCustomBitrate: Int = 0
+    val streamCustomBitrate: Int = 0,
+    /** The Remote (Tailscale) preset; the stream* resolution, frame rate and bitrate above are the Home Wi-Fi preset. */
+    val remoteResolution: String = "1280x720",
+    val remoteFps: Int = StreamQuality.DEFAULT_FPS,
+    val remoteBitrateMbps: Int = 10,
+    /** Auto uses the preset for the network the PC was found on. */
+    val streamPresetMode: StreamPresetMode = StreamPresetMode.AUTO
 ) {
+    fun preset(target: PlayLocation): StreamPreset =
+        if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps) else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps)
+    fun withPreset(target: PlayLocation, p: StreamPreset): HubSettings =
+        if (target == PlayLocation.HOME) copy(streamResolution = p.resolution, streamFps = p.fps, streamBitrateMbps = p.bitrateMbps)
+        else copy(remoteResolution = p.resolution, remoteFps = p.fps, remoteBitrateMbps = p.bitrateMbps)
+    /** The preset a stream uses now, given the route the PC was last found on ([found], null before any check). */
+    fun presetLocation(found: PlayLocation?): PlayLocation = when (streamPresetMode) {
+        StreamPresetMode.AUTO -> found ?: location
+        StreamPresetMode.HOME -> PlayLocation.HOME
+        StreamPresetMode.REMOTE -> PlayLocation.REMOTE
+    }
     fun activeProfile(target: PlayLocation = location): HubSettings = copy(location = target,
         readinessUrl = if (target == PlayLocation.HOME) homeReadinessUrl else readinessUrl,
         upsnapUrl = if (target == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl)
@@ -62,6 +79,7 @@ data class HubSettings(
         require(StreamQuality.validResolution(streamResolution)) { "Unsupported stream resolution" }
         require(streamFps in StreamQuality.FRAME_RATES) { "Unsupported stream frame rate" }
         require(StreamQuality.validBitrate(streamBitrateMbps)) { "Unsupported stream bitrate" }
+        require(preset(PlayLocation.REMOTE).valid()) { "Unsupported remote stream preset" }
         require(deviceId.isBlank() || Regex("[a-zA-Z0-9_-]{1,80}").matches(deviceId)) { "Invalid UpSnap device ID" }
     }
     fun json() = JSONObject().apply {
@@ -78,6 +96,8 @@ data class HubSettings(
         put("streamCustomResolution", streamCustomResolution); put("streamCustomBitrate", streamCustomBitrate)
         put("streamStats", streamStats)
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
+        put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
+        put("streamPresetMode", streamPresetMode.name)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -107,6 +127,13 @@ data class HubSettings(
                     // Settings saved before the custom choice was kept: the active custom value becomes the saved one.
                     s.copy(streamCustomResolution = s.streamCustomResolution.ifEmpty { s.streamResolution.takeIf { it !in StreamQuality.RESOLUTIONS }.orEmpty() },
                         streamCustomBitrate = if (s.streamCustomBitrate == 0 && s.streamBitrateMbps !in StreamQuality.BITRATES) s.streamBitrateMbps else s.streamCustomBitrate)
+                }
+                .let { s ->
+                    // Settings saved before presets: the Remote preset starts as the values in use, so nothing changes until it's edited.
+                    val remote = if (!j.has("remoteResolution")) s.preset(PlayLocation.HOME)
+                        else StreamPreset(j.optString("remoteResolution"), j.optInt("remoteFps", -1), j.optInt("remoteBitrateMbps", -1))
+                    s.withPreset(PlayLocation.REMOTE, if (remote.valid()) remote else HubSettings().preset(PlayLocation.REMOTE)).copy(
+                        streamPresetMode = runCatching { StreamPresetMode.valueOf(j.optString("streamPresetMode", "AUTO")) }.getOrDefault(StreamPresetMode.AUTO))
                 }
         }.getOrDefault(HubSettings())
     }

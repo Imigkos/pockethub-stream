@@ -1,0 +1,44 @@
+package com.pockethub.launcher.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.data.StreamField
+import com.pockethub.launcher.data.StreamPreset
+import com.pockethub.launcher.data.StreamQuality
+
+/**
+ * Quick stream settings beside Play on a game's page: resolution, frame rate and bitrate. A steps each value;
+ * a change is kept for this game on the current route ([location]), and Reset returns it to the route's preset.
+ */
+@Composable
+internal fun StreamQuickSettings(location: PlayLocation, preset: StreamPreset, own: Boolean, step: (StreamField) -> Unit, reset: () -> Unit,
+    modifier: Modifier = Modifier) {
+    val p = Console.palette
+    val route = if (location == PlayLocation.HOME) "Home Wi-Fi" else "Remote"
+    Column(modifier.testTag("stream-quick-settings"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (own) "Stream · $route · this game's own settings" else "Stream · $route preset · A changes it for this game",
+            style = Console.type.caption, color = p.muted, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickChip(StreamQuality.resolutionLabel(preset.resolution), "Resolution", "stream-quick-resolution", ConsoleIcons.Pc) { step(StreamField.RESOLUTION) }
+            QuickChip(StreamQuality.fpsLabel(preset.fps), "Frame rate", "stream-quick-fps", ConsoleIcons.Bolt) { step(StreamField.FPS) }
+            QuickChip(StreamQuality.bitrateLabel(preset.bitrateMbps), "Bitrate", "stream-quick-bitrate", ConsoleIcons.Signal) { step(StreamField.BITRATE) }
+            if (own) ConsoleControl("Reset", reset, Modifier.testTag("stream-quick-reset").semantics { contentDescription = "Use the $route preset again" },
+                icon = ConsoleIcons.Refresh)
+        }
+    }
+}
+
+@Composable
+private fun QuickChip(value: String, name: String, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    ConsoleControl(value, onClick, Modifier.testTag(tag).semantics { contentDescription = "$name: $value. Press to change." }, icon = icon)
+}

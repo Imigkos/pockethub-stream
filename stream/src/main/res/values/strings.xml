@@ -39,7 +39,7 @@
     <string name="yes">Yes</string>
     <string name="no">No</string>
     <string name="delete_pc_msg">Are you sure you want to delete this PC?</string>
-    <string name="slow_connection_msg">Slow connection to PC\nReduce your bitrate</string>
+    <string name="slow_connection_msg">Weak connection to your PC\nLower the bitrate in the game’s quick settings</string>
     <string name="poor_connection_msg">Poor connection to PC</string>
     <string name="perf_overlay_streamdetails">Video stream: %1$s %2$.2f FPS</string>
     <string name="perf_overlay_decoder">Decoder: %1$s</string>
@@ -74,6 +74,7 @@
     <string name="perf_overlay_lite_bandwidth">Bandwidth</string>
     <string name="perf_overlay_lite_network_decoding_delay">Network/Decoding delay</string>
     <string name="perf_overlay_lite_packet_loss">Packet loss</string>
+    <string name="perf_overlay_lite_weak">Weak connection: try a lower bitrate</string>
     <string name="wrong_import_format">Wrong import format, please check!</string>
     <string name="virtual_keyboard_hide">Hide\nKBD</string>
     <string name="mouse_mode_multi_touch">Multi touch</string>

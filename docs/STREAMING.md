@@ -15,6 +15,12 @@ The PC is the one in **Settings › Connection › PC & network setup**: the Apo
 
 **Settings › Connection** ends with a **Stream** group. ◀▶ changes a value in place; it applies from the next stream.
 
+**Presets.** Resolution, frame rate and bitrate come in two presets: **Home Wi-Fi** (the rows below) and **Remote** (Remote resolution, Remote frame rate, Remote bitrate; 720p, 60 fps, 10 Mbps on a fresh install, or your existing values after an update). The **Preset** row picks Auto, Always Home Wi-Fi or Always Remote. Auto uses the route the PC was last found on: Home Wi-Fi when it answers at its home address, Remote over Tailscale.
+
+**Per game.** A game's page in PC games shows its resolution, frame rate and bitrate under Play. A steps a value, and the change is kept for that game on the current route only (so a game tuned at home doesn't overload Tailscale). Reset returns it to the preset.
+
+**Stats.** Stream stats show one compact line (fps, network latency, decode time, bitrate, loss). It adds "Weak connection: try a lower bitrate" when latency is over 60 ms, loss over 2 % or the frame rate falls well below the target. A chosen bitrate also applies on metered networks, where the client would otherwise quarter it.
+
 | Row | Choices | Default |
 | --- | --- | --- |
 | Resolution | Native (this screen), 720p, 1080p, 1440p, 4K | Native |

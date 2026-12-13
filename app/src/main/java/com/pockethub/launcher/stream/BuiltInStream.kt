@@ -15,6 +15,7 @@ import com.pockethub.launcher.controller.RunningApp
 import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcLibraryContract
+import com.pockethub.launcher.data.StreamPreset
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.readBytesBounded
 import android.hardware.display.DisplayManager
@@ -195,16 +196,24 @@ class BuiltInStream(private val context: Context) : PcHost {
         /** The built-in client reads its settings from the app's default preferences file. */
         fun streamPreferences(context: Context) = context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE)
 
-        /** Copies PocketHub's stream rows into the built-in client's preferences before each stream. */
-        fun applyQuality(context: Context, settings: HubSettings) {
+        /**
+         * Copies PocketHub's stream rows into the built-in client's preferences before each stream, with [preset]'s
+         * resolution, frame rate and bitrate (the route's preset, or the game's own values).
+         */
+        fun applyQuality(context: Context, settings: HubSettings, preset: StreamPreset) {
             val screen = nativeMode(context)
-            val resolution = if (settings.streamResolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else settings.streamResolution
-            val fps = if (settings.streamFps == 0) screen.refreshRate else settings.streamFps
+            val resolution = if (preset.resolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else preset.resolution
+            val fps = if (preset.fps == 0) screen.refreshRate else preset.fps
             streamPreferences(context).edit()
                 .putString("list_resolution", resolution)
                 .putString("list_fps", fps.toString())
-                .putInt("seekbar_bitrate_kbps", settings.streamBitrateMbps * 1000)
+                .putInt("seekbar_bitrate_kbps", preset.bitrateMbps * 1000)
+                // A chosen bitrate is kept on metered networks too (the client would quarter it); Auto keeps the client's choice.
+                .putInt("seekbar_metered_bitrate_kbps", preset.bitrateMbps * 1000)
+                // Stats as one compact line, with the weak-connection warning kept on.
                 .putBoolean("checkbox_enable_perf_overlay", settings.streamStats)
+                .putBoolean("checkbox_enable_perf_overlay_lite", true)
+                .putBoolean("checkbox_disable_warnings", false)
                 .putString("video_format", settings.streamCodec)
                 .putBoolean("checkbox_host_audio", settings.streamHostAudio)
                 .putInt(Game.PREF_MENU_KEY, settings.streamMenuKey)

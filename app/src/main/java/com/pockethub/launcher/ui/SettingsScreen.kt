@@ -43,6 +43,10 @@ import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.data.StreamField
+import com.pockethub.launcher.data.StreamPresetMode
+import com.pockethub.launcher.data.StreamProfiles
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
@@ -264,8 +268,17 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val bitrate = stepper(StreamQuality.bitrateChoices(config.streamCustomBitrate), { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
+    val mode = stepper(StreamPresetMode.entries, { it.streamPresetMode }) { copy(streamPresetMode = it) }
+    val found by model.resolvedLocation.collectAsState()
 
     SettingsHeading("Stream")
+    SettingsAction("Preset", "Auto uses Home Wi-Fi when the PC answers on your home network and Remote over Tailscale. Games can keep their own values from quick settings on their page.",
+        { mode(1) }, value = when (config.streamPresetMode) {
+            StreamPresetMode.AUTO -> "Auto · now ${if (config.presetLocation(found) == PlayLocation.HOME) "Home Wi-Fi" else "Remote"}"
+            StreamPresetMode.HOME -> "Always Home Wi-Fi"
+            StreamPresetMode.REMOTE -> "Always Remote"
+        }, onAdjust = mode, icon = ConsoleIcons.Route)
+    SettingsHeading("Home Wi-Fi preset")
     SettingsAction("Resolution", "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
         { resolution(1) }, value = if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
@@ -283,6 +296,8 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     TextSetting("Custom bitrate (Mbps)", if (config.streamCustomBitrate == 0) "" else config.streamCustomBitrate.toString(),
         { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value, streamCustomBitrate = value) } } },
         hint = "1 to 500, such as 35", icon = ConsoleIcons.Sliders)
+    RemotePresetSettings(config, nativeSize, screen?.refreshRate, ::set)
+    SettingsHeading("Stream options")
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec, icon = ConsoleIcons.Layers)
     ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio, icon = ConsoleIcons.Volume) { on -> set { it.copy(streamHostAudio = on) } }
@@ -292,6 +307,24 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     if (capturing) ButtonCaptureDialog(onDismiss = { capturing = false }) { code -> capturing = false; set { it.copy(streamMenuKey = code) } }
     ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
+}
+
+/** The Remote (Tailscale) preset's rows; the custom resolution and bitrate typed above are choices here too. */
+@Composable
+private fun RemotePresetSettings(config: HubSettings, nativeSize: String?, nativeFps: Int?, set: ((HubSettings) -> HubSettings) -> Unit) {
+    fun change(field: StreamField): (Int) -> Unit = { by ->
+        set { s -> s.withPreset(PlayLocation.REMOTE, StreamProfiles.step(s.preset(PlayLocation.REMOTE), field, by, s)) }
+    }
+    val remote = config.preset(PlayLocation.REMOTE)
+    SettingsHeading("Remote preset")
+    SettingsAction("Remote resolution", "Used over Tailscale. 720p keeps a mobile or hotel connection smooth.", { change(StreamField.RESOLUTION)(1) },
+        value = if (remote.resolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize" else StreamQuality.resolutionLabel(remote.resolution),
+        onAdjust = change(StreamField.RESOLUTION), icon = ConsoleIcons.Pc)
+    SettingsAction("Remote frame rate", "Used over Tailscale.", { change(StreamField.FPS)(1) },
+        value = if (remote.fps == 0 && nativeFps != null) "Native · $nativeFps fps" else StreamQuality.fpsLabel(remote.fps),
+        onAdjust = change(StreamField.FPS), icon = ConsoleIcons.Bolt)
+    SettingsAction("Remote bitrate", "Used over Tailscale. Around 10 Mbps suits most connections away from home.", { change(StreamField.BITRATE)(1) },
+        value = StreamQuality.bitrateLabel(remote.bitrateMbps), onAdjust = change(StreamField.BITRATE), icon = ConsoleIcons.Signal)
 }
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */
