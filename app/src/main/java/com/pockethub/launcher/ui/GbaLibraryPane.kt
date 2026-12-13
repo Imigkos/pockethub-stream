@@ -64,6 +64,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val preferLocal by model.localView.collectAsStateWithLifecycle()
     // Offline, Emulation shows the games on the handheld; Server still opens the saved RomM catalogue to browse.
     var offlineCatalogue by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(server.online) { if (server.online) offlineCatalogue = false }
     val local = preferLocal || (!server.online && (!offlineCatalogue || server.games.isEmpty()))
     val serverOffline = server.address.isNotBlank() && !server.online
     // Opening Emulation starts a probe that can take a few seconds: only say Offline once it has had time to answer.
@@ -166,7 +167,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             // Where games come from: the RomM server, or only what is already on the handheld.
             Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.55f)).padding(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ConsoleControl("Server", { model.localView(false); offlineCatalogue = true }, toolbar("source-server"), enabled = server.online || server.games.isNotEmpty(), selected = !local, icon = ConsoleIcons.Server)
+                ConsoleControl("Server", { model.localView(false); offlineCatalogue = !server.online }, toolbar("source-server"), enabled = server.online || server.games.isNotEmpty(), selected = !local, icon = ConsoleIcons.Server)
                 ConsoleControl("Local", { model.localView(true); offlineCatalogue = false }, toolbar("source-local"), selected = local, icon = ConsoleIcons.Handheld)
             }
             Spacer(Modifier.weight(1f))
