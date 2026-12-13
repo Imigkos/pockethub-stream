@@ -38,7 +38,7 @@ These are fixed for the handheld and have no row: lowest-latency frame pacing, p
 | Launch | `stream/BuiltInStream.kt`, `controller/LaunchController.kt` | After the wake, pairs once with the PC, finds the game by Apollo's app UUID (or Desktop by name) and opens the stream screen. Copies the quality rows into the client's preferences. |
 | Look | `stream/StreamSkin.kt`, `res/values/stream_themes.xml` | Gives the stream screen's dialogs and menu the current theme, covers the connection with the launch curtain, plays the ready sound and fades in and out. |
 | Stream stats | `data/StreamStatsUploader.kt` | Sends each finished stream's numbers to the home service. |
-| Stream test | `app/src/androidTest/.../StreamTrialTest.kt` | Runs the app's launch code against a host (pairing with the PIN it shows), streams for 60 seconds, checks that frames were decoded, leaves the stream and quits the app on the host. Runs before each release. |
+| Stream test | `app/src/androidTest/.../StreamTrialTest.kt` | Runs the app's launch code against a host (pairing with the PIN it shows), streams for 60 seconds, checks that frames were decoded, leaves the stream and quits the app on the host. If the host drops the stream, the test follows the app's automatic reconnect: one recovered drop passes and shows in the job summary, a second fails. Runs on pull requests that change the app or the stream client, and before each release. |
 | Test host | `scripts/Start-SunshineHost.sh` | Sunshine on the CI runner with a virtual X display and software H.264. |
 
 The client keeps its `com.limelight` package because the native library's JNI functions are named after `com.limelight.nvstream.jni.MoonBridge`.
