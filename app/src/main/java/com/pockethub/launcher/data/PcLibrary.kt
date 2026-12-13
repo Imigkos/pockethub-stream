@@ -19,6 +19,27 @@ data class PcLibrary(val games: List<PcGame>) {
     val count: Int get() = games.count { !it.desktop }
 }
 
+/** How PC games are ordered. A cycles through them on the Sort control. */
+enum class PcSort(val title: String) { RECENT("Recent"), NAME("A–Z"), PLAYTIME("Most played") }
+
+/**
+ * The games a search for [query] finds, in [sort] order. Desktop stays first while nothing is searched.
+ * [playtime] is how long a game has been played from here, 0 for never.
+ */
+fun browsePcGames(games: List<PcGame>, query: String, sort: PcSort, playtime: (PcGame) -> Long): List<PcGame> {
+    val words = com.pockethub.launcher.platform.searchWords(query)
+    val found = if (words.isEmpty()) games else games.filter { game ->
+        com.pockethub.launcher.platform.gameSearchText(game.name).let { text -> words.all { it in text } }
+    }
+    val desktopFirst = compareByDescending<PcGame> { words.isEmpty() && it.desktop }
+    return when (sort) {
+        PcSort.RECENT -> found
+        PcSort.NAME -> found.sortedWith(desktopFirst.thenBy { it.name.lowercase() })
+        PcSort.PLAYTIME -> found.sortedWith(desktopFirst.thenByDescending(playtime).thenByDescending { it.lastPlayed ?: Long.MIN_VALUE }
+            .thenBy { it.name.lowercase() })
+    }
+}
+
 /** One entry of Apollo's app list as the stream client reads it, with its box art when it was fetched. */
 data class ApolloApp(val uuid: String?, val name: String, val art: ByteArray? = null)
 

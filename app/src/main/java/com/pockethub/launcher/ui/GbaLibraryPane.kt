@@ -46,6 +46,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.platform.ConsoleLibrary
 import com.pockethub.launcher.platform.GameFilter
+import com.pockethub.launcher.platform.GameSort
+import com.pockethub.launcher.platform.sortGames
+import com.pockethub.launcher.data.PlayLog
 import com.pockethub.launcher.platform.browseGames
 import com.pockethub.launcher.platform.libraryEntries
 import kotlinx.coroutines.delay
@@ -59,7 +62,12 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val state by model.state.collectAsStateWithLifecycle()
     val server by model.server.collectAsStateWithLifecycle()
     val preferLocal by model.localView.collectAsStateWithLifecycle()
-    val local = preferLocal || !server.online
+    // Offline, the saved RomM catalogue stays browsable; only a server never synced falls back to local games.
+    val local = preferLocal || (!server.online && server.games.isEmpty())
+    val serverOffline = server.address.isNotBlank() && !server.online
+    // Opening Emulation starts a probe that can take a few seconds: only say Offline once it has had time to answer.
+    var offlineShown by remember { mutableStateOf(false) }
+    LaunchedEffect(serverOffline) { offlineShown = false; if (serverOffline) { delay(8_000); offlineShown = true } }
     var console by rememberSaveable { mutableStateOf("recent") }
     var inConsole by rememberSaveable { mutableStateOf(false) }
     var browsing by rememberSaveable { mutableStateOf(false) }
@@ -67,6 +75,9 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     var query by rememberSaveable { mutableStateOf("") }
     var filterName by rememberSaveable { mutableStateOf(GameFilter.ALL.name) }
     val filter = GameFilter.entries.firstOrNull { it.name == filterName } ?: GameFilter.ALL
+    var sortName by rememberSaveable { mutableStateOf(GameSort.NAME.name) }
+    val sort = GameSort.entries.firstOrNull { it.name == sortName } ?: GameSort.NAME
+    val plays by model.playRecords.collectAsStateWithLifecycle()
     var searching by remember { mutableStateOf(false) }
     var modalOpen by remember { mutableStateOf(false) }
     var focusRequest by remember { mutableIntStateOf(0) }
@@ -86,7 +97,13 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val names = remember(server.platforms) { server.platforms.associate { it.slug to it.name } }
     fun name(slug: String) = if (slug == "recent") "Recently played" else names[slug] ?: ConsoleLibrary.name(slug)
     val consoleGames = if (console == "recent") recentGames else grouped[console].orEmpty()
-    val games = remember(consoleGames, query, filter) { browseGames(consoleGames, query, filter) }
+    val games = remember(consoleGames, query, filter, sort, plays, console) {
+        val found = browseGames(consoleGames, query, filter)
+        // Recently played keeps its own order.
+        if (console == "recent") found else sortGames(found, sort) { entry ->
+            entry.local?.let { plays[PlayLog.romKey(it.platformSlug, it.documentId)]?.lastPlayed } ?: 0
+        }
+    }
     val browserKey = (if (local) "local" else server.address) + ":" + console
     val selected = selections[browserKey]
     var slideFrom by remember { mutableIntStateOf(1) }
@@ -140,14 +157,15 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             if (inConsole) ConsoleControl(name(console), ::backToConsoles,
                 toolbar("console-back").widthIn(max = 260.dp).semantics { contentDescription = "Back to consoles" }, icon = ConsoleIcons.ChevronLeft)
             else PageTitle(ConsoleIcons.Gamepad, "Emulation", Modifier.padding(end = 10.dp), detail = when {
+                !local && serverOffline -> "RomM is offline · saved catalogue"
                 !local -> "Your RomM library"
-                server.address.isNotBlank() && !server.online -> "RomM is offline · games on this handheld"
+                serverOffline -> "RomM is offline · games on this handheld"
                 else -> "Games on this handheld"
             })
             // Where games come from: the RomM server, or only what is already on the handheld.
             Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.55f)).padding(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ConsoleControl("Server", { model.localView(false) }, toolbar("source-server"), enabled = server.online, selected = !local, icon = ConsoleIcons.Server)
+                ConsoleControl("Server", { model.localView(false) }, toolbar("source-server"), enabled = server.online || server.games.isNotEmpty(), selected = !local, icon = ConsoleIcons.Server)
                 ConsoleControl("Local", { model.localView(true) }, toolbar("source-local"), selected = local, icon = ConsoleIcons.Handheld)
             }
             Spacer(Modifier.weight(1f))
@@ -159,6 +177,9 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             Text(state.error!!, style = Console.type.caption, color = p.foreground, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
         }
+        if (offlineShown && !state.busy) OfflineBanner(if (server.games.isEmpty()) "RomM can't be reached. Showing the games on this handheld."
+            else "RomM can't be reached. Showing your saved catalogue; downloads work again once it's back.", { model.refreshLibrary() },
+            Modifier.onFocusChanged { if (it.hasFocus) { browsing = false; restoreConsole = false } })
         // Opening a console slides its games in; B slides the console rail back; L2 / R2 slide between consoles.
         Entrance(if (inConsole) "console:$console" else "picker", Modifier.weight(1f).fillMaxWidth(), from = slideFrom, animateFirst = false) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,6 +208,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                         GameFilter.DOWNLOADED -> ConsoleIcons.Handheld
                     }) }
                 Spacer(Modifier.weight(1f))
+                if (console != "recent") ConsoleControl("Sort: ${sort.title}", { sortName = GameSort.entries[(sort.ordinal + 1) % GameSort.entries.size].name },
+                    toolbar("game-sort"), icon = ConsoleIcons.Filter)
                 ConsoleControl(if (query.isBlank()) "Search" else "Search: ${query.take(14)}", { searching = true }, toolbar("game-search").widthIn(max = 220.dp),
                     selected = if (query.isBlank()) null else true, icon = ConsoleIcons.Search)
                 ConsoleControl("", { model.refreshLibrary() }, toolbar("emulation-refresh").semantics { contentDescription = "Refresh library" },

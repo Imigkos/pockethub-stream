@@ -19,7 +19,7 @@ class ConsoleLibraryTest {
         assertEquals("", ConsoleLibrary.core("ps2"))
         assertEquals("ps2", ServerPlatform.parse(JSONObject().put("id", 6).put("slug", "ps2").put("name", "PlayStation 2"))!!.slug)
     }
-    @Test fun sourceSelectionNeverLeaksRemoteOnlyGamesIntoLocalOrOfflineViews() {
+    @Test fun sourceSelectionKeepsRemoteOnlyGamesOutOfLocalButShowsTheSavedCatalogueOffline() {
         val local = GbaGame("doc", "Local", "Local.gba", "/ROMs/GBA/Local.gba")
         val remote = ServerGame(2, 4, "Server", "Server.gba", 32, "a".repeat(40), "", "", "", "")
         val onDevice = GameEntry("local", "Local", local, null, false, false)
@@ -28,7 +28,8 @@ class ConsoleLibraryTest {
         val state = RommState(online = true, entries = listOf(onDevice, serverOnly, both))
         assertEquals(listOf(serverOnly, both), libraryEntries(state, false))
         assertEquals(listOf(onDevice, both), libraryEntries(state, true))
-        assertEquals(listOf(onDevice, both), libraryEntries(state.copy(online = false), false))
+        // Offline the saved catalogue stays browsable; downloads are refused in the UI until RomM is back.
+        assertEquals(listOf(serverOnly, both), libraryEntries(state.copy(online = false), false))
     }
     @Test fun oldGbaCacheStillLoadsWithDefaultPlatform() {
         val old = ServerGame(1, 2, "Test", "Test.gba", 32, "", "", "", "", "").json()

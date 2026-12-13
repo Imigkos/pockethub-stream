@@ -11,6 +11,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,10 +30,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pockethub.core.PcPower
@@ -38,6 +43,10 @@ import com.pockethub.core.PcStatus
 import com.pockethub.launcher.PcLibraryState
 import com.pockethub.launcher.data.DesktopApp
 import com.pockethub.launcher.data.PcGame
+import com.pockethub.launcher.data.PcSort
+import com.pockethub.launcher.data.PlayLog
+import com.pockethub.launcher.data.PlayRecord
+import com.pockethub.launcher.data.browsePcGames
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.text.DateFormat
@@ -60,17 +69,23 @@ internal fun rememberArtwork(file: File?, load: ArtLoader, maxEdge: Int): ImageB
 @Composable
 internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     selected: String?, select: (String) -> Unit, play: (PcGame) -> Unit, refresh: () -> Unit, connectTailscale: () -> Unit,
-    modifier: Modifier = Modifier, chrome: @Composable () -> Unit = {}) {
+    modifier: Modifier = Modifier, chrome: @Composable () -> Unit = {}, plays: Map<String, PlayRecord> = emptyMap()) {
     val p = Console.palette
     // Until Apollo's list has been read once, Desktop stands alone: starting it also pairs with the PC.
     val library = state.library?.takeIf { it.games.isNotEmpty() }
-    val games = library?.games ?: listOf(DesktopApp)
+    val all = library?.games ?: listOf(DesktopApp)
+    var query by rememberSaveable { mutableStateOf("") }
+    var sortName by rememberSaveable { mutableStateOf(PcSort.RECENT.name) }
+    val sort = PcSort.entries.firstOrNull { it.name == sortName } ?: PcSort.RECENT
+    var searching by remember { mutableStateOf(false) }
+    fun record(game: PcGame) = plays[PlayLog.pcKey(game.id)]
+    val games = remember(all, query, sort, plays) { browsePcGames(all, query, sort) { record(it)?.playtime ?: 0 } }
     val current = games.firstOrNull { it.id == selected } ?: games.firstOrNull()
     LaunchedEffect(games, selected) { if (games.isNotEmpty() && games.none { it.id == selected }) select(games.first().id) }
     LaunchedEffect(Unit) { refresh() }
     // A opens a game's page first; Play there starts it. B returns to the grid on the same tile.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    val openGame = games.firstOrNull { it.id == opened }
+    val openGame = all.firstOrNull { it.id == opened }
     BackHandler(enabled = openGame != null) { opened = null }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -95,16 +110,33 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
         }
     // The game page slides in from the right and the grid returns from the left.
     Entrance(openGame?.id ?: "", Modifier.weight(1f).fillMaxWidth(), from = if (openGame != null) 1 else -1, animateFirst = false) {
-    if (openGame != null) GamePage(openGame, status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize())
+    if (openGame != null) GamePage(openGame, record(openGame), status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize())
     else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Offline or asleep: the saved list stays, and Retry reads Apollo's list again.
+        state.error?.let { OfflineBanner(it, refresh, retrying = state.syncing) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ConsoleControl(if (query.isBlank()) "Search" else "Search: ${query.take(14)}", { searching = true },
+                Modifier.testTag("pc-games-search").widthIn(max = 220.dp), selected = if (query.isBlank()) null else true, icon = ConsoleIcons.Search)
+            if (query.isNotBlank()) ConsoleControl("", { query = "" }, Modifier.semantics { contentDescription = "Clear search" }, icon = ConsoleIcons.Close)
+            ConsoleControl("Sort: ${sort.title}", { sortName = PcSort.entries[(sort.ordinal + 1) % PcSort.entries.size].name },
+                Modifier.testTag("pc-games-sort"), icon = ConsoleIcons.Filter)
+            Spacer(Modifier.weight(1f))
+            if (query.isNotBlank()) Text("${games.size} matching", style = Console.type.caption, color = p.muted)
+        }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (current != null) Spotlight(current, image, artwork, Modifier.weight(0.38f).fillMaxHeight())
+            if (current != null) Spotlight(current, record(current), image, artwork, Modifier.weight(0.38f).fillMaxHeight())
+            else Box(Modifier.weight(0.38f))
             val grid = rememberLazyGridState()
             // Padding inside the grid leaves room for the cursor's glow at the edges.
             LazyVerticalGrid(columns = GridCells.Adaptive(118.dp), state = grid, modifier = Modifier.weight(0.62f).fillMaxHeight(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(16.dp)) {
                 items(games, key = { it.id }) { game ->
                     CoverTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { select(game.id); opened = game.id })
+                }
+                if (games.isEmpty()) item(key = "pc-games-no-match", span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyState(ConsoleIcons.Search, "No matching games", "Try another name, or clear the search.") {
+                        HubButton("Clear search", { query = "" }, icon = ConsoleIcons.Close)
+                    }
                 }
                 if (library == null) item(key = "pc-games-empty", span = { GridItemSpan(maxLineSpan) }) {
                     EmptyState(ConsoleIcons.Wake, "Your games show up here",
@@ -114,6 +146,19 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
         }
     }
     }
+    }
+    if (searching) {
+        var draft by remember { mutableStateOf(query) }
+        val focus = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun apply() { query = draft.trim().take(80); searching = false; keyboard?.hide() }
+        ConsoleAlertDialog(onDismissRequest = { searching = false }, focusConfirm = false, initialFocus = focus,
+            title = { Text("Search PC games") }, text = {
+                OutlinedTextField(draft, { draft = it.take(80) }, Modifier.fillMaxWidth().focusRequester(focus).testTag("pc-games-search-input"),
+                    singleLine = true, label = { Text("Game name") }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { apply() }))
+            }, confirmButton = { DialogButton(onClick = { apply() }) { Text("Search") } },
+            dismissButton = { DialogButton(onClick = { draft = ""; apply() }) { Text("Clear") } })
     }
 }
 
@@ -153,7 +198,7 @@ private fun CoverTile(game: PcGame, cover: File?, artwork: ArtLoader, selected: 
 
 /** The focused game, large: its art, its name and when it was last played from here. */
 @Composable
-private fun Spotlight(game: PcGame, image: (String?) -> File?, artwork: ArtLoader, modifier: Modifier) {
+private fun Spotlight(game: PcGame, record: PlayRecord?, image: (String?) -> File?, artwork: ArtLoader, modifier: Modifier) {
     val p = Console.palette
     val type = Console.type
     val shape = Console.shapes.large
@@ -166,7 +211,8 @@ private fun Spotlight(game: PcGame, image: (String?) -> File?, artwork: ArtLoade
         Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
             Text(game.name, style = type.title, color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
             val played = game.lastPlayed?.let { "Last played ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }
-            Text(if (game.desktop) "Stream your whole Windows desktop" else played ?: "Not played from here yet",
+            val time = record?.playtime?.let(PlayLog::formatPlaytime)?.let { " · $it" }.orEmpty()
+            Text(if (game.desktop) "Stream your whole Windows desktop" else played?.plus(time) ?: "Not played from here yet",
                 style = type.caption, color = p.muted, maxLines = 2)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,7 +225,7 @@ private fun Spotlight(game: PcGame, image: (String?) -> File?, artwork: ArtLoade
 
 /** One game's page: artwork, when it was last played from here, and Play. Opened with A from the grid. */
 @Composable
-private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
+private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier) {
     val p = Console.palette
     val type = Console.type
@@ -211,7 +257,10 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
                 val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
                 if (game.desktop) Text("Streams your whole Windows desktop through Apollo's Desktop app, for anything that isn't one of your games.",
                     style = type.body, color = p.muted, maxLines = 3)
-                else Fact("Last played", game.lastPlayed?.let { date.format(Date(it)) } ?: "Not from here yet")
+                else {
+                    Fact("Last played", (record?.lastPlayed?.takeIf { it > 0 } ?: game.lastPlayed)?.let { date.format(Date(it)) } ?: "Not from here yet")
+                    Fact("Playtime", record?.playtime?.let(PlayLog::formatPlaytime) ?: "None from here yet")
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PowerChip(status)
                     Text(when {

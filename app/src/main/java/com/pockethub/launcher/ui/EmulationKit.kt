@@ -127,7 +127,7 @@ internal fun GamePreview(title: String, onDevice: Boolean, facts: List<String>, 
             Text(title, style = type.title.copy(fontSize = 24.sp, lineHeight = 28.sp), color = p.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tag(if (onDevice) "On device" else "On server", tone = if (onDevice) p.secondary else p.muted)
-                if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = type.caption, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (facts.isNotEmpty()) Text(facts.joinToString("  ·  "), style = type.caption, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             summary?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = type.body.copy(fontSize = 13.sp, lineHeight = 18.sp), color = p.muted, maxLines = descriptionLines, overflow = TextOverflow.Ellipsis)

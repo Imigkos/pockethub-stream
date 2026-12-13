@@ -44,4 +44,14 @@ class PcLibraryTest {
         File(dir, "apollo-library.json").writeText("""{"schema":1,"revision":"aaaa","games":[]}""")
         assertNull(PcLibraryStore(dir).cached())
     }
+    @Test fun searchAndSortKeepDesktopFirstOnlyWithoutASearch() {
+        val celeste = PcGame("c", "Céleste", null, null, lastPlayed = 1)
+        val hades = PcGame("h", "Hades", null, null, lastPlayed = 2)
+        val list = listOf(DesktopApp, hades, celeste)
+        assertEquals(list, browsePcGames(list, "", PcSort.RECENT) { 0 })
+        assertEquals(listOf(DesktopApp, celeste, hades), browsePcGames(list, " ", PcSort.NAME) { 0 })
+        assertEquals(listOf(DesktopApp, celeste, hades), browsePcGames(list, "", PcSort.PLAYTIME) { if (it.id == "c") 60_000 else 0 })
+        assertEquals(listOf(celeste), browsePcGames(list, "CELESTE", PcSort.RECENT) { 0 })
+        assertEquals(listOf(DesktopApp), browsePcGames(list, "desk", PcSort.NAME) { 0 })
+    }
 }
