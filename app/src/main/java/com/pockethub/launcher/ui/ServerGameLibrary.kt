@@ -55,7 +55,9 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     val state by model.state.collectAsStateWithLifecycle()
     val transfer by model.transfer.collectAsStateWithLifecycle()
     // Offline, saved catalogue games can be browsed but not downloaded.
-    val online by remember(model) { model.server.map { it.online }.distinctUntilChanged() }.collectAsStateWithLifecycle(model.server.value.online)
+    val onlineFlow = remember(model) { model.server.map { it.online }.distinctUntilChanged() }
+    val initiallyOnline = remember(model) { model.server.value.online }
+    val online by onlineFlow.collectAsStateWithLifecycle(initiallyOnline)
     var actions by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<String?>(null) }
