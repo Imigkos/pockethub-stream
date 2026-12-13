@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Check installer packaging
         shell: pwsh
         run: ./scripts/Test-RommSetup.ps1
@@ -35,7 +37,7 @@ jobs:
           docker compose -f romm/compose.yaml --env-file romm/.env config --quiet
           docker compose -f romm/compose.yaml --env-file romm/.env up -d
           ready=0
-          for n in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             if curl --silent --fail --max-time 4 http://127.0.0.1:8093/openapi.json -o /dev/null; then ready=1; break; fi
             sleep 4
           done

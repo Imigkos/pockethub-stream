@@ -35,6 +35,7 @@ PY
     asset=$(basename "$url")
     curl -fsSL --retry 3 -o "$work/$asset" "$url"
     sudo apt-get update -qq
+    # shellcheck disable=SC2024 # the log goes to this runner's own temp folder, which needs no sudo
     sudo apt-get install -y -qq xvfb x11-xserver-utils pulseaudio dbus-x11 "$work/$asset" > "$work/apt.log" 2>&1 || { tail -50 "$work/apt.log"; exit 1; }
     sunshine --version 2>/dev/null | head -1 || dpkg -s sunshine | grep '^Version'
 
