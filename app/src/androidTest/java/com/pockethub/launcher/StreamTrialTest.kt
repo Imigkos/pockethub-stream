@@ -28,6 +28,7 @@ import org.junit.runner.RunWith
 import java.net.URL
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.logging.Handler
 import java.util.logging.LogRecord
 import java.util.logging.Logger
@@ -40,6 +41,8 @@ import kotlin.concurrent.thread
 /**
  * The built-in streaming check: PocketHub's launch path pairs with a GameStream host, finds the app, and the
  * stream screen (dressed as PocketHub) streams it for a minute with decoded frames, then closes cleanly.
+ * If the host drops the connection, the app opens the stream again in a fresh screen (Game.reconnect); the
+ * trial follows it there. One drop that the app recovers from passes and is reported; a second one fails.
  *
  * Needs a host. CI runs Sunshine on the runner (reached from the emulator at 10.0.2.2) and passes:
  *   -e streamHost 10.0.2.2 -e hostUser USER -e hostPassword PASSWORD [-e streamSeconds 60] [-e streamApp Desktop]
@@ -50,6 +53,7 @@ class StreamTrialTest {
     private val args = InstrumentationRegistry.getArguments()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val log = StringBuffer()
+    private val reconnects = AtomicInteger()
 
     @Test
     fun pairStreamAndCloseCleanly() {
@@ -109,48 +113,73 @@ class StreamTrialTest {
             reducedMotion = false, sounds = true, artwork = ArtworkMemory())
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-        // 4. Stream, sampling the decoder's own frame counters.
-        val game = waitForGame(30_000)
-        assertNotNull("Stream screen did not open. Log:\n$log", game)
-        val deadline = System.currentTimeMillis() + 30_000
-        while (!game!!.connected && System.currentTimeMillis() < deadline) Thread.sleep(500)
-        assertTrue("Stream did not connect within 30 s. Log:\n$log", game.connected)
+        // 4. Stream, sampling the decoder's own frame counters on whichever stream screen is showing: to
+        //    reconnect after a drop, the app replaces the screen with a fresh one.
+        assertNotNull("Stream screen did not open. Log:\n$log", waitForGame(30_000))
+        var game = waitForGame(30_000) { it.connected }
+        assertNotNull("Stream did not connect within 30 s. Log:\n$log", game)
         note("Connected")
-        val start = renderedFrames(game)
-        Thread.sleep(seconds * 1_000L)
-        val rendered = renderedFrames(game) - start
-        note("Frames rendered in $seconds s: $rendered")
-        assertTrue("Stream dropped during the trial. Log:\n$log", game.connected)
+        var rendered = 0L
+        var counted = renderedFrames(game!!)
+        val end = System.currentTimeMillis() + seconds * 1_000L
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(1_000)
+            val showing = currentGame() ?: continue
+            val frames = renderedFrames(showing)
+            rendered += if (showing === game) frames - counted else frames
+            game = showing
+            counted = frames
+        }
+        // A drop near the end may still be reconnecting: allow the time one reconnect takes.
+        val live = waitForGame(15_000) { it.connected }
+        val drops = reconnects.get()
+        note("Frames rendered in $seconds s: $rendered; reconnects: $drops")
+        assertNotNull("Stream dropped during the trial and did not come back. Log:\n$log", live)
+        assertTrue("Stream dropped $drops times during the trial; one recovered drop is allowed. Log:\n$log", drops <= 1)
         assertTrue("No video frames were decoded in $seconds s. Log:\n$log", rendered > 0)
 
         // 5. Leave the stream and quit the app on the host: the session must close cleanly.
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { game.finish() }
+        val screen = live!!
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { screen.finish() }
         val closed = System.currentTimeMillis() + 15_000
-        while (game.connected && System.currentTimeMillis() < closed) Thread.sleep(250)
-        assertTrue("Stream screen still connected after leaving it", !game.connected)
+        while (screen.connected && System.currentTimeMillis() < closed) Thread.sleep(250)
+        assertTrue("Stream screen still connected after leaving it", !screen.connected)
         Thread.sleep(3_000)
         assertTrue("Host refused to quit the app. Log:\n$log", http.quitApp())
         note("Quit on host; frames=$rendered")
-        println("STREAM_TRIAL_RESULT frames=$rendered seconds=$seconds app=${app.appName}")
+        println("STREAM_TRIAL_RESULT frames=$rendered seconds=$seconds app=${app.appName} reconnects=$drops")
     }
 
     private fun note(message: String) { log.append(message).append('\n'); println("StreamTrial: $message") }
 
     private fun captureLimeLog() {
         Logger.getLogger("com.limelight.LimeLog").addHandler(object : Handler() {
-            override fun publish(record: LogRecord) { log.append(record.level).append(' ').append(record.message).append('\n') }
+            override fun publish(record: LogRecord) {
+                log.append(record.level).append(' ').append(record.message).append('\n')
+                if (record.message?.startsWith("Reconnecting, attempt") == true) reconnects.incrementAndGet()
+            }
             override fun flush() {}
             override fun close() {}
         })
     }
 
-    private fun waitForGame(timeoutMs: Long): Game? {
+    /** The stream screen in front, if any. Main thread only. */
+    private fun showingGame(): Game? =
+        ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<Game>().firstOrNull()
+
+    /** The stream screen in front now. */
+    private fun currentGame(): Game? {
+        var found: Game? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { found = showingGame() }
+        return found
+    }
+
+    /** Waits for a stream screen in front that passes [ready], following the app to a fresh screen when it reconnects. */
+    private fun waitForGame(timeoutMs: Long, ready: (Game) -> Boolean = { true }): Game? {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             var found: Game? = null
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                found = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).filterIsInstance<Game>().firstOrNull()
-            }
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { found = showingGame()?.takeIf(ready) }
             if (found != null) return found
             Thread.sleep(250)
         }

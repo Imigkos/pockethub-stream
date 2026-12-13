@@ -9,7 +9,7 @@ adb shell wm dismiss-keyguard
 adb shell am start -W -n "$package/com.pockethub.launcher.MainActivity" > /dev/null
 page() {
   local marker=$1
-  for attempt in $(seq 1 5); do
+  for _ in $(seq 1 5); do
     adb shell uiautomator dump /sdcard/pockethub-smoke.xml > /dev/null 2>&1 || true
     if adb exec-out cat /sdcard/pockethub-smoke.xml | grep -q "$marker"; then
       printf 'RELEASE_SMOKE: %s verified\n' "$marker"

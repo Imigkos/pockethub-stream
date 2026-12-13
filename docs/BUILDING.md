@@ -7,13 +7,24 @@ PocketHub Stream is a Kotlin and Jetpack Compose app for Android 8.0 (API 26) an
 | `app/` | The Android launcher |
 | `core/` | Plain Kotlin logic: wake flow, routing, protocol parsing, status |
 | `stream/` | The stream client (Java and native code) |
-| `bridge/` | The Node.js home service: Playnite library, stream stats, wake |
+| `bridge/` | The Node.js home service: stream stats and wake |
+
+Inside `app/`, `HubViewModel` only connects the screens to the rest. What Home does lives in plain-Kotlin controllers under `controller/`: PC status, Wake & Play, Wake and Sleep, the game running on the PC, the PC game list, the connection check and updates. They reach Apollo, UpSnap and the bridge through small interfaces (`PcLinks`, `PcHost`, `UpdateSource`, `Credentials`), so their unit tests use fakes instead of a PC. A network monitor tells them when the handheld is offline; they then send nothing and say so.
 
 ## Cloud builds (no Android Studio needed)
 
-Every pull request and every push to `main` runs the **Android** workflow's **Build and test** job: unit tests, lint and the optimised release build, in a few minutes and without an emulator. The run summary shows the APK size. Changes that can't affect the APK (Markdown, `docs/`, `bridge/`, `romm/`, `playnite/` and the server scripts) skip it.
+Every pull request and every push to `main` runs the **Android** workflow. Its jobs run side by side and take a few minutes:
 
-Releases are started by hand with **Run workflow** on `main`; see [Updates](UPDATES.md#publishing-a-release). Only that run starts emulators: the console UI gate, a 60-second stream trial against Sunshine, and a smoke test of the signed release APK.
+| Job | What it checks |
+| --- | --- |
+| **Unit tests** | `:core:test` and `:app:testReleaseUnitTest`. The run summary has a table per module and lists any failed test. |
+| **Lint and release build** | Android lint and the optimised release build. The summary shows the APK size against the latest release; the R8 mapping and the list of removed code are kept with the run. |
+| **Static analysis** | detekt on core and the app's non-UI code (see below). |
+| **Workflow and script checks** | The Gradle wrapper's checksum, actionlint on the workflows, ShellCheck on `scripts/*.sh` and the tests of the CI scripts. |
+
+Pull requests that change the app, the stream client or their build also run the **Console UI gate** and the **Stream trial** on an emulator, so a broken screen or stream shows up before merging. Changes that can't affect the APK (Markdown, `docs/`, `bridge/`, `romm/` and the server scripts) skip the workflow.
+
+Releases are started by hand with **Run workflow** on `main`; see [Updates](UPDATES.md#publishing-a-release). That run does every check above, the console UI gate, a 60-second stream trial against Sunshine, and a smoke test of the signed release APK.
 
 The shipped APK contains arm64 native code only, for the Pocket Max. Emulator builds add `-PpocketAbis=x86_64`.
 
@@ -36,6 +47,8 @@ Install [Android Studio](https://developer.android.com/studio) (or JDK 17+ and t
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+`bash scripts/Run-Detekt.sh` runs the static analysis; it downloads detekt's command-line tool once.
+
 On Windows, `scripts/Build.ps1 -Install` runs the same checks, builds and installs over USB. A local debug build is signed with your machine's debug key, so it can't update a cloud-signed install (or the other way round) without uninstalling first.
 
 ## Versions
@@ -47,12 +60,14 @@ Versions are `MAJOR.MINOR.BUILD`, for example `0.9.130`. The series (`0.9`) is `
 | Command | What it covers |
 | --- | --- |
 | `./gradlew :core:test` | Wake state machine, routing, timeouts, cancellation, `.art` and `/serverinfo` parsing, private-network policy |
-| `./gradlew :app:testDebugUnitTest` | Settings, themes, shelves, RomM client, PC library, downloads, update verification |
-| `node --test bridge/test/*.test.mjs` | Home service: library sync, stream stats, wake (Node 22+, no npm packages) |
+| `./gradlew :app:testDebugUnitTest` | Settings, themes, shelves, RomM client, PC library, downloads, update verification, the UpSnap, Apollo and bridge clients, private-network HTTP, stream stats, and every controller behind Home (offline, demo, failures, polling, cancellation) |
+| `bash scripts/Run-Detekt.sh` | Static analysis for bug-prone Kotlin: coroutines, exception handling, likely bugs, empty blocks. Style is left to review. Rules are in `config/detekt/detekt.yml`; `config/detekt/baseline.xml` lists the existing findings in the GBA and RomM code. |
+| `node --test scripts/test/*.test.mjs` | The CI scripts, such as the test summary |
+| `node --test bridge/test/*.test.mjs` | Home service: stream stats, wake (Node 22+, no npm packages) |
 
 Set `POCKET_TEST_HTTP=true` to also run the service tests over real HTTP.
 
 GitHub Actions also runs, only when their files change:
 
 - **RomM server checks**: boots the pinned RomM stack and exercises pairing and the catalogue API.
-- **Home service checks** and **Playnite sync checks**: the bridge service on the home server.
+- **Home service checks**: the bridge service on the home server.

@@ -1,30 +1,10 @@
 package com.pockethub.launcher.data
 
-import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.core.stringSetPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.pockethub.core.DemoScenario
 import com.pockethub.core.PrivateEndpoints
 import com.pockethub.core.ConnectionMode
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import org.json.JSONArray
 import org.json.JSONObject
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-import com.pockethub.launcher.platform.AppHistory
-import com.pockethub.launcher.platform.PinnedOrder
-import com.pockethub.launcher.platform.AppShelf
 
-private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
 enum class PlayLocation { HOME, REMOTE }
 /** Stored by name, so new themes are appended and an unknown name falls back to Midnight. */
@@ -70,8 +50,6 @@ data class HubSettings(
     /** The last custom bitrate typed, kept as its own choice on the Bitrate row; 0 for none. */
     val streamCustomBitrate: Int = 0
 ) {
-    val activeReadinessUrl: String get() = if (location == PlayLocation.HOME) homeReadinessUrl else readinessUrl
-    val activeUpsnapUrl: String get() = if (location == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl
     fun activeProfile(target: PlayLocation = location): HubSettings = copy(location = target,
         readinessUrl = if (target == PlayLocation.HOME) homeReadinessUrl else readinessUrl,
         upsnapUrl = if (target == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl)
@@ -186,109 +164,4 @@ object StreamQuality {
         val at = options.indexOf(current)
         return if (at < 0) options[if (by > 0) 0 else options.size - 1] else options[Math.floorMod(at + by, options.size)]
     }
-}
-class SettingsRepository(context: Context) {
-    private val store = context.hubStore
-    private val configKey = stringPreferencesKey("config")
-    private val pinsKey = stringSetPreferencesKey("pins")
-    private val recentKey = stringPreferencesKey("recent_apps")
-    private val pinOrderKey = stringPreferencesKey("pin_order")
-    private val hiddenKey = stringSetPreferencesKey("hidden_apps")
-    private val shelfKey = stringPreferencesKey("library_shelf")
-    val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
-    val favorites = store.data.map { it[pinsKey] ?: emptySet() }
-    val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
-    val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
-    val hiddenApps = store.data.map { it[hiddenKey] ?: emptySet() }
-    val libraryShelf = store.data.map { AppShelf.restore(it[shelfKey]) }
-    suspend fun setLibraryShelf(shelf: AppShelf) { store.edit { it[shelfKey] = shelf.name } }
-    suspend fun stepLibraryShelf(direction: Int) { store.edit { it[shelfKey] = AppShelf.restore(it[shelfKey]).step(direction).name } }
-    suspend fun setAppHidden(component: String, hidden: Boolean) {
-        store.edit { prefs ->
-            val entries = (prefs[hiddenKey] ?: emptySet()).toMutableSet()
-            if (hidden) entries.add(component) else entries.remove(component)
-            prefs[hiddenKey] = entries
-        }
-    }
-    suspend fun restoreHiddenApps() { store.edit { it.remove(hiddenKey) } }
-    suspend fun recordLaunch(component: String) {
-        store.edit { prefs -> prefs[recentKey] = org.json.JSONArray(AppHistory.record(AppHistory.decode(prefs[recentKey]), component)).toString() }
-    }
-    suspend fun clearRecentApps() { store.edit { it.remove(recentKey) } }
-    suspend fun save(settings: HubSettings) { settings.validate(); store.edit { it[configKey] = settings.json() } }
-    suspend fun update(transform: (HubSettings) -> HubSettings) {
-        store.edit { prefs -> val next = transform(HubSettings.fromJson(prefs[configKey])); next.validate(); prefs[configKey] = next.json() }
-    }
-    suspend fun toggleFavorite(component: String, fallback: List<String> = emptyList()) {
-        store.edit { prefs ->
-            val previous = prefs[pinsKey] ?: emptySet()
-            val set = previous.toMutableSet()
-            val order = PinnedOrder.resolve(previous, PinnedOrder.decode(prefs[pinOrderKey]), fallback)
-            val added = set.add(component)
-            if (!added) set.remove(component)
-            prefs[pinsKey] = set
-            prefs[pinOrderKey] = org.json.JSONArray(if (added) order + component else order.filter { it != component }).toString()
-        }
-    }
-    suspend fun moveFavorite(component: String, direction: Int, all: List<String>, hidden: Set<String>) {
-        store.edit { prefs -> prefs[pinOrderKey] = org.json.JSONArray(PinnedOrder.moveVisible(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), all, hidden, component, direction)).toString() }
-    }
-    suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
-
-    /** Every stored preference (settings, pins, order, hidden and recent apps, shelf) for a settings transfer. */
-    suspend fun exportAll(): JSONObject = JSONObject().apply {
-        for ((key, value) in store.data.first().asMap()) when (value) {
-            is String -> put(key.name, JSONObject().put("s", value))
-            is Set<*> -> put(key.name, JSONObject().put("set", JSONArray(value.filterIsInstance<String>())))
-        }
-    }
-    /** Replaces every stored preference with [snapshot] (from [exportAll]). Settings are validated first. */
-    suspend fun importAll(snapshot: JSONObject) {
-        snapshot.optJSONObject(configKey.name)?.optString("s")?.let { HubSettings.fromJson(it).validate() }
-        store.edit { prefs ->
-            prefs.clear()
-            for (name in snapshot.keys()) {
-                val entry = snapshot.optJSONObject(name) ?: continue
-                when {
-                    entry.has("s") -> prefs[stringPreferencesKey(name)] = entry.getString("s")
-                    entry.has("set") -> entry.getJSONArray("set").let { list -> prefs[stringSetPreferencesKey(name)] = (0 until list.length()).map(list::getString).toSet() }
-                }
-            }
-        }
-    }
-}
-
-/** Tokens are encrypted with an Android Keystore AES key; neither tokens nor passwords enter DataStore. */
-class SecretVault(context: Context) {
-    private val preferences = context.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE)
-    private val alias = "pockethub.secrets.v1"
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-        }.generateKey()
-    }
-    fun put(name: String, value: String) {
-        if (value.isBlank()) { preferences.edit().remove(name).apply(); return }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
-        val bytes = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        preferences.edit().putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
-    }
-    fun get(name: String): String = runCatching {
-        val saved = preferences.getString(name, null) ?: return ""
-        val bytes = Base64.decode(saved, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12))) }
-        String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
-    }.getOrDefault("")
-
-    private fun upSnapKey(baseUrl: String): String = "upsnap-" + java.security.MessageDigest.getInstance("SHA-256")
-        .digest(baseUrl.trimEnd('/').toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-    fun upSnapToken(baseUrl: String): String = get(upSnapKey(baseUrl)).ifBlank {
-        if (get("upsnap-origin") == baseUrl.trimEnd('/')) get("upsnap") else ""
-    }
-    fun putUpSnapToken(baseUrl: String, token: String) = put(upSnapKey(baseUrl), token)
-    /** Names of every stored secret, for a settings transfer. */
-    fun names(): Set<String> = preferences.all.keys.toSet()
 }

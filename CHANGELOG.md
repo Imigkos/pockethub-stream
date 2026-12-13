@@ -15,6 +15,9 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **One look everywhere.** Every dialog, menu and notice in the stream uses the PocketHub theme: rounded cards, theme colours and the same focus ring as Home. Notices appear as a themed bar at the bottom of the stream instead of grey system toasts. Text fields, menus and other stock controls in the app now take their colours from the theme, and popups no longer pick up a tint.
 - **Leaner releases.** Smaller arm64-only APK, Opus interface sounds; releases are published by hand from GitHub Actions with notes from the merged PRs.
 
+- **Offline.** With no network, Home says so and stops checking the PC, then checks again the moment a network is back. Play, Wake PC, Sleep, update checks and the connection check say there's no network instead of waiting for a timeout, and stream stats wait for the next time.
+- **Clearer network errors.** When the PC, UpSnap, the home server or GitHub can't be reached, messages say what happened (address not found, no answer, too slow) and what to check, instead of showing raw connection text.
+
 ### Added
 - **Stay in the game.** Switch to another app (or let the screen turn off) mid-game and come back within 15 minutes: PocketHub goes straight back into the game, which kept running on the PC. Reconnecting after a dropped connection now reliably reopens the stream too.
 - **PC sleep.** Home's quick menu (Y) › Sleep puts the PC to sleep through UpSnap's Sleep-On-LAN, after a confirm.
@@ -23,6 +26,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Quick menu button.** Settings › Connection › Quick menu button: press any spare controller button (a back paddle, L3, Select) to open the in-stream menu with it. Swiping still works.
 
 ### Fixed
+- Stream stats that couldn't be sent are tried again the next time you return to PocketHub, not only after the next stream.
 - The in-stream quick menu's focus ring no longer overlaps the text of the highlighted item.
 - **Keyboard** in the in-stream menu opens the full PC keyboard overlay (what a four-finger tap shows) instead of Android's text keyboard.
 - The focus outline on buttons such as Play and Wake & Play now fits the button instead of sitting outside it.

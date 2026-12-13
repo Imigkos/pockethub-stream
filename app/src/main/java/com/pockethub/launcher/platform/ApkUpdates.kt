@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
+import com.pockethub.launcher.controller.UpdateSource
 import com.pockethub.launcher.data.PrivateHttp
 import com.pockethub.launcher.data.readBytesBounded
 import kotlinx.coroutines.Dispatchers
@@ -20,60 +21,42 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-data class ApkRelease(val versionCode: Long, val versionName: String, val size: Long, val sha256: String, val baseUrl: String, val changelog: String = "")
-
-class ApkUpdates(private val context: Context) {
-    companion object {
-        /** PocketHub Stream updates come from the public repository's GitHub releases, signed with the permanent key. */
-        const val RELEASES_API = "https://api.github.com/repos/Imigkos/pockethub-stream/releases/latest"
-        const val DOWNLOAD_PREFIX = "https://github.com/Imigkos/pockethub-stream/releases/download/"
-        const val APK_ASSET = "PocketHubStream.apk"
-        const val MANIFEST_ASSET = "release.json"
-        fun isGitHubDownload(url: String) = url.startsWith(DOWNLOAD_PREFIX, ignoreCase = true) && url.length <= 2048 && !url.contains("..")
-        private val public: OkHttpClient by lazy {
+/** Checks, downloads, verifies and installs PocketHub Stream's GitHub releases. The rules live in [ReleaseFeed]. */
+class ApkUpdates(private val context: Context) : UpdateSource {
+    private companion object {
+        val public: OkHttpClient by lazy {
             OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).followRedirects(true).followSslRedirects(true).build()
         }
     }
     private val saved = PendingUpdateStore(File(context.filesDir, "updates"))
-    suspend fun restore(): SavedUpdate? = withContext(Dispatchers.IO) {
+    override suspend fun restore(): SavedUpdate? = withContext(Dispatchers.IO) {
         val coroutine = currentCoroutineContext()
         saved.restore(installedVersion(), ::validateSignature) { coroutine.ensureActive() }
     }
-    suspend fun discard() = withContext(Dispatchers.IO) { saved.clear() }
+    override suspend fun discard() = withContext(Dispatchers.IO) { saved.clear() }
     /** The newest GitHub release of PocketHub Stream, or null when this build is already the newest. */
-    suspend fun checkGitHub(): ApkRelease? = withContext(Dispatchers.IO) {
-        val latest = PrivateHttp.response(public, Request.Builder().url(RELEASES_API).header("Accept", "application/vnd.github+json").build()).use { response ->
+    override suspend fun latest(): ApkRelease? = withContext(Dispatchers.IO) {
+        val latest = PrivateHttp.response(public, Request.Builder().url(ReleaseFeed.RELEASES_API).header("Accept", "application/vnd.github+json").build()).use { response ->
             if (response.code == 404) return@withContext null // nothing published yet
             check(response.isSuccessful) { "GitHub answered HTTP ${response.code}; try again later" }
             JSONObject(response.body?.byteStream()?.use { String(it.readBytesBounded(262_144)) } ?: error("Empty answer from GitHub"))
         }
-        val assets = latest.optJSONArray("assets") ?: error("The latest release has no files")
-        fun asset(name: String) = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == name }
-        val apk = asset(APK_ASSET) ?: error("The latest release has no $APK_ASSET")
-        val manifestUrl = asset(MANIFEST_ASSET)?.getString("browser_download_url") ?: error("The latest release has no $MANIFEST_ASSET")
-        val apkUrl = apk.getString("browser_download_url")
-        require(isGitHubDownload(apkUrl) && isGitHubDownload(manifestUrl)) { "Unexpected download address in the release" }
-        val json = PrivateHttp.response(public, Request.Builder().url(manifestUrl).build()).use { response ->
+        val assets = ReleaseFeed.assets(latest)
+        val manifest = PrivateHttp.response(public, Request.Builder().url(assets.manifestUrl).build()).use { response ->
             check(response.isSuccessful) { "Release notes download returned HTTP ${response.code}" }
             JSONObject(response.body?.byteStream()?.use { String(it.readBytesBounded(65_536)) } ?: error("Empty release manifest"))
         }
-        require(json.getString("packageId") == context.packageName) { "Update is for a different app" }
-        val code = json.getLong("versionCode")
-        require(code > 0) { "Invalid update version" }
-        val size = json.getLong("size")
-        val hash = json.getString("sha256")
-        require(size in 1..157_286_400 && Regex("[a-f0-9]{64}").matches(hash) && apk.optLong("size") == size) { "Invalid update size or hash" }
-        if (code <= installedVersion()) null else ApkRelease(code, json.getString("versionName").take(80), size, hash, apkUrl, json.optString("changelog").take(4_000))
+        ReleaseFeed.release(manifest, assets, context.packageName, installedVersion())
     }
     @Suppress("DEPRECATION")
     fun installedVersion(): Long = PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
 
-    suspend fun download(release: ApkRelease, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
+    override suspend fun download(release: ApkRelease, progress: (Int) -> Unit): File = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "updates").apply { mkdirs() }
         val temporary = File(folder, "download.part")
         val destination = saved.apk(release.versionCode)
         try {
-            require(isGitHubDownload(release.baseUrl)) { "Unexpected download address" }
+            require(ReleaseFeed.isGitHubDownload(release.baseUrl)) { "Unexpected download address" }
             PrivateHttp.response(public, Request.Builder().url(release.baseUrl).build()).use { response ->
                 check(response.isSuccessful) { "APK download returned HTTP ${response.code}; check for updates again" }
                 val body = response.body ?: error("Empty APK download")
@@ -119,7 +102,7 @@ class ApkUpdates(private val context: Context) {
         val expected = signatures(installed)
         require(expected.isNotEmpty() && expected == signatures(archive)) { "APK was signed with a different key. Publish a build signed with the original key." }
     }
-    fun install(file: File): Boolean {
+    override fun install(file: File): Boolean {
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
