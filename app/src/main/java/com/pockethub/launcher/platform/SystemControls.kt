@@ -115,7 +115,7 @@ class SystemControls(private val context: Context) {
 
     private fun connectedInputNames(): Set<String> {
         val input = context.getSystemService(InputManager::class.java) ?: return emptySet()
-        return input.inputDeviceIds.mapNotNull { input.getInputDevice(it) }
+        return input.inputDeviceIds.toList().mapNotNull { input.getInputDevice(it) }
             .filter { !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) || it.supportsSource(InputDevice.SOURCE_JOYSTICK)) }
             .map { it.name }.toSet()
     }
