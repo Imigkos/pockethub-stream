@@ -69,7 +69,8 @@ internal fun rememberArtwork(file: File?, load: ArtLoader, maxEdge: Int): ImageB
 @Composable
 internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     selected: String?, select: (String) -> Unit, play: (PcGame) -> Unit, refresh: () -> Unit, connectTailscale: () -> Unit,
-    modifier: Modifier = Modifier, chrome: @Composable () -> Unit = {}, plays: Map<String, PlayRecord> = emptyMap()) {
+    modifier: Modifier = Modifier, chrome: @Composable () -> Unit = {}, plays: Map<String, PlayRecord> = emptyMap(),
+    quick: @Composable (PcGame) -> Unit = {}) {
     val p = Console.palette
     // Until Apollo's list has been read once, Desktop stands alone: starting it also pairs with the PC.
     val library = state.library?.takeIf { it.games.isNotEmpty() }
@@ -110,7 +111,8 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
         }
     // The game page slides in from the right and the grid returns from the left.
     Entrance(openGame?.id ?: "", Modifier.weight(1f).fillMaxWidth(), from = if (openGame != null) 1 else -1, animateFirst = false) {
-    if (openGame != null) GamePage(openGame, record(openGame), status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize())
+    if (openGame != null) GamePage(openGame, record(openGame), status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize(),
+        quick = { quick(openGame) })
     else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Offline or asleep: the saved list stays, and Retry reads Apollo's list again.
         state.error?.let { OfflineBanner(it, refresh, retrying = state.syncing) }
@@ -226,7 +228,7 @@ private fun Spotlight(game: PcGame, record: PlayRecord?, image: (String?) -> Fil
 /** One game's page: artwork, when it was last played from here, and Play. Opened with A from the grid. */
 @Composable
 private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
-    play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier) {
+    play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier, quick: @Composable () -> Unit = {}) {
     val p = Console.palette
     val type = Console.type
     val playFocus = remember { FocusRequester() }
@@ -281,6 +283,8 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
                         enabled = action != HeroAction.PREPARING, primary = true, icon = if (needsVpn) ConsoleIcons.Route else ConsoleIcons.Play)
                     HubButton("Back", back, Modifier.testTag("pc-game-back"), icon = ConsoleIcons.Back)
                 }
+                // Resolution, frame rate and bitrate for this game, right under Play.
+                quick()
             }
         }
     }

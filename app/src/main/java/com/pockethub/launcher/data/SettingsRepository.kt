@@ -22,12 +22,24 @@ class SettingsRepository(context: Context) {
     private val pinOrderKey = stringPreferencesKey("pin_order")
     private val hiddenKey = stringSetPreferencesKey("hidden_apps")
     private val shelfKey = stringPreferencesKey("library_shelf")
+    private val profilesKey = stringPreferencesKey("stream_profiles")
     val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
     val favorites = store.data.map { it[pinsKey] ?: emptySet() }
     val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
     val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
     val hiddenApps = store.data.map { it[hiddenKey] ?: emptySet() }
     val libraryShelf = store.data.map { AppShelf.restore(it[shelfKey]) }
+    /** Per-game stream values, keyed by [StreamProfiles.key]. */
+    val streamProfiles = store.data.map { StreamProfiles.decode(it[profilesKey]) }
+    /** Saves [preset] for one game on one route, or forgets it when [preset] is null. */
+    suspend fun setStreamProfile(key: String, preset: StreamPreset?) {
+        store.edit { prefs ->
+            val all = StreamProfiles.decode(prefs[profilesKey]).toMutableMap()
+            all.remove(key)
+            if (preset != null) { require(preset.valid()) { "Unsupported stream values" }; all[key] = preset }
+            prefs[profilesKey] = StreamProfiles.encode(all)
+        }
+    }
     suspend fun setLibraryShelf(shelf: AppShelf) { store.edit { it[shelfKey] = shelf.name } }
     suspend fun stepLibraryShelf(direction: Int) { store.edit { it[shelfKey] = AppShelf.restore(it[shelfKey]).step(direction).name } }
     suspend fun setAppHidden(component: String, hidden: Boolean) {
