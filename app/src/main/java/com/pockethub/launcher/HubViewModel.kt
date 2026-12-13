@@ -40,7 +40,20 @@ import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.UpSnapDevice
 import com.pockethub.launcher.data.statusInput
 import com.pockethub.launcher.platform.ApkUpdates
+import com.pockethub.launcher.platform.AppArtStore
 import com.pockethub.launcher.platform.AppCatalog
+import com.pockethub.launcher.platform.DeviceStorage
+import com.pockethub.launcher.platform.MediaImages
+import com.pockethub.launcher.platform.StartupGate
+import com.pockethub.launcher.platform.customizedApps
+import com.pockethub.launcher.data.GalleryState
+import com.pockethub.launcher.data.Screenshot
+import com.pockethub.launcher.data.ScreenshotGrouping
+import com.pockethub.launcher.data.StartupPage
+import com.pockethub.launcher.data.StorageState
+import com.pockethub.launcher.data.StoredFile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.pockethub.launcher.platform.AppShelf
 import com.pockethub.launcher.platform.ArtworkMemory
 import com.pockethub.launcher.platform.DeviceControls
@@ -145,8 +158,26 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissWhatsNew() { mutableWhatsNew.value = null; viewModelScope.launch(Dispatchers.IO) { apkUpdates.clearNotes() } }
 
     private val mutableApps = MutableStateFlow<List<InstalledApp>>(emptyList())
-    val apps = mutableApps.asStateFlow()
+    private val appArtStore = AppArtStore(application)
+    private val appArt = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    private var artLoadedFor: List<InstalledApp>? = null
+    /** Names given to apps in PocketHub, by component. */
+    val appNames = repository.appNames.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    /** Installed apps as the library shows them: given names and artwork applied. */
+    val apps = combine(mutableApps, appNames, appArt) { installed, names, art -> customizedApps(installed, names, art) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private var catalogJob: Job? = null
+    private val media = MediaImages(application)
+    private val thumbnails = android.util.LruCache<String, ImageBitmap>(240)
+    private val mutableGallery = MutableStateFlow(GalleryState())
+    /** Settings > Device > Screenshots: captures grouped by the game they were taken in. */
+    val gallery = mutableGallery.asStateFlow()
+    private val storageAccess = DeviceStorage(application)
+    private val mutableStorage = MutableStateFlow(StorageState())
+    /** Settings > Device > Storage: drives and APK files. */
+    val storage = mutableStorage.asStateFlow()
+    private val startupGate = StartupGate(application)
+    private var startupTaken = false
     private val mutableDevice = MutableStateFlow(DeviceState())
     val device = mutableDevice.asStateFlow()
     private val mutableDevices = MutableStateFlow<List<UpSnapDevice>>(emptyList())
@@ -376,7 +407,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (invalidate) catalog.invalidate()
         if (catalogJob?.isActive == true) return
         catalogJob = viewModelScope.launch {
-            catching { catalog.load() }.onSuccess { mutableApps.value = it }.onFailure { notify("Could not load installed apps") }
+            catching { catalog.load() }.onSuccess { list ->
+                if (list !== artLoadedFor) { artLoadedFor = list; catching { appArt.value = appArtStore.load(list.map { it.component }) } }
+                mutableApps.value = list
+            }.onFailure { notify("Could not load installed apps") }
         }
     }
     fun pin(component: String) = launchCatching("Could not change pinned apps") { repository.toggleFavorite(component, apps.value.map { it.component }) }
@@ -390,9 +424,119 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun restoreHiddenApps() = launchCatching("Could not restore hidden apps") { repository.restoreHiddenApps() }
     fun openApp(component: String) = action {
         wake.cancel(); catalog.launch(component)
+        // Time in the app counts as a play session, so its screenshots can be grouped under it.
+        plays.start(com.pockethub.launcher.data.PlayLog.appKey(component))
         // The launch succeeded; the recent-apps history is optional.
         viewModelScope.launch { catching { repository.recordLaunch(component) } }
     }
+    /** Gives the app a name in PocketHub; blank goes back to Android's name. */
+    fun renameApp(component: String, name: String) = launchCatching("Could not rename the app") {
+        val original = mutableApps.value.firstOrNull { it.component == component }?.systemLabel ?: error("That app isn't installed")
+        repository.renameApp(component, name, original)
+        inform(if (name.isBlank() || name.trim() == original) "Back to \u201c$original\u201d" else "Renamed to \u201c${com.pockethub.launcher.platform.AppNames.clean(name)}\u201d")
+    }
+    /** Uses picture [uri] (a file) as the app's artwork in the library. */
+    fun setAppArt(component: String, uri: Uri) = launchCatching("Could not use that picture") {
+        val image = appArtStore.save(component, uri)
+        appArt.value = appArt.value + (component to image)
+        inform("Artwork updated")
+    }
+    /** Uses picture [id] from the handheld's pictures as the app's artwork. */
+    fun setAppArt(component: String, id: Long) = setAppArt(component, media.uri(id))
+    fun clearAppArt(component: String) = launchCatching("Could not remove the artwork") {
+        appArtStore.clear(component)
+        appArt.value = appArt.value - component
+        inform("Using the app's own icon")
+    }
+    /** Android asks to confirm; the library updates when the app is gone. */
+    fun uninstallApp(component: String) = action { wake.cancel(); catalog.uninstall(component) }
+
+    // Pictures: the screenshot gallery and artwork choices.
+    fun picturesAllowed(): Boolean = media.granted()
+    /** Reads the screenshots and groups them; [romTitles] names emulated games by document id. */
+    fun refreshGallery(romTitles: Map<String, String>) {
+        if (!media.granted()) { mutableGallery.value = GalleryState(granted = false); return }
+        mutableGallery.value = mutableGallery.value.copy(loading = true, granted = true, error = null)
+        viewModelScope.launch {
+            catching {
+                val shots = media.screenshots()
+                val names = pcLibrary.value.library?.games.orEmpty().associate { it.id to it.name }
+                val labels = apps.value.associate { it.component to it.label }
+                val groups = withContext(Dispatchers.Default) {
+                    ScreenshotGrouping.group(shots, plays.sessions()) { key ->
+                        val id = key.substringAfter(':')
+                        when (key.substringBefore(':')) {
+                            "pc" -> names[id]
+                            "rom" -> romTitles[id.substringAfter(':')]
+                            "app" -> labels[id]
+                            else -> null
+                        }
+                    }
+                }
+                mutableGallery.value = GalleryState(granted = true, groups = groups)
+            }.onFailure { mutableGallery.value = mutableGallery.value.copy(loading = false, error = com.pockethub.core.Failures.describe(it, "Couldn't read your screenshots")) }
+        }
+    }
+    /** Every picture, newest first, for choosing artwork. */
+    suspend fun pictures(): List<Screenshot> = runCatching { media.pictures() }.getOrDefault(emptyList())
+    suspend fun thumbnail(id: Long, size: Int): ImageBitmap? = "$id:$size".let { key -> thumbnails.get(key) ?: media.thumbnail(id, size)?.also { thumbnails.put(key, it) } }
+    suspend fun picture(id: Long, maxSide: Int): ImageBitmap? = media.picture(id, maxSide)
+    /**
+     * Deletes screenshots. When Android must confirm, [confirm] gets its request; after it is accepted, call
+     * [refreshGallery] again.
+     */
+    fun deleteScreenshots(ids: List<Long>, confirm: (android.content.IntentSender) -> Unit, romTitles: Map<String, String>) = launchCatching("Could not delete the screenshot") {
+        val request = media.delete(ids)
+        if (request != null) confirm(request) else { inform(if (ids.size == 1) "Screenshot deleted" else "${ids.size} screenshots deleted"); refreshGallery(romTitles) }
+    }
+
+    // Storage.
+    fun refreshStorage() {
+        mutableStorage.value = mutableStorage.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            catching {
+                val drives = withContext(Dispatchers.IO) { storageAccess.drives() }
+                val folder = withContext(Dispatchers.IO) { storageAccess.apkFolder() }
+                mutableStorage.value = mutableStorage.value.copy(drives = drives, apkFolder = folder)
+                mutableStorage.value = StorageState(drives = drives, apkFolder = folder, apks = storageAccess.apks())
+            }.onFailure { mutableStorage.value = mutableStorage.value.copy(loading = false, error = com.pockethub.core.Failures.describe(it, "Couldn't read storage")) }
+        }
+    }
+    fun chooseApkFolder(tree: Uri) = launchCatching("Couldn't use that folder") {
+        withContext(Dispatchers.IO) { storageAccess.chooseApkFolder(tree) }
+        refreshStorage()
+    }
+    fun installApk(file: StoredFile) = action {
+        wake.cancel()
+        if (!storageAccess.install(file)) inform("Allow installs from PocketHub, then press Install again")
+    }
+    fun deleteApk(file: StoredFile) = launchCatching("Couldn't delete ${file.name}") {
+        storageAccess.delete(file)
+        mutableStorage.value = mutableStorage.value.copy(apks = mutableStorage.value.apks.filterNot { it.id == file.id })
+        inform("Deleted ${file.name}")
+        refreshStorage()
+    }
+
+    // Startup.
+    /**
+     * Once per launch: where PocketHub should open. Resume last game only counts on the first start after the
+     * handheld boots (and never in demo mode); later starts open Home instead.
+     */
+    suspend fun startup(): StartupPage? {
+        if (startupTaken) return null
+        startupTaken = true
+        val config = repository.settings.first()
+        val firstSinceBoot = withContext(Dispatchers.IO) { startupGate.firstSinceBoot() }
+        return when {
+            config.startupPage != StartupPage.LAST_GAME -> config.startupPage
+            firstSinceBoot && !config.demo -> StartupPage.LAST_GAME
+            else -> StartupPage.HOME
+        }
+    }
+    /** The play key of the PC or emulated game started last ("pc:…" or "rom:…"), if any. Android apps don't count. */
+    fun lastGame(): String? = plays.lastPlayed { it.startsWith("pc:") || it.startsWith("rom:") }
+    /** The PC game with [id] from the saved game list, waiting briefly for the list to load. */
+    suspend fun pcGame(id: String): PcGame? = withTimeoutOrNull(4_000) { pcLibrary.first { it.library != null }.library }?.games?.firstOrNull { it.id == id }
     fun clearRecentApps() = launchCatching("Could not clear recent apps") { repository.clearRecentApps() }
     fun openAppInfo(component: String) = action { wake.cancel(); external.appInfo(component) }
 

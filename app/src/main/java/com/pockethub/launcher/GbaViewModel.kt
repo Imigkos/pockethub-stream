@@ -125,6 +125,25 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         mutableServer.value.entries.firstOrNull { it.local?.documentId == game.documentId }?.let { store.verify(it) }
         launch(game)
     }
+    /** Settings > Device > Storage: deletes a ROM file and reads the library again. */
+    fun delete(game: GbaGame, done: (failure: String?) -> Unit) {
+        viewModelScope.launch {
+            val failure = com.pockethub.core.catching { library.delete(game) }.exceptionOrNull()?.let { e ->
+                if (e is SecurityException) "Folder access was lost. Choose your main ROM folder again in Settings > Emulation." else e.message ?: "Couldn't delete ${game.fileName}"
+            }
+            if (failure == null) mutableState.value = mutableState.value.copy(games = mutableState.value.games.filterNot { it.documentId == game.documentId },
+                recent = mutableState.value.recent.filterNot { it.documentId == game.documentId })
+            done(failure)
+            if (failure == null) refresh()
+        }
+    }
+    /** Resume last game at startup: plays the ROM with [documentId] if it is still on the handheld. */
+    fun resume(documentId: String) = operation {
+        val snapshot = library.read()
+        apply(snapshot, mutableServer.value)
+        val game = snapshot.games.firstOrNull { it.documentId == documentId } ?: error("Your last game isn't on this handheld any more.")
+        launch(game)
+    }
     private suspend fun launch(game: GbaGame) {
         val emulator = mutableState.value.emulatorPackage ?: error("Install RetroArch and the selected console core in Settings > Emulation.")
         library.checkGame(game)

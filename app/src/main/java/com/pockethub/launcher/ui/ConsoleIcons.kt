@@ -161,6 +161,18 @@ internal object ConsoleIcons {
     val Layers by lazy { icon("Layers", "M4 8l8-4 8 4-8 4z", "M4 12l8 4 8-4", "M4 16l8 4 8-4") }
     val Filter by lazy { icon("Filter", "M4 6.5h16", "M7 12h10", "M10 17.5h4") }
     val Signal by lazy { icon("Signal", "M5 19v-3", "M10 19v-7", "M15 19V8.5", "M20 19V5") }
+    val Pencil by lazy { icon("Pencil", "M15.5 4.5l4 4L9 19H5v-4z", "M13 7l4 4") }
+    val Picture by lazy {
+        icon("Picture", "M4.5 5.5h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z", "M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5",
+            "M15.5 8.2a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z")
+    }
+    val Camera by lazy {
+        icon("Camera", "M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z",
+            "M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z")
+    }
+    val Storage by lazy {
+        icon("Storage", "M7 3.5h7.5l3.5 3.5v13.5H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", "M9.5 3.5v3.5", "M12 3.5v3.5", "M14.5 3.5v3.5", "M9 15h6")
+    }
     val Wake by lazy { icon("Wake", "M4 18.5h16", "M7.5 18.5a4.5 4.5 0 0 1 9 0", "M12 5v4", "M5.6 9.6l2 2", "M18.4 9.6l-2 2") }
 }
 

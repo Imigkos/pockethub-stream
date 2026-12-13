@@ -262,6 +262,11 @@ class GbaLibrary(private val context: Context) {
             GbaGame(docId, safeName.substringBeforeLast('.'), relative.substringAfterLast('/'), File(Environment.getExternalStorageDirectory(), relative).absolutePath, file.length(), slug)
         } finally { if (!completed) runCatching { DocumentsContract.deleteDocument(resolver, stage) } }
     }
+    /** Deletes a ROM file from its console folder, from Settings > Device > Storage. */
+    suspend fun delete(game: GbaGame) = withContext(Dispatchers.IO) {
+        val tree = savedTree() ?: error("Choose your main ROM folder in Settings > Emulation first.")
+        check(DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, game.documentId))) { "Android couldn't delete ${game.fileName}." }
+    }
     suspend fun removeOwned(game: GbaGame, expected: String, algorithm: String) = withContext(Dispatchers.IO) {
         check(game.fileName.startsWith("PH-")) { "Only PocketHub downloads can be removed here." }
         check(hash(game, algorithm) == expected) { "This file changed outside PocketHub. It was kept." }

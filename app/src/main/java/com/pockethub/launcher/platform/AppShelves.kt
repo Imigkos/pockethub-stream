@@ -19,7 +19,7 @@ fun searchApps(apps: List<InstalledApp>, query: String): List<InstalledApp> {
     val words = normalized(query.take(80)).trim().split(Regex("\\s+")).filter { it.isNotBlank() }
     if (words.isEmpty()) return apps
     return apps.filter { app ->
-        val searchable = normalized(app.label + " " + app.component.substringBefore('/'))
+        val searchable = normalized(app.label + " " + app.systemLabel + " " + app.component.substringBefore('/'))
         words.all { it in searchable }
     }
 }
@@ -95,4 +95,42 @@ internal object AppHistory {
         require(validComponent(component)) { "Invalid app entry" }
         return (listOf(component) + previous).filter(::validComponent).distinct().take(LIMIT)
     }
+}
+
+/** Names given to apps in PocketHub, by component. Android's own name is kept and comes back when a name is cleared. */
+internal object AppNames {
+    const val MAX_LENGTH = 40
+    private const val MAX_ENTRIES = 1024
+    fun decode(raw: String?): Map<String, String> = runCatching {
+        if (raw.isNullOrBlank() || raw.length > 131_072) return emptyMap()
+        val json = org.json.JSONObject(raw)
+        json.keys().asSequence().take(MAX_ENTRIES).mapNotNull { key ->
+            val name = clean(json.optString(key))
+            if (validComponent(key) && name.isNotEmpty()) key to name else null
+        }.toMap()
+    }.getOrDefault(emptyMap())
+    fun encode(names: Map<String, String>): String = org.json.JSONObject().apply {
+        names.entries.take(MAX_ENTRIES).forEach { (component, name) -> put(component, name) }
+    }.toString()
+    /** One line, no runs of spaces, at most [MAX_LENGTH] characters. */
+    fun clean(name: String): String = name.filterNot { it.isISOControl() }.replace(Regex("\\s+"), " ").trim().take(MAX_LENGTH).trim()
+    /** [names] with [component] renamed; a blank name, or Android's own, removes the entry. */
+    fun rename(names: Map<String, String>, component: String, name: String?, original: String): Map<String, String> {
+        require(validComponent(component)) { "Invalid app entry" }
+        val cleaned = name?.let(::clean).orEmpty()
+        return if (cleaned.isEmpty() || cleaned == original) names - component else names + (component to cleaned)
+    }
+}
+
+/**
+ * Installed apps as PocketHub shows them: given names and artwork applied, sorted by the name shown. Android's own
+ * name stays in [InstalledApp.systemLabel], so search still finds an app by either name.
+ */
+fun customizedApps(apps: List<InstalledApp>, names: Map<String, String>, art: Map<String, androidx.compose.ui.graphics.ImageBitmap>): List<InstalledApp> {
+    if (names.isEmpty() && art.isEmpty()) return apps
+    return apps.map { app ->
+        val name = names[app.component]
+        val image = art[app.component]
+        if (name == null && image == null) app else app.copy(label = name ?: app.label, icon = image ?: app.icon, customArt = image != null)
+    }.sortedBy { it.label.lowercase(Locale.ROOT) }
 }

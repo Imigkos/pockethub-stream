@@ -862,4 +862,53 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_B)
         rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
     }
+    @Test fun appsCanBeRenamedFromTheirActionsAndGoBackToAndroidsName() = evidence("app-rename") {
+        val model = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
+        val app = runBlocking { AppCatalog(rule.activity).load() }.first()
+        val tag = "app:${app.component}"
+        try {
+            openApps()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().size == 1 }
+            key(KeyEvent.KEYCODE_BUTTON_SELECT)
+            visible("Open app")
+            rule.onNodeWithText("Uninstall").assertExists()
+            rule.onNodeWithText("Rename").performScrollTo().performClick()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("rename-app-input").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("rename-app-input").performTextReplacement("Aaa Renamed")
+            rule.onNodeWithText("Save").performClick()
+            rule.waitUntil(5_000) { model.appNames.value[app.component] == "Aaa Renamed" }
+            rule.waitUntil(5_000) { model.apps.value.firstOrNull { it.component == app.component }?.label == "Aaa Renamed" }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("Aaa Renamed").fetchSemanticsNodes().isNotEmpty() }
+            screenshot("app-renamed")
+            check(model.apps.value.first { it.component == app.component }.systemLabel == app.label) { "Android's name was lost" }
+        } finally {
+            rule.runOnIdle { model.renameApp(app.component, "") }
+            rule.waitUntil(5_000) { app.component !in model.appNames.value }
+        }
+        rule.waitUntil(5_000) { model.apps.value.first { it.component == app.component }.label == app.label }
+    }
+    @Test fun storageAndScreenshotsOpenFromDeviceSettingsAndReturnToTheirRow() = evidence("device-pages") {
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        visible("Media volume")
+        repeat(16) { if (rule.onAllNodes(hasText("Storage") and isFocused()).fetchSemanticsNodes().isEmpty()) key(KeyEvent.KEYCODE_DPAD_DOWN) }
+        rule.onNodeWithText("Storage").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("storage-shelf:ROMS").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Media volume").assertDoesNotExist()
+        key(KeyEvent.KEYCODE_BUTTON_R2)
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("storage-shelf:APKS") and isSelected()).fetchSemanticsNodes().size == 1 }
+        screenshot("storage")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        visible("Media volume")
+        rule.onNodeWithText("Storage").assertIsFocused()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Screenshots").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Needs access to your pictures").fetchSemanticsNodes().isNotEmpty() ||
+            rule.onAllNodesWithTag("screenshots-refresh").fetchSemanticsNodes().isNotEmpty() }
+        screenshot("screenshots")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        visible("Media volume")
+        rule.onNodeWithText("Screenshots").assertIsFocused()
+    }
 }

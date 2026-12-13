@@ -56,7 +56,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.sign
 
 internal enum class SettingsCategory(val summary: String) {
-    DEVICE("Volume, brightness, network, controllers and power for this handheld."),
+    DEVICE("Volume, brightness, network, controllers, storage and startup for this handheld."),
     APPEARANCE("Theme, background artwork, motion and sounds."),
     CONNECTION("How PocketHub reaches your gaming PC at home and away, and how the stream looks."),
     UPDATES("New PocketHub Stream builds from its GitHub releases."),
@@ -146,8 +146,13 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     } }
     BackHandler(enabled = advanced == null && dialog == null) { onBack() }
     advanced?.let { section ->
+        val back = { advanced = null; enterContent = true; slideFrom = -1 }
         Entrance(section, from = 1) {
-            AdvancedSettingsScreen(model, config, game, section, { advanced = null; enterContent = true; slideFrom = -1 }, onImport, startPresses)
+            when (section) {
+                "Storage" -> StorageScreen(model, back, startPresses)
+                "Screenshots" -> ScreenshotsScreen(model, back, startPresses)
+                else -> AdvancedSettingsScreen(model, config, game, section, back, onImport, startPresses)
+            }
         }
         return
     }
@@ -174,8 +179,12 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } }, icon = ConsoleIcons.Volume)
                             SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } }, icon = ConsoleIcons.Bolt)
                             ToggleSetting("Stay awake on the home screen", "Keeps the screen on while PocketHub is visible.", config.keepAwake, icon = ConsoleIcons.Moon) { on -> model.preferences { it.copy(keepAwake = on) } }
-                            SettingsAction("Storage", "${Formatter.formatShortFileSize(context, device.storageFree)} free of ${Formatter.formatShortFileSize(context, device.storageTotal)}. Opens Android's storage settings.",
-                                { model.action { model.deviceControls.storage() } }, value = "${Formatter.formatShortFileSize(context, device.storageFree)} free", icon = ConsoleIcons.Folder)
+                            val startup: (Int) -> Unit = { by -> model.preferences { it.copy(startupPage = it.startupPage.step(by)) } }
+                            SettingsAction("When PocketHub starts", "The page PocketHub opens on. Resume last game restarts your last PC or emulated game once after the handheld turns on, then opens Home.",
+                                { startup(1) }, value = config.startupPage.title, onAdjust = startup, icon = ConsoleIcons.Power)
+                            SettingsAction("Storage", "${Formatter.formatShortFileSize(context, device.storageFree)} free of ${Formatter.formatShortFileSize(context, device.storageTotal)}. Free space on each drive, and your ROMs and APK files.",
+                                { advanced = "Storage" }, value = "${Formatter.formatShortFileSize(context, device.storageFree)} free", icon = ConsoleIcons.Storage)
+                            SettingsAction("Screenshots", "Your captures, sorted by the game they were taken in", { advanced = "Screenshots" }, icon = ConsoleIcons.Camera)
                             SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } }, icon = ConsoleIcons.Settings)
                         }
                         SettingsCategory.APPEARANCE -> {
