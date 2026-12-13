@@ -50,13 +50,15 @@ import com.pockethub.launcher.data.StreamField
 import com.pockethub.launcher.data.StreamPresetMode
 import com.pockethub.launcher.data.StreamProfiles
 import com.pockethub.launcher.data.StreamQuality
+import com.pockethub.launcher.data.SystemCombo
+import com.pockethub.launcher.platform.ScreenTimeout
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
 import kotlin.math.sign
 
 internal enum class SettingsCategory(val summary: String) {
-    DEVICE("Volume, brightness, network, controllers and power for this handheld."),
+    DEVICE("This handheld's screen, sound, network, battery and controllers, and PocketHub standing in for Android's own screens."),
     APPEARANCE("Theme, background artwork, motion and sounds."),
     CONNECTION("How PocketHub reaches your gaming PC at home and away, and how the stream looks."),
     UPDATES("New PocketHub Stream builds from its GitHub releases."),
@@ -76,7 +78,7 @@ private val SettingsCategory.icon: ImageVector get() = when (this) {
 }
 
 /** Dialogs opened from Settings; one at a time, and L1 / R1 stay off while one is open. */
-private enum class SettingsDialog { TAILSCALE, CONNECTION_CHECK, ARRANGE_PINS, CONTROLLER_GUIDE, HIDDEN_APPS, RESET }
+private enum class SettingsDialog { TAILSCALE, CONNECTION_CHECK, ARRANGE_PINS, CONTROLLER_GUIDE, HIDDEN_APPS, RESET, BLUETOOTH, BATTERY, NOTIFICATIONS }
 
 /**
  * Console-style settings: section tabs switched with L1 / R1, one-line rows on the left, the focused
@@ -98,6 +100,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val pinnedApps = remember(apps, pins, pinOrder, hiddenApps) { orderedPinnedApps(curatedApps(apps, hiddenApps), pins, pinOrder) }
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val device by model.device.collectAsStateWithLifecycle()
+    val system by model.system.collectAsStateWithLifecycle()
+    val unread by model.notifications.collectAsStateWithLifecycle()
+    val nearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.refreshSystem() }
     val background by model.wallpaper.collectAsStateWithLifecycle()
     val wallpaperBusy by model.wallpaperBusy.collectAsStateWithLifecycle()
     val update by model.update.collectAsStateWithLifecycle()
@@ -167,16 +172,52 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         SettingsCategory.DEVICE -> {
                             VolumeSetting(model, device, Modifier.focusRequester(contentFocus))
                             BrightnessSetting(model, device)
-                            SettingsAction("Wi-Fi", "${device.network} · ${device.vpn}. Opens Android's Wi-Fi settings.", { model.action { model.deviceControls.wifi() } }, value = device.network, icon = ConsoleIcons.Signal)
-                            SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } }, icon = ConsoleIcons.Route)
+                            val writable = system.permissions.writeSettings
+                            ToggleSetting("Auto brightness", if (writable) "Lets the light sensor set the brightness." else "Allow PocketHub to change system settings first (Permissions below).",
+                                system.autoBrightness, enabled = writable, icon = ConsoleIcons.Brightness) { on -> model.setAutoBrightness(on) }
+                            SettingsAction("Screen timeout", if (writable) "How long the screen stays on without input." else "Allow PocketHub to change system settings first (Permissions below).",
+                                { model.stepScreenTimeout(1) }, value = ScreenTimeout.label(system.screenTimeoutMs), enabled = writable, onAdjust = model::stepScreenTimeout, icon = ConsoleIcons.Timer)
+                            SettingsAction("Wi-Fi", "${system.wifi.label} · ${device.vpn}. Android only lets apps switch networks in its small Wi-Fi panel, which opens over PocketHub.",
+                                { model.action { model.systemControls.wifiPanel() } }, value = system.wifi.label, icon = ConsoleIcons.Wifi)
+                            SettingsAction("Internet", "Wi-Fi, mobile data and airplane mode in Android's pop-up panel.", { model.action { model.systemControls.internetPanel() } },
+                                value = if (system.airplane) "Airplane mode" else device.network, icon = ConsoleIcons.Signal)
+                            SettingsAction("Bluetooth", "Paired controllers, headphones and speakers.", { dialog = SettingsDialog.BLUETOOTH }, value = system.bluetooth.label, icon = ConsoleIcons.Bluetooth)
+                            SettingsAction("Battery", "Charge, power source, temperature and health.", { dialog = SettingsDialog.BATTERY }, value = system.battery.label, icon = ConsoleIcons.Battery)
+                            SettingsAction("Notifications", "Every app's notifications, in PocketHub.", { dialog = SettingsDialog.NOTIFICATIONS },
+                                value = if (!system.permissions.notifications) "Allow" else unread.count { !it.ongoing }.let { if (it == 0) "None" else "$it new" }, icon = ConsoleIcons.Bell)
                             SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE }, icon = ConsoleIcons.Gamepad)
-                            SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } }, icon = ConsoleIcons.Handheld)
-                            SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } }, icon = ConsoleIcons.Volume)
-                            SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } }, icon = ConsoleIcons.Bolt)
                             ToggleSetting("Stay awake on the home screen", "Keeps the screen on while PocketHub is visible.", config.keepAwake, icon = ConsoleIcons.Moon) { on -> model.preferences { it.copy(keepAwake = on) } }
                             SettingsAction("Storage", "${Formatter.formatShortFileSize(context, device.storageFree)} free of ${Formatter.formatShortFileSize(context, device.storageTotal)}. Opens Android's storage settings.",
                                 { model.action { model.deviceControls.storage() } }, value = "${Formatter.formatShortFileSize(context, device.storageFree)} free", icon = ConsoleIcons.Folder)
-                            SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } }, icon = ConsoleIcons.Settings)
+                            SettingsAction("Date & time", "Android keeps the clock to itself; this opens its date and time page.", { model.action { model.systemControls.dateTime() } },
+                                value = remember(system) { android.text.format.DateFormat.getMediumDateFormat(context).format(java.util.Date()) }, icon = ConsoleIcons.Calendar)
+                            SettingsAction("Display & refresh rate", "Android keeps display modes to itself; this opens its display page.", { model.action { model.deviceControls.display() } }, icon = ConsoleIcons.Handheld)
+                            SettingsAction("Sound & audio output", "Android's sound page", { model.action { model.deviceControls.sound() } }, icon = ConsoleIcons.Volume)
+                            SettingsHeading("PocketHub as the system")
+                            val controls = system.permissions.controls
+                            SettingsAction("PocketHub controls", "Turn on once in Android's accessibility settings. Then the button combo opens the quick panel over any app, the recent apps key opens PocketHub's switcher, Sleep works and PocketHub's lock screen appears. It reads button presses only, never what is on screen.",
+                                { model.action { model.systemControls.allowControls() } }, value = if (controls) "On" else "Turn on", icon = ConsoleIcons.Gamepad)
+                            SettingsAction("Quick panel combo", "Hold these for half a second, in any app, to open the quick panel. Inside PocketHub it works without PocketHub controls.",
+                                { model.preferences { it.copy(systemCombo = SystemCombo.entries[(it.systemCombo.ordinal + 1) % SystemCombo.entries.size]) } },
+                                value = config.systemCombo.label, onAdjust = { by -> model.preferences { it.copy(systemCombo = SystemCombo.entries[Math.floorMod(it.systemCombo.ordinal + by, SystemCombo.entries.size)]) } },
+                                icon = ConsoleIcons.Sliders)
+                            ToggleSetting("PocketHub lock screen", when {
+                                !controls -> "Needs PocketHub controls. Shows the time, battery and notifications when the screen wakes; A unlocks."
+                                system.permissions.secureLock -> "Android's PIN or pattern still asks after it. Set Android's screen lock to None to see only PocketHub's."
+                                else -> "Shows the time, battery and notifications when the screen wakes; A unlocks."
+                            }, config.lockScreen, icon = ConsoleIcons.Lock) { on -> model.preferences { it.copy(lockScreen = on) } }
+                            ToggleSetting("PocketHub recent apps", "The recent apps key opens PocketHub's switcher instead of Android's. Needs PocketHub controls.", config.replaceRecents,
+                                icon = ConsoleIcons.Recent) { on -> model.preferences { it.copy(replaceRecents = on) } }
+                            SettingsAction("Sleep", if (controls) "Turn the screen off and lock now" else "Needs PocketHub controls", { model.sleepHandheld() }, enabled = controls, icon = ConsoleIcons.Moon)
+                            SettingsHeading("Permissions")
+                            PermissionRow("Notification access", "Notifications, app badges and the lock screen", system.permissions.notifications) { model.action { model.systemControls.allowNotifications() } }
+                            PermissionRow("Usage access", "Recent apps opened outside PocketHub", system.permissions.usage) { model.action { model.systemControls.allowUsage() } }
+                            PermissionRow("Change system settings", "Brightness, auto brightness and screen timeout", system.permissions.writeSettings) { model.action { model.systemControls.allowWriteSettings() } }
+                            if (Build.VERSION.SDK_INT >= 31) SettingsAction("Nearby devices", "Lists paired Bluetooth devices", { nearby.launch(android.Manifest.permission.BLUETOOTH_CONNECT) },
+                                value = if (system.permissions.bluetooth) "Allowed" else "Allow", enabled = !system.permissions.bluetooth, icon = ConsoleIcons.Shield)
+                            SettingsAction("Android screen lock", "Android's own lock. With None, only PocketHub's lock screen shows.", { model.action { model.systemControls.screenLock() } },
+                                value = if (system.permissions.secureLock) "PIN or pattern" else "None or swipe", icon = ConsoleIcons.Key)
+                            SettingsAction("All Android settings", "Everything else Android keeps to itself", { model.action { model.external.androidSettings() } }, icon = ConsoleIcons.Settings)
                         }
                         SettingsCategory.APPEARANCE -> {
                             ThemeSetting(config.theme, { theme -> model.preferences { it.copy(theme = theme) } }, Modifier.focusRequester(contentFocus))
@@ -257,6 +298,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
         SettingsDialog.ARRANGE_PINS -> ArrangePinnedAppsDialog(pinnedApps, model::moveFavorite, model::resetFavoriteOrder, dismiss = close)
         SettingsDialog.CONTROLLER_GUIDE -> ControllerGuideDialog(close)
         SettingsDialog.HIDDEN_APPS -> HiddenAppsDialog(apps, hiddenApps, { model.hideApp(it, false) }, model::restoreHiddenApps, close)
+        SettingsDialog.BLUETOOTH -> BluetoothDialog(model, close)
+        SettingsDialog.BATTERY -> BatteryDialog(model, close)
+        SettingsDialog.NOTIFICATIONS -> NotificationsDialog(model, close)
         SettingsDialog.RESET -> {
             val keep = remember { FocusRequester() }
             ConsoleAlertDialog(onDismissRequest = close, initialFocus = keep, focusConfirm = false, title = { Text("Reset look & stream settings?") },
@@ -269,6 +313,13 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
 }
 
 internal fun onOff(on: Boolean) = if (on) "On" else "Off"
+
+/** A one-time Android permission: A opens Android's page for it, once; afterwards the row reads Allowed. */
+@Composable
+private fun PermissionRow(label: String, detail: String, granted: Boolean, allow: () -> Unit) {
+    SettingsAction(label, "$detail. ${if (granted) "Allowed." else "A opens Android's page to allow it once."}", allow,
+        value = if (granted) "Allowed" else "Allow", icon = if (granted) ConsoleIcons.Check else ConsoleIcons.Shield)
+}
 
 /**
  * Everything about the PC stream, applied the next time a stream starts. ◀▶ steps each value in place;

@@ -54,7 +54,13 @@ data class HubSettings(
     val remoteFps: Int = StreamQuality.DEFAULT_FPS,
     val remoteBitrateMbps: Int = 10,
     /** Auto uses the preset for the network the PC was found on. */
-    val streamPresetMode: StreamPresetMode = StreamPresetMode.AUTO
+    val streamPresetMode: StreamPresetMode = StreamPresetMode.AUTO,
+    /** The held buttons that open PocketHub's quick panel over any app (needs PocketHub controls in Accessibility). */
+    val systemCombo: SystemCombo = SystemCombo.SELECT_START,
+    /** PocketHub's own lock screen when the screen turns off. */
+    val lockScreen: Boolean = true,
+    /** The recent apps key opens PocketHub's switcher instead of Android's. */
+    val replaceRecents: Boolean = true
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps) else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps)
@@ -98,6 +104,7 @@ data class HubSettings(
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
         put("streamPresetMode", streamPresetMode.name)
+        put("systemCombo", systemCombo.name); put("lockScreen", lockScreen); put("replaceRecents", replaceRecents)
     }.toString()
     companion object {
         fun fromJson(raw: String?): HubSettings = runCatching {
@@ -135,6 +142,8 @@ data class HubSettings(
                     s.withPreset(PlayLocation.REMOTE, if (remote.valid()) remote else HubSettings().preset(PlayLocation.REMOTE)).copy(
                         streamPresetMode = runCatching { StreamPresetMode.valueOf(j.optString("streamPresetMode", "AUTO")) }.getOrDefault(StreamPresetMode.AUTO))
                 }
+                .copy(systemCombo = runCatching { SystemCombo.valueOf(j.optString("systemCombo", "SELECT_START")) }.getOrDefault(SystemCombo.SELECT_START),
+                    lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
         }.getOrDefault(HubSettings())
     }
 }
@@ -191,4 +200,12 @@ object StreamQuality {
         val at = options.indexOf(current)
         return if (at < 0) options[if (by > 0) 0 else options.size - 1] else options[Math.floorMod(at + by, options.size)]
     }
+}
+
+/** Held combos that can open the quick panel. Key codes are Android's gamepad codes (L1 102, L3 106, R3 107, Start 108, Select 109). */
+enum class SystemCombo(val label: String, val keys: Set<Int>) {
+    SELECT_START("Hold Select + Start", setOf(109, 108)),
+    SELECT_L1("Hold Select + L1", setOf(109, 102)),
+    L3_R3("Hold L3 + R3", setOf(106, 107)),
+    OFF("Off", emptySet())
 }
