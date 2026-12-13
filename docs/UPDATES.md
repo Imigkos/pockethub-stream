@@ -9,7 +9,9 @@ PocketHub Stream updates itself from this repository's GitHub releases. No serve
 
 The app also checks when it comes to the foreground (at most every 30 minutes) and shows a badge when an update is waiting. Before offering an install it checks the APK's size, hash, package name, version and signing certificate. A verified download survives an app restart, and you can remove it from Updates.
 
-Updates keep your settings, pins and tokens. Never uninstall to update: that wipes them. An APK signed with a different key can't install over the existing app.
+After an update installed from here starts, Home shows its notes once (**What's new**).
+
+Updates keep your settings, pins and tokens. Never uninstall to update: that wipes them. If you must reinstall, first use **Settings > Advanced > Back up settings**, then **Restore from backup** afterwards; sign-ins and tokens are not in the backup and are entered again. An APK signed with a different key can't install over the existing app.
 
 ## Publishing a release
 

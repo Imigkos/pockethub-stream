@@ -9,6 +9,8 @@ import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.pockethub.launcher.controller.UpdateSource
 import com.pockethub.launcher.data.PrivateHttp
+import com.pockethub.launcher.data.ReleaseNotes
+import com.pockethub.launcher.data.WhatsNew
 import com.pockethub.launcher.data.readBytesBounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -102,6 +104,20 @@ class ApkUpdates(private val context: Context) : UpdateSource {
         val expected = signatures(installed)
         require(expected.isNotEmpty() && expected == signatures(archive)) { "APK was signed with a different key. Publish a build signed with the original key." }
     }
+    private val notesPreferences get() = context.getSharedPreferences("whats-new", Context.MODE_PRIVATE)
+    override fun rememberNotes(release: ApkRelease) {
+        notesPreferences.edit().putString("notes", WhatsNew.encode(ReleaseNotes(release.versionCode, release.versionName, release.changelog))).apply()
+    }
+    /** The notes of the update that just installed, once; null otherwise. */
+    fun dueNotes(): ReleaseNotes? {
+        val saved = WhatsNew.decode(notesPreferences.getString("notes", null))
+        return when (WhatsNew.due(saved, runCatching { installedVersion() }.getOrDefault(0))) {
+            WhatsNew.Due.SHOW -> saved
+            WhatsNew.Due.DROP -> { clearNotes(); null }
+            else -> null
+        }
+    }
+    fun clearNotes() { notesPreferences.edit().remove("notes").apply() }
     override fun install(file: File): Boolean {
         if (!context.packageManager.canRequestPackageInstalls()) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))

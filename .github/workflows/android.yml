@@ -34,7 +34,7 @@ concurrency:
   group: android-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  RELEASE_SERIES: '0.14'
+  RELEASE_SERIES: '0.15'
   SDK_PACKAGES: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;34.0.0 ndk;27.0.12077973'
   # Not the slim ATD image: it drops DocumentsUI, the system folder picker the GBA folder tests drive.
   EMULATOR_IMAGE: 'system-images;android-30;default;x86_64'

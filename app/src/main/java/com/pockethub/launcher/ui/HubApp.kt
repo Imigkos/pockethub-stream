@@ -89,6 +89,7 @@ fun HubApp(model: HubViewModel) {
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
         val streamProfiles by model.streamProfiles.collectAsStateWithLifecycle()
         val playRecords by model.playRecords.collectAsStateWithLifecycle()
+        val whatsNew by model.whatsNew.collectAsStateWithLifecycle()
         val launching by model.launching.collectAsStateWithLifecycle()
         var selectedPcGame by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -248,6 +249,8 @@ fun HubApp(model: HubViewModel) {
         }
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") },
             text = { Text(message.orEmpty()) }, confirmButton = { DialogButton(onClick = model::dismissMessage) { Text("OK") } })
+        // Once, on Home, after an update from Settings > Updates installed.
+        whatsNew?.let { notes -> if (page == Page.HOME && overlay == null && message == null) WhatsNewDialog(notes, model::dismissWhatsNew) }
     }
 }
 

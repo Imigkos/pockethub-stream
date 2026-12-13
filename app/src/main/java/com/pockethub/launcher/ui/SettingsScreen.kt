@@ -5,6 +5,8 @@ import android.os.Build
 import android.text.format.Formatter
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,7 +76,7 @@ private val SettingsCategory.icon: ImageVector get() = when (this) {
 }
 
 /** Dialogs opened from Settings; one at a time, and L1 / R1 stay off while one is open. */
-private enum class SettingsDialog { TAILSCALE, CONNECTION_CHECK, ARRANGE_PINS, CONTROLLER_GUIDE, HIDDEN_APPS }
+private enum class SettingsDialog { TAILSCALE, CONNECTION_CHECK, ARRANGE_PINS, CONTROLLER_GUIDE, HIDDEN_APPS, RESET }
 
 /**
  * Console-style settings: section tabs switched with L1 / R1, one-line rows on the left, the focused
@@ -87,6 +89,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     var category by rememberSaveable { mutableStateOf(initialCategory) }
     var advanced by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
+    val backupFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(model::exportSettings) }
+    val restoreFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::importSettings) }
     val apps by model.apps.collectAsStateWithLifecycle()
     val pins by model.favorites.collectAsStateWithLifecycle()
     val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
@@ -220,6 +224,13 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" }, icon = ConsoleIcons.Server)
                             SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null, icon = ConsoleIcons.Wrench)
                             SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } }, icon = ConsoleIcons.Home)
+                            SettingsHeading("Backup")
+                            SettingsAction("Back up settings", "Save settings, pins, hidden apps, stream values and play history to a file. Sign-ins and tokens aren't included.",
+                                { model.action { backupFile.launch("pockethub-stream-backup.json") } }, icon = ConsoleIcons.Download)
+                            SettingsAction("Restore from backup", "Replace these settings with a backup file's", { model.action { restoreFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } },
+                                icon = ConsoleIcons.Folder)
+                            SettingsAction("Reset look & stream settings", "Theme, sounds, motion and stream values back to defaults. Addresses and sign-ins are kept.",
+                                { dialog = SettingsDialog.RESET }, icon = ConsoleIcons.Refresh)
                         }
                         SettingsCategory.ABOUT -> {
                             SettingsAction("PocketHub $appVersion", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}. A home for your handheld: your Android apps and one door into your PC library.",
@@ -246,6 +257,13 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
         SettingsDialog.ARRANGE_PINS -> ArrangePinnedAppsDialog(pinnedApps, model::moveFavorite, model::resetFavoriteOrder, dismiss = close)
         SettingsDialog.CONTROLLER_GUIDE -> ControllerGuideDialog(close)
         SettingsDialog.HIDDEN_APPS -> HiddenAppsDialog(apps, hiddenApps, { model.hideApp(it, false) }, model::restoreHiddenApps, close)
+        SettingsDialog.RESET -> {
+            val keep = remember { FocusRequester() }
+            ConsoleAlertDialog(onDismissRequest = close, initialFocus = keep, focusConfirm = false, title = { Text("Reset look & stream settings?") },
+                text = { Text("Theme, background dimming, sounds, motion, stay awake and every stream value go back to their defaults. Addresses, sign-ins, pins and libraries stay.") },
+                confirmButton = { DialogButton(onClick = { model.resetPreferences(); close() }) { Text("Reset") } },
+                dismissButton = { DialogButton(onClick = close, modifier = Modifier.focusRequester(keep)) { Text("Keep") } })
+        }
         null -> Unit
     }
 }

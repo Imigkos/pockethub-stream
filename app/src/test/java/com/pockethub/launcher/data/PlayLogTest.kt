@@ -40,4 +40,12 @@ class PlayLogTest {
         assertEquals("2 h", PlayLog.formatPlaytime(120 * 60_000L))
         assertEquals("3 h 20 min", PlayLog.formatPlaytime(200 * 60_000L))
     }
+    @Test fun exportsAndImportsHistory() {
+        val log = log()
+        log.start("pc:h"); log.left(); now += 60_000; log.returned()
+        val copy = PlayLog({ null }, { }, { now })
+        copy.start("pc:other")
+        copy.restore(log.export())
+        assertEquals(log.records.value, copy.records.value)
+    }
 }

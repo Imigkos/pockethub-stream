@@ -69,6 +69,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.pockethub.launcher.data.readBytesBounded
+import com.pockethub.launcher.data.withDefaultPreferences
 import java.io.File
 
 /**
@@ -134,8 +136,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val launching = launcher.launching
     private val checks = DiagnosticsController(viewModelScope)
     val diagnostics = checks.state
-    private val updates = UpdateController(viewModelScope, ApkUpdates(application), notices) { SystemClock.elapsedRealtime() }
+    private val apkUpdates = ApkUpdates(application)
+    private val updates = UpdateController(viewModelScope, apkUpdates, notices) { SystemClock.elapsedRealtime() }
     val update = updates.state
+    private val mutableWhatsNew = MutableStateFlow<com.pockethub.launcher.data.ReleaseNotes?>(null)
+    /** The notes of the update that was just installed, shown once on Home. */
+    val whatsNew = mutableWhatsNew.asStateFlow()
+    fun dismissWhatsNew() { mutableWhatsNew.value = null; viewModelScope.launch(Dispatchers.IO) { apkUpdates.clearNotes() } }
 
     private val mutableApps = MutableStateFlow<List<InstalledApp>>(emptyList())
     val apps = mutableApps.asStateFlow()
@@ -173,6 +180,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         status.watch(settings, game.map { it?.hostUuid }, combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision, network)
         updates.watch(settings, foreground, network.map { it.online })
         artwork { mutableWallpaper.value = wallpaperStore.load() }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { apkUpdates.dueNotes() }.getOrNull()?.let { mutableWhatsNew.value = it } }
     }
 
     fun showingStatus(shown: Boolean) { statusShown.value = shown }
@@ -271,6 +279,31 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             inform("Finish or cancel the wake to change connection settings"); return
         }
         launchCatching { repository.update(change) }
+    }
+    /** Writes settings, pins, hidden and recent apps, stream values and play history to [uri]. No sign-ins or tokens. */
+    fun exportSettings(uri: Uri) = launchCatching {
+        val text = repository.backup(plays.export()).encode()
+        withContext(Dispatchers.IO) {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("Couldn't write the backup file")
+        }
+        inform("Backup saved")
+    }
+    /** Replaces settings and play history with the backup at [uri]. */
+    fun importSettings(uri: Uri) = launchCatching {
+        if (wake.state.value.busy) { inform("Finish or cancel the wake first"); return@launchCatching }
+        val backup = withContext(Dispatchers.IO) {
+            val bytes = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytesBounded(com.pockethub.launcher.data.SettingsBackup.MAX_BYTES) }
+                ?: error("Couldn't read the backup file")
+            com.pockethub.launcher.data.SettingsBackup.decode(bytes.toString(Charsets.UTF_8))
+        }
+        repository.restore(backup)
+        backup.plays?.let { text -> runCatching { plays.restore(text) } }
+        inform("Backup restored")
+    }
+    /** Theme, device and stream preferences back to defaults; addresses, sign-ins and libraries are kept. */
+    fun resetPreferences() {
+        preferences { it.withDefaultPreferences() }
+        inform("Look and stream settings reset")
     }
     fun cycleConnectionMode(delta: Int) = preferences {
         it.copy(connectionMode = ConnectionMode.entries[Math.floorMod(it.connectionMode.ordinal + delta, ConnectionMode.entries.size)])

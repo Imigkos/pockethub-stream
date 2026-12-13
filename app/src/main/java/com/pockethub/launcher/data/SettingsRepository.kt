@@ -8,6 +8,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.pockethub.launcher.platform.AppHistory
 import com.pockethub.launcher.platform.AppShelf
 import com.pockethub.launcher.platform.PinnedOrder
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 
@@ -73,4 +74,22 @@ class SettingsRepository(context: Context) {
         store.edit { prefs -> prefs[pinOrderKey] = JSONArray(PinnedOrder.moveVisible(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), all, hidden, component, direction)).toString() }
     }
     suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
+
+    /** Everything here as a backup, with [plays] (the play history) added. */
+    suspend fun backup(plays: String?): SettingsBackup {
+        val prefs = store.data.first()
+        return SettingsBackup(HubSettings.fromJson(prefs[configKey]), prefs[pinsKey].orEmpty(), prefs[pinOrderKey], prefs[hiddenKey].orEmpty(),
+            prefs[recentKey], prefs[shelfKey], prefs[profilesKey], plays)
+    }
+    /** Replaces every preference here with [backup]'s, in one write. */
+    suspend fun restore(backup: SettingsBackup) {
+        backup.settings.validate()
+        store.edit { prefs ->
+            prefs[configKey] = backup.settings.json().toString()
+            prefs[pinsKey] = backup.pins
+            prefs[hiddenKey] = backup.hidden
+            fun put(key: androidx.datastore.preferences.core.Preferences.Key<String>, value: String?) { if (value == null) prefs.remove(key) else prefs[key] = value }
+            put(pinOrderKey, backup.pinOrder); put(recentKey, backup.recentApps); put(shelfKey, backup.shelf); put(profilesKey, backup.streamProfiles)
+        }
+    }
 }
