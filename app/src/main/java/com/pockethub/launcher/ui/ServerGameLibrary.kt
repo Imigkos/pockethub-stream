@@ -173,6 +173,8 @@ internal fun RommSetup(model: GbaViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
+    // Settings shows RomM's real state: check it on opening instead of showing the saved "Offline".
+    LaunchedEffect(model) { model.checkNow() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SettingsHeading("RomM server")
         SettingsNote("RomM supplies consoles, artwork and game details. Downloads run locally; saves stay in RetroArch.")

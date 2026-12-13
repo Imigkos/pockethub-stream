@@ -94,6 +94,17 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: Exception) { if (e is CancellationException) throw e } // Emulation reports folder problems itself.
         }
     }
+    /** Checks RomM once from anywhere (Settings opens this), unless it is already known to be online. */
+    fun checkNow() {
+        if (mutableServer.value.online || store.address.isBlank()) return
+        viewModelScope.launch {
+            // Settings can open before Emulation ever loaded the saved catalogue.
+            if (mutableServer.value.address.isBlank()) runCatching { store.cached() }.getOrNull()?.let { saved ->
+                if (mutableServer.value.address.isBlank()) mutableServer.value = saved
+            }
+            checkConnection(anywhere = true)
+        }
+    }
     fun enterLibrary() { libraryVisible = true; refreshLibrary(false) }
     fun refreshLibrary(force: Boolean = true) {
         if (mutableState.value.busy) return
@@ -132,20 +143,30 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         catch (e: Exception) { mutableServer.value = mutableServer.value.copy(online = false, note = "Server unavailable / cached catalogue"); throw e }
     }
     /** A lightweight authenticated probe runs only while Emulation is resumed. */
-    fun checkConnection(refreshCatalog: Boolean = false) {
-        if (!libraryVisible || connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
+    fun checkConnection(refreshCatalog: Boolean = false, anywhere: Boolean = false) {
+        if ((!libraryVisible && !anywhere) || connectionJob?.isActive == true || mutableState.value.busy || store.address.isBlank()) return
         connectionJob = viewModelScope.launch {
+            val platforms = try { probeWithRetry() } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                mutableServer.value = mutableServer.value.copy(online = false, note = "Offline")
+                if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false)
+                return@launch
+            }
+            // RomM answered: it is online now, even while the catalogue below is still syncing.
+            mutableServer.value = mutableServer.value.copy(online = true, note = if (mutableServer.value.note == "Offline") "Connected" else mutableServer.value.note)
             try {
-                val platforms = probeWithRetry()
                 if (mutableState.value.busy) return@launch
                 if (refreshCatalog || mutableServer.value.lastSync == 0L ||
                     System.currentTimeMillis() - mutableServer.value.lastSync > 300_000 || platforms != mutableServer.value.platforms) {
+                    mutableServer.value = mutableServer.value.copy(note = "Connected · syncing catalogue…")
                     val remote = store.sync()
                     if (!mutableState.value.busy) apply(library.read(), remote)
-                } else mutableServer.value = mutableServer.value.copy(online = true)
+                    else mutableServer.value = mutableServer.value.copy(note = remote.note)
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                mutableServer.value = mutableServer.value.copy(online = false, note = "Offline")
+                // The server answered the probe, so only the catalogue is stale: keep it online with the saved copy.
+                mutableServer.value = mutableServer.value.copy(online = true, note = "Connected · catalogue sync failed, showing the saved copy")
             } finally { if (operationJob?.isActive != true) mutableState.value = mutableState.value.copy(busy = false) }
         }
     }
