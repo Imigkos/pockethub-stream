@@ -41,16 +41,17 @@ private fun NavigationIcon(kind: String) = when (kind) {
     "settings" -> ConsoleIcons.Settings
     "apps" -> ConsoleIcons.Apps
     "update" -> ConsoleIcons.Download
+    "bell" -> ConsoleIcons.Bell
     else -> ConsoleIcons.Sliders
 }
 
 /**
  * The top of every page: the console's name on Home (pages name themselves), then the clock, the
- * battery and the two buttons that are always there.
+ * battery, notifications and the two buttons that are always there.
  */
 @Composable
 internal fun StatusBar(home: Boolean, clock: @Composable () -> Unit, battery: @Composable () -> Unit, quick: () -> Unit, settings: () -> Unit,
-    hasUpdate: Boolean, modifier: Modifier = Modifier) {
+    hasUpdate: Boolean, modifier: Modifier = Modifier, notifications: Int = 0, onNotifications: (() -> Unit)? = null) {
     val p = Console.palette
     Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
         if (home) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -63,6 +64,8 @@ internal fun StatusBar(home: Boolean, clock: @Composable () -> Unit, battery: @C
             clock()
             battery()
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (onNotifications != null) ChromeButton("bell", if (notifications > 0) "Notifications, $notifications new" else "Notifications",
+                    onNotifications, badge = notifications > 0)
                 ChromeButton("menu", "Quick menu", quick)
                 ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
             }

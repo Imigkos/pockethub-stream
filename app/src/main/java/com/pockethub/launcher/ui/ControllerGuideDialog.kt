@@ -61,7 +61,7 @@ internal fun ControllerGuideDialog(dismiss: () -> Unit) {
                     }
                 }
                 ButtonMap(listOf("▲▼◀▶" to "Navigate; hold to scroll", "A" to "Select or open", "B" to "Games > consoles > Home; closes dialogs or the keyboard first",
-                    "X" to "Pin an app / favorite a ROM", "Select" to "Actions for the focused tile", "Y" to "Quick menu", "Start" to "Settings",
+                    "X" to "Pin an app / favorite a ROM", "Select" to "Actions for the focused tile", "Y" to "Quick menu", "Start" to "Settings", "Hold Select + Start" to "Quick panel, in any app with PocketHub controls",
                     "L1 R1" to "Settings categories", "L2 R2" to "App shelves / emulation consoles"), heading = "PocketHub buttons")
                 SettingsNote("In settings, left / right adjusts the focused volume, brightness or play-location row. A touch long press opens app actions.")
                 SettingsNote("These shortcuts apply inside PocketHub. RetroArch, the stream and games use their own controls. Controller names update as devices connect or disconnect.")

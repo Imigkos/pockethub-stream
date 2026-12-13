@@ -32,8 +32,11 @@ internal fun TailscaleDialog(model: HubViewModel, demo: Boolean, dismiss: () -> 
 }
 
 @Composable
-internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: () -> Unit, tailscale: () -> Unit, settings: () -> Unit) {
+internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: () -> Unit, tailscale: () -> Unit, settings: () -> Unit,
+    onTile: (SystemTile) -> Unit = {}) {
     val device by model.device.collectAsStateWithLifecycle()
+    val system by model.system.collectAsStateWithLifecycle()
+    val notes by model.notifications.collectAsStateWithLifecycle()
     val wake by model.wake.state.collectAsStateWithLifecycle()
     var controllerGuide by remember { mutableStateOf(false) }
     var power by remember { mutableStateOf(false) }
@@ -45,6 +48,8 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
             // Grouped by what each row acts on: this handheld, the PC, then PocketHub itself.
             VolumeSetting(model, device, Modifier.focusRequester(focus))
             BrightnessSetting(model, device) { dismiss() }
+            SettingsHeading("This handheld")
+            SystemTiles(LauncherTiles, SystemTileState(system, notes.count { !it.ongoing }), onTile)
             SettingsHeading("Your PC")
             SettingsAction("Play location", "Automatic, Home or Remote", { model.cycleConnectionMode(1) }, value = config.connectionMode.label,
                 enabled = !wake.busy, onAdjust = model::cycleConnectionMode, icon = ConsoleIcons.Route)

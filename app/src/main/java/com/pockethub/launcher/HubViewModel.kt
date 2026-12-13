@@ -51,6 +51,16 @@ import com.pockethub.launcher.platform.NetworkMonitor
 import com.pockethub.launcher.platform.NetworkState
 import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.WallpaperStore
+import com.pockethub.launcher.platform.NotificationFeed
+import com.pockethub.launcher.platform.PocketNotification
+import com.pockethub.launcher.platform.RecentApp
+import com.pockethub.launcher.platform.ScreenTimeout
+import com.pockethub.launcher.platform.SystemControls
+import com.pockethub.launcher.platform.SystemControlsService
+import com.pockethub.launcher.platform.SystemPanel
+import com.pockethub.launcher.platform.SystemSnapshot
+import com.pockethub.launcher.platform.mergeRecentApps
+import com.pockethub.launcher.platform.packageOf
 import com.pockethub.launcher.stream.BuiltInStream
 import com.pockethub.launcher.stream.StreamSkin
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +101,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     val deviceControls = DeviceControls(application)
+    val systemControls = SystemControls(application)
     private val builtInStream = BuiltInStream(application)
     private val catalog = AppCatalog(application)
     private val wallpaperStore = WallpaperStore(application)
@@ -149,6 +160,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var catalogJob: Job? = null
     private val mutableDevice = MutableStateFlow(DeviceState())
     val device = mutableDevice.asStateFlow()
+    private val mutableSystem = MutableStateFlow(SystemSnapshot())
+    /** Wi-Fi, Bluetooth, battery, screen and permission state for PocketHub's own system pages. */
+    val system = mutableSystem.asStateFlow()
+    val notifications = NotificationFeed.items
+    private val mutableRecents = MutableStateFlow<List<RecentApp>>(emptyList())
+    val recents = mutableRecents.asStateFlow()
+    private val mutablePanel = MutableStateFlow<SystemPanel?>(null)
+    /** A launcher panel asked for from outside (PocketHub controls, the button combo); cleared once shown. */
+    val panelRequest = mutablePanel.asStateFlow()
     private val mutableDevices = MutableStateFlow<List<UpSnapDevice>>(emptyList())
     /** UpSnap's devices after a sign-in, to pick the PC from. */
     val devices = mutableDevices.asStateFlow()
@@ -344,10 +364,44 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     // Device.
     // Storage, network and settings reads stay off the main thread so focus animations never stall.
-    fun refreshDevice() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.read() } }
+    fun refreshDevice() {
+        launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.read() } }
+        refreshSystem()
+    }
     fun refreshDeviceLevels() = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.readLevels(mutableDevice.value) } }
     fun adjustVolume(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.volume(delta); deviceControls.readLevels(mutableDevice.value) } }
     fun adjustBrightness(delta: Int) = launchCatching { mutableDevice.value = withContext(Dispatchers.IO) { deviceControls.brightness(delta); deviceControls.readLevels(mutableDevice.value) } }
+
+    // The handheld's system: PocketHub's own pages in place of Android's.
+    fun refreshSystem() = launchCatching { mutableSystem.value = withContext(Dispatchers.IO) { systemControls.read() } }
+    fun stepScreenTimeout(by: Int) = launchCatching {
+        mutableSystem.value = withContext(Dispatchers.IO) { systemControls.screenTimeout(ScreenTimeout.step(mutableSystem.value.screenTimeoutMs, by)); systemControls.read() }
+    }
+    fun setAutoBrightness(on: Boolean) = launchCatching {
+        mutableSystem.value = withContext(Dispatchers.IO) { systemControls.autoBrightness(on); systemControls.read() }
+        refreshDeviceLevels()
+    }
+    fun requestPanel(panel: SystemPanel) { mutablePanel.value = panel }
+    fun panelShown() { mutablePanel.value = null }
+    fun refreshRecents() = launchCatching {
+        val usage = withContext(Dispatchers.IO) { systemControls.recentPackages() }
+        mutableRecents.value = mergeRecentApps(usage, recentApps.value, apps.value.map { it.component }, getApplication<Application>().packageName)
+    }
+    fun closeRecent(component: String) = action {
+        systemControls.close(packageOf(component))
+        mutableRecents.value = mutableRecents.value.filterNot { it.component == component }
+    }
+    fun switchTo(component: String) = action { wake.cancel(); catalog.launch(component) }
+    fun openNotification(item: PocketNotification) = action {
+        if (!NotificationFeed.open(getApplication<Application>(), item.key)) inform("${item.app} has nothing to open for this notification")
+    }
+    fun dismissNotification(item: PocketNotification) = NotificationFeed.dismiss(item.key)
+    fun clearNotifications() = NotificationFeed.clearAll()
+    /** Screen off and lock, through PocketHub controls. */
+    fun sleepHandheld() = action {
+        check(SystemControlsService.sleep()) { "Sleep needs PocketHub controls. Turn it on once in Settings > Device > PocketHub controls." }
+    }
+
     fun tailscale(connect: Boolean) = action {
         check(!settings.value.demo) { "Demo mode: switch to live mode in Settings to control Tailscale" }
         wake.cancel()

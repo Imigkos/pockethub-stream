@@ -44,7 +44,9 @@ import kotlin.math.sign
 import com.pockethub.launcher.GbaViewModel
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.Toast
+import com.pockethub.launcher.platform.SystemPanel
 import com.pockethub.launcher.platform.UiSound
+import com.pockethub.launcher.platform.notificationBadges
 import com.pockethub.launcher.platform.curatedApps
 import com.pockethub.launcher.platform.orderedPinnedApps
 import kotlinx.coroutines.delay
@@ -62,6 +64,10 @@ private sealed interface Overlay {
     data object Tailscale : Overlay
     data class AppActions(val component: String) : Overlay
     data class Arrange(val component: String?) : Overlay
+    data object Notifications : Overlay
+    data object Recents : Overlay
+    data object Bluetooth : Overlay
+    data object Battery : Overlay
 }
 
 @Composable
@@ -91,6 +97,10 @@ fun HubApp(model: HubViewModel) {
         val playRecords by model.playRecords.collectAsStateWithLifecycle()
         val whatsNew by model.whatsNew.collectAsStateWithLifecycle()
         val launching by model.launching.collectAsStateWithLifecycle()
+        val notifications by model.notifications.collectAsStateWithLifecycle()
+        val panelRequest by model.panelRequest.collectAsStateWithLifecycle()
+        val badges = remember(notifications) { notificationBadges(notifications) }
+        val unread = remember(badges) { badges.values.sum() }
         var selectedPcGame by rememberSaveable { mutableStateOf<String?>(null) }
 
         var page by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -136,6 +146,31 @@ fun HubApp(model: HubViewModel) {
                 delay(3_500); model.wake.reset()
             }
         }
+        // Panels asked for from outside: PocketHub controls' quick panel, the recent apps key, the combo.
+        LaunchedEffect(panelRequest) {
+            val wanted = panelRequest ?: return@LaunchedEffect
+            model.panelShown()
+            if (message != null) return@LaunchedEffect
+            overlay = when (wanted) {
+                SystemPanel.QUICK -> if (overlay == Overlay.Quick) null else Overlay.Quick
+                SystemPanel.NOTIFICATIONS -> Overlay.Notifications
+                SystemPanel.RECENTS -> Overlay.Recents
+                SystemPanel.BLUETOOTH -> Overlay.Bluetooth
+                SystemPanel.BATTERY -> Overlay.Battery
+            }
+        }
+        fun systemTile(tile: SystemTile) {
+            when (tile) {
+                SystemTile.WIFI -> { overlay = null; model.action { model.systemControls.wifiPanel() } }
+                SystemTile.BLUETOOTH -> overlay = Overlay.Bluetooth
+                SystemTile.NOTIFICATIONS -> overlay = Overlay.Notifications
+                SystemTile.RECENTS -> overlay = Overlay.Recents
+                SystemTile.BATTERY -> overlay = Overlay.Battery
+                SystemTile.SLEEP -> { overlay = null; model.sleepHandheld() }
+                SystemTile.SCREENSHOT -> overlay = null
+                SystemTile.HOME -> { overlay = null; page = Page.HOME }
+            }
+        }
         LaunchedEffect(apps, overlay) {
             val open = overlay
             if (open is Overlay.AppActions && apps.none { it.component == open.component }) overlay = null
@@ -146,12 +181,13 @@ fun HubApp(model: HubViewModel) {
         BackHandler(enabled = page != Page.SETTINGS && overlay == null && (wake.busy || page != Page.HOME)) {
             if (wake.busy) model.wake.cancel() else page = Page.HOME
         }
+        CompositionLocalProvider(LocalAppBadges provides badges) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize()) {
                 ConsoleBackdrop(wallpaper, config.artworkDimPercent)
                 val header = @Composable {
                     StatusBar(page == Page.HOME, { ConsoleClock() }, { BatteryIndicator() }, { overlay = Overlay.Quick }, { openSettings() },
-                        update.release != null)
+                        update.release != null, notifications = unread, onNotifications = { overlay = Overlay.Notifications })
                 }
                 // Going deeper slides in from the right, coming back from the left; Home rises into place.
                 val lastDepth = remember { intArrayOf(page.depth) }
@@ -234,8 +270,13 @@ fun HubApp(model: HubViewModel) {
                 LaunchCurtain(wake, launching, config.demo, model.pcArtwork::load)
             }
         }
+        }
         when (val open = overlay) {
-            Overlay.Quick -> QuickControls(model, config, { overlay = null }, { overlay = Overlay.Tailscale }, { openSettings() })
+            Overlay.Quick -> QuickControls(model, config, { overlay = null }, { overlay = Overlay.Tailscale }, { openSettings() }, ::systemTile)
+            Overlay.Notifications -> NotificationsDialog(model) { overlay = null }
+            Overlay.Recents -> RecentsDialog(model) { overlay = null }
+            Overlay.Bluetooth -> BluetoothDialog(model) { overlay = null }
+            Overlay.Battery -> BatteryDialog(model) { overlay = null }
             Overlay.Tailscale -> TailscaleDialog(model, config.demo) { overlay = null }
             is Overlay.AppActions -> apps.firstOrNull { it.component == open.component }?.let { app ->
                 val close = { overlay = null }

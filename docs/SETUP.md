@@ -73,6 +73,23 @@ PC status on Home reads:
 - [Emulation](EMULATION.md): RetroArch, your ROM folder and the RomM server library.
 - [Updates](UPDATES.md): in-app updates from GitHub releases.
 
+## 6. PocketHub as the system
+
+PocketHub handles the handheld's own screens so Android's rarely show. Under **Settings > Device > Permissions**, allow each once:
+
+- **Notification access:** the notification panel (status bar bell), app badges and the lock screen's notifications.
+- **Usage access:** the recent apps switcher also lists apps opened outside PocketHub.
+- **Change system settings:** brightness, auto brightness and screen timeout.
+- **Nearby devices** (Android 12 and later): the Bluetooth page lists paired devices.
+
+Then turn on **PocketHub controls** (same page; it opens Android's accessibility settings). With it on:
+
+- Hold **Select + Start** for half a second in any app or game to open the quick panel. Change or turn off the combo under **Quick panel combo**.
+- The recent apps key opens PocketHub's switcher.
+- **Sleep** turns the screen off, and PocketHub's lock screen shows when it wakes. A unlocks. Set Android's own screen lock to None, or its PIN or pattern still asks after PocketHub's.
+
+PocketHub controls reads button presses only (to spot the combo), never what is on screen, and stores nothing. Android keeps a few things to itself: switching Wi-Fi opens its small Wi-Fi panel over PocketHub, and pairing, display modes, date and time and app permissions open its own pages.
+
 ## Demo mode
 
 **Settings > Advanced > Demo & troubleshooting > Demo mode** simulates the PC flow with no network requests. Scenarios: already awake, waking then ready (about four seconds), and timeout (about six seconds). Use it to try Cancel and Retry, then turn it off for real use.

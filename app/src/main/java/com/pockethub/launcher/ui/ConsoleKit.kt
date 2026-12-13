@@ -392,6 +392,12 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
             .combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(horizontal = 12.dp, vertical = 12.dp)) {
             if (pinned) ConsoleIcon(ConsoleIcons.Star, if (focused && Console.look.fillsFocus) ink else p.secondary, 14.dp, Modifier.align(Alignment.TopEnd),
                 contentDescription = "Pinned")
+            // Unread notifications, from PocketHub's notification access.
+            val unread = LocalAppBadges.current[com.pockethub.launcher.platform.packageOf(app.component)] ?: 0
+            if (unread > 0) Box(Modifier.align(Alignment.TopStart).heightIn(min = 20.dp).widthIn(min = 20.dp).clip(Console.shapes.pill)
+                .background(p.accent).padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                Text(if (unread > 9) "9+" else unread.toString(), style = Console.type.micro, color = p.onAccent, maxLines = 1)
+            }
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 AppIcon(app, 60.dp, focused)
                 Spacer(Modifier.height(12.dp))
