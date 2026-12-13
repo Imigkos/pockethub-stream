@@ -42,6 +42,8 @@ class NetworkMonitor(private val context: Context) {
         }
         publish()
         val registered = runCatching { manager.registerDefaultNetworkCallback(callback) }.isSuccess
+        // Without callbacks this state would never change again, so assume online, as before the network was watched.
+        if (!registered) trySend(NetworkState())
         awaitClose { if (registered) runCatching { manager.unregisterNetworkCallback(callback) } }
     }.distinctUntilChanged()
 }
