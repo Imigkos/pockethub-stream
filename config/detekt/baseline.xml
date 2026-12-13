@@ -1,0 +1,8 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>InstanceOfCheckForException:GbaViewModel.kt$GbaViewModel$e is CancellationException</ID>
+    <ID>InstanceOfCheckForException:RommStore.kt$RommStore$e is CancellationException</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -1,0 +1,89 @@
+package com.pockethub.launcher.controller
+
+import com.pockethub.core.PcPower
+import com.pockethub.core.PcStatus
+import com.pockethub.core.Probe
+import com.pockethub.core.WakeEnvironment
+import com.pockethub.launcher.data.ApolloApp
+import com.pockethub.launcher.data.Credentials
+import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PlayLocation
+import kotlinx.coroutines.CompletableDeferred
+
+/** A live (not demo) setup with both play locations saved. */
+val liveSettings = HubSettings(demo = false, readinessUrl = "http://100.83.184.83:47989/serverinfo", upsnapUrl = "http://100.96.25.125:8091",
+    homeReadinessUrl = "http://192.168.1.100:47989/serverinfo", homeUpsnapUrl = "http://192.168.1.104:8091", deviceId = "apollo1")
+
+class FakeCredentials(private val upsnap: Map<String, String> = emptyMap(), private val bridge: String = "", private val update: String = "") : Credentials {
+    override fun upSnapToken(baseUrl: String): String = upsnap[baseUrl].orEmpty()
+    override fun bridgeToken(): String = bridge
+    override fun updateToken(): String = update
+}
+
+/** Apollo on one route: answers [ready], and becomes ready once woken when [wakes] is true. */
+class FakeEnvironment(var ready: Boolean = false, private val wakes: Boolean = true) : WakeEnvironment {
+    var probes = 0
+    var wakeRequests = 0
+    override suspend fun probe(): Probe { probes++; return Probe(ready, if (ready) "Streaming service responded" else "No answer") }
+    override suspend fun wake() { wakeRequests++; if (wakes) ready = true }
+}
+
+/** The network as the controllers see it, without a PC: a chosen route, an Apollo per route and a status per route. */
+class FakeLinks(var location: PlayLocation = PlayLocation.REMOTE) : PcLinks {
+    var routeChecks = 0
+    var routeFailure: Exception? = null
+    val environments = mutableMapOf<PlayLocation, FakeEnvironment>()
+    val statuses = mutableMapOf<PlayLocation, PcStatus>()
+    val statusReads = mutableListOf<PlayLocation>()
+    val activeProfiles = mutableListOf<HubSettings>()
+
+    override fun route(config: HubSettings, hostUuid: String?): suspend () -> PlayLocation = {
+        routeChecks++
+        routeFailure?.let { throw it }
+        location
+    }
+    override fun environment(active: HubSettings, hostUuid: String?): WakeEnvironment {
+        activeProfiles += active
+        return environments.getOrPut(active.location) { FakeEnvironment() }
+    }
+    override fun status(active: HubSettings, hostUuid: String?): suspend () -> PcStatus = {
+        statusReads += active.location
+        statuses[active.location] ?: PcStatus(PcPower.OFF, detail = "Off or asleep · reported by UpSnap")
+    }
+}
+
+/** Apollo's answers to a paired client. [gate], when set, holds every call until it completes. */
+class FakeHost : PcHost {
+    var runningApp: RunningApp? = null
+    var apps: List<ApolloApp>? = emptyList()
+    var failure: Exception? = null
+    var gate: CompletableDeferred<Unit>? = null
+    var runningChecks = 0
+    var libraryReads = 0
+    var quits = 0
+    var warmDrops = 0
+    val artFetched = mutableListOf<String>()
+
+    override suspend fun running(profile: HubSettings): RunningApp? {
+        runningChecks++
+        gate?.await()
+        failure?.let { throw it }
+        return runningApp
+    }
+    override suspend fun quitRunning(profile: HubSettings): Boolean {
+        gate?.await()
+        failure?.let { throw it }
+        quits++
+        runningApp = null
+        return true
+    }
+    override suspend fun library(profile: HubSettings, wantArt: (uuid: String?, name: String) -> Boolean): List<ApolloApp>? {
+        libraryReads++
+        gate?.await()
+        failure?.let { throw it }
+        return apps?.map { app ->
+            if (wantArt(app.uuid, app.name)) { artFetched += app.name; app.copy(art = "art:${app.name}".toByteArray()) } else app.copy(art = null)
+        }
+    }
+    override fun dropWarm() { warmDrops++ }
+}

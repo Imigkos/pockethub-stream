@@ -1,0 +1,64 @@
+package com.pockethub.launcher.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.pockethub.launcher.platform.AppHistory
+import com.pockethub.launcher.platform.AppShelf
+import com.pockethub.launcher.platform.PinnedOrder
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+
+private val Context.hubStore by preferencesDataStore("pocket_hub")
+
+/** PocketHub's preferences: settings (as one JSON document), pinned apps and their order, hidden and recent apps, and the app shelf. */
+class SettingsRepository(context: Context) {
+    private val store = context.hubStore
+    private val configKey = stringPreferencesKey("config")
+    private val pinsKey = stringSetPreferencesKey("pins")
+    private val recentKey = stringPreferencesKey("recent_apps")
+    private val pinOrderKey = stringPreferencesKey("pin_order")
+    private val hiddenKey = stringSetPreferencesKey("hidden_apps")
+    private val shelfKey = stringPreferencesKey("library_shelf")
+    val settings = store.data.map { HubSettings.fromJson(it[configKey]) }
+    val favorites = store.data.map { it[pinsKey] ?: emptySet() }
+    val recentApps = store.data.map { AppHistory.decode(it[recentKey]) }
+    val favoriteOrder = store.data.map { PinnedOrder.decode(it[pinOrderKey]) }
+    val hiddenApps = store.data.map { it[hiddenKey] ?: emptySet() }
+    val libraryShelf = store.data.map { AppShelf.restore(it[shelfKey]) }
+    suspend fun setLibraryShelf(shelf: AppShelf) { store.edit { it[shelfKey] = shelf.name } }
+    suspend fun stepLibraryShelf(direction: Int) { store.edit { it[shelfKey] = AppShelf.restore(it[shelfKey]).step(direction).name } }
+    suspend fun setAppHidden(component: String, hidden: Boolean) {
+        store.edit { prefs ->
+            val entries = (prefs[hiddenKey] ?: emptySet()).toMutableSet()
+            if (hidden) entries.add(component) else entries.remove(component)
+            prefs[hiddenKey] = entries
+        }
+    }
+    suspend fun restoreHiddenApps() { store.edit { it.remove(hiddenKey) } }
+    suspend fun recordLaunch(component: String) {
+        store.edit { prefs -> prefs[recentKey] = JSONArray(AppHistory.record(AppHistory.decode(prefs[recentKey]), component)).toString() }
+    }
+    suspend fun clearRecentApps() { store.edit { it.remove(recentKey) } }
+    suspend fun save(settings: HubSettings) { settings.validate(); store.edit { it[configKey] = settings.json() } }
+    suspend fun update(transform: (HubSettings) -> HubSettings) {
+        store.edit { prefs -> val next = transform(HubSettings.fromJson(prefs[configKey])); next.validate(); prefs[configKey] = next.json() }
+    }
+    suspend fun toggleFavorite(component: String, fallback: List<String> = emptyList()) {
+        store.edit { prefs ->
+            val previous = prefs[pinsKey] ?: emptySet()
+            val set = previous.toMutableSet()
+            val order = PinnedOrder.resolve(previous, PinnedOrder.decode(prefs[pinOrderKey]), fallback)
+            val added = set.add(component)
+            if (!added) set.remove(component)
+            prefs[pinsKey] = set
+            prefs[pinOrderKey] = JSONArray(if (added) order + component else order.filter { it != component }).toString()
+        }
+    }
+    suspend fun moveFavorite(component: String, direction: Int, all: List<String>, hidden: Set<String>) {
+        store.edit { prefs -> prefs[pinOrderKey] = JSONArray(PinnedOrder.moveVisible(prefs[pinsKey] ?: emptySet(), PinnedOrder.decode(prefs[pinOrderKey]), all, hidden, component, direction)).toString() }
+    }
+    suspend fun resetFavoriteOrder() { store.edit { it.remove(pinOrderKey) } }
+}
