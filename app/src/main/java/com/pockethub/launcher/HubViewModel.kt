@@ -122,6 +122,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val pcRunning = running.state
     private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO)
     val pcLibrary = pcGames.state
+    private val plays = com.pockethub.launcher.platform.PlayStats.get(application)
+    /** Playtime and last played per game, from this handheld. */
+    val playRecords = plays.records
     /** Decoded box art, shared by the Home card and the game list. Apollo's covers are large, so the budget is too. */
     val pcArtwork = ArtworkMemory(20 * 1024 * 1024)
     private val power = PcPowerController(viewModelScope, notices, vault, links, route, settings, game, network, wakeBusy = { wake.state.value.busy })
@@ -207,7 +210,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun playPcGame(pcGame: PcGame) {
         val config = settings.value
         val (target, card) = LaunchController.target(pcGame, game.value, config.demo, ::pcImage)
-        if (!config.demo && !pcGame.desktop) pcGames.played(pcGame)
+        if (!config.demo && !pcGame.desktop) { pcGames.played(pcGame); plays.start(com.pockethub.launcher.data.PlayLog.pcKey(pcGame.id)) }
         launcher.play(true, target, card)
     }
     /**

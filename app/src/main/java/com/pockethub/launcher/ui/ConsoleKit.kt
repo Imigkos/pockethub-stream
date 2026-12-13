@@ -556,6 +556,22 @@ internal fun EmptyState(icon: ImageVector, title: String, body: String, modifier
     }
 }
 
+/**
+ * A strip under a page's header for a server that can't be reached: what is shown instead, and Retry.
+ * Retry is a normal focusable button, so the controller reaches it with up from the grid.
+ */
+@Composable
+internal fun OfflineBanner(message: String, retry: () -> Unit, modifier: Modifier = Modifier, retrying: Boolean = false) {
+    val p = Console.palette
+    Row(modifier.fillMaxWidth().clip(Console.shapes.small).background(p.warning.copy(alpha = 0.12f)).padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ConsoleIcon(ConsoleIcons.Signal, p.warning, 18.dp)
+        Text(message, style = Console.type.caption, color = p.foreground, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f))
+        ConsoleControl(if (retrying) "Retrying…" else "Retry", retry, Modifier.testTag("offline-retry"), enabled = !retrying, icon = ConsoleIcons.Refresh)
+    }
+}
+
 /** A small count or tag beside a title. */
 @Composable
 internal fun Tag(text: String, modifier: Modifier = Modifier, tone: Color = Console.palette.secondary, solid: Boolean = false) {

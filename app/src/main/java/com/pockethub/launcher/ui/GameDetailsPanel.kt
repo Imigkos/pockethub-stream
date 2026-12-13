@@ -23,23 +23,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pockethub.launcher.GbaViewModel
+import com.pockethub.launcher.data.PlayLog
 import com.pockethub.launcher.platform.GameEntry
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun GameDetailsPanel(entry: GameEntry, model: GbaViewModel, primary: String, busy: Boolean, play: () -> Unit, more: () -> Unit, modifier: Modifier) {
-    GamePreview(entry.title, entry.local != null, gameFacts(entry), entry.remote?.summary, primary, busy, play, more, modifier) { art ->
+    GamePreview(entry.title, entry.local != null, gameFacts(entry, model), entry.remote?.summary, primary, busy, play, more, modifier) { art ->
         GameArtwork(entry, model, art, screenshot = entry.remote?.screenshot?.isNotBlank() == true, scale = ContentScale.Fit)
     }
 }
 
-/** Console, year, genres and size, as far as they are known. */
+/** Console, year, genres and size, as far as they are known, then when and how long it was played from here. */
 @Composable
-private fun gameFacts(entry: GameEntry): List<String> {
+private fun gameFacts(entry: GameEntry, model: GbaViewModel): List<String> {
     val context = LocalContext.current
+    val plays by model.playRecords.collectAsStateWithLifecycle()
+    val record = entry.local?.let { plays[PlayLog.romKey(it.platformSlug, it.documentId)] }
     val size = (entry.local?.size ?: entry.remote?.size ?: 0).takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
-    return listOfNotNull(entry.platformSlug.uppercase(), entry.remote?.year?.takeIf { it.isNotBlank() }, entry.remote?.genres?.takeIf { it.isNotBlank() }, size)
+    val played = record?.lastPlayed?.takeIf { it > 0 }?.let { "Played ${java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it))}" }
+    return listOfNotNull(entry.platformSlug.uppercase(), entry.remote?.year?.takeIf { it.isNotBlank() }, entry.remote?.genres?.takeIf { it.isNotBlank() }, size,
+        played, record?.playtime?.let(PlayLog::formatPlaytime)?.let { "$it played" })
 }
 
 @Composable
@@ -56,7 +62,7 @@ internal fun FullGameDetails(entry: GameEntry, model: GbaViewModel, dismiss: () 
     }, title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll).testTag("full-game-details"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val p = Console.palette
-            Text(gameFacts(entry).joinToString("  ·  "), style = Console.type.caption, color = p.secondary)
+            Text(gameFacts(entry, model).joinToString("  ·  "), style = Console.type.caption, color = p.secondary)
             if (entry.remote?.screenshot?.isNotBlank() == true) GameArtwork(entry, model, Modifier.fillMaxWidth().aspectRatio(1.5f), screenshot = true)
             entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, style = Console.type.body, color = p.foreground) }
             if (entry.remote != null && !entry.remote.canDownload && entry.local == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

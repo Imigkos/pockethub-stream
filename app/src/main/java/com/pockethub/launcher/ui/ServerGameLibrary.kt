@@ -54,6 +54,10 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     listState: LazyListState = rememberLazyListState(), onModalChanged: (Boolean) -> Unit = {}, focusRequest: Int = 0) {
     val state by model.state.collectAsStateWithLifecycle()
     val transfer by model.transfer.collectAsStateWithLifecycle()
+    // Offline, saved catalogue games can be browsed but not downloaded.
+    val onlineFlow = remember(model) { model.server.map { it.online }.distinctUntilChanged() }
+    val initiallyOnline = remember(model) { model.server.value.online }
+    val online by onlineFlow.collectAsStateWithLifecycle(initiallyOnline)
     var actions by remember { mutableStateOf<String?>(null) }
     var remove by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<String?>(null) }
@@ -71,7 +75,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     }
     fun activate(entry: GameEntry) {
         if (state.busy) return
-        if (entry.local == null && entry.remote?.canDownload != true) actions = entry.key
+        if (entry.local == null && (entry.remote?.canDownload != true || !online)) actions = entry.key
         else if (model.core(entry.platformSlug).isBlank()) onSettings()
         else if (entry.local != null) model.play(entry.local)
         else if (state.folder == null || state.legacyFolder) onSettings()
@@ -98,7 +102,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
                 }
             }
             GameDetailsPanel(current, model,
-                if (current.local == null && current.remote?.canDownload != true) "Details" else if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else "Download & play",
+                if (current.local == null && (current.remote?.canDownload != true || !online)) "Details" else if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else "Download & play",
                 state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.66f).fillMaxHeight().padding(vertical = 10.dp))
         }
         val p = Console.palette
@@ -121,7 +125,7 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
             HubButton(if (entry.favorite) "Unfavorite" else "Favorite", { model.favorite(entry) }, wide, enabled = !state.busy,
                 icon = if (entry.favorite) ConsoleIcons.StarOutline else ConsoleIcons.Star)
             if (entry.local == null && entry.remote != null) HubButton("Download only", { actions = null; model.download(entry, false) }, wide,
-                enabled = !state.busy && entry.remote.canDownload && state.folder != null && !state.legacyFolder, icon = ConsoleIcons.Download)
+                enabled = !state.busy && online && entry.remote.canDownload && state.folder != null && !state.legacyFolder, icon = ConsoleIcons.Download)
             if (entry.owned) HubButton("Remove download", { remove = true }, wide, enabled = !state.busy, icon = ConsoleIcons.Trash)
             HubButton("Emulation settings", { actions = null; onSettings() }, wide, icon = ConsoleIcons.Settings)
         }

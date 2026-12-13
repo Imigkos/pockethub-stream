@@ -10,6 +10,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Stream presets.** Home Wi-Fi and Remote presets for resolution, frame rate and bitrate; Auto picks one from the route the PC was found on (home network or Tailscale).
 - **Per-game quick settings.** Resolution, frame rate and bitrate under Play on a game's page, kept per game and per route, with Reset.
 - **Compact stream stats** with a weak-connection hint.
+- **PC games search, sort and playtime.** Search and sort the PC games list, see playtime on a game's page, and keep browsing the saved list offline with Retry.
 
 ## PocketHub Stream 0.3 (unreleased)
 

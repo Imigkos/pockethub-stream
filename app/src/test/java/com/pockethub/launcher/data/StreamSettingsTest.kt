@@ -21,7 +21,9 @@ class StreamSettingsTest {
 
     @Test fun olderSettingsAndUnknownValuesFallBackToDefaults() {
         val old = HubSettings.fromJson("""{"demo":false,"theme":"NEON"}""")
-        assertEquals(HubSettings(demo = false, theme = ConsoleTheme.NEON), old)
+        // Saved before presets: the Remote preset starts as the values in use (here the Home defaults).
+        val expected = HubSettings(demo = false, theme = ConsoleTheme.NEON)
+        assertEquals(expected.withPreset(PlayLocation.REMOTE, expected.preset(PlayLocation.HOME)), old)
         val odd = HubSettings.fromJson("""{"streamResolution":"99999x1","streamFps":7,"streamBitrateMbps":999,"streamCodec":"vp9"}""")
         assertEquals(HubSettings().streamResolution, odd.streamResolution)
         assertEquals(60, odd.streamFps)
