@@ -1,0 +1,119 @@
+package com.pockethub.launcher.ui
+
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+
+/*
+ * Type voices. Every theme writes with one of five voices; screens ask for a role (display, title,
+ * label...) and never for a family or a size, so a theme can change how the whole console reads.
+ * The scale is tuned for a 7" 1080p screen held at arm's length: nothing a player must read is
+ * smaller than 11sp, and body text sits at 14sp.
+ */
+
+@Immutable
+internal data class ConsoleType(
+    /** The one big name on a page: the focused game, a hero action. */
+    val display: TextStyle,
+    /** Page and dialog titles. */
+    val title: TextStyle,
+    /** Card and section headings. */
+    val heading: TextStyle,
+    /** Buttons, rows, chips: anything you act on. */
+    val label: TextStyle,
+    /** Running text and descriptions. */
+    val body: TextStyle,
+    /** Supporting lines under a label. */
+    val caption: TextStyle,
+    /** Counters, tags and hints. Never smaller than 11sp. */
+    val micro: TextStyle,
+    /** Clock, battery and counts: figures that change without making text jump. */
+    val numeral: TextStyle,
+    /** The same voice for stock Material components. */
+    val material: Typography,
+)
+
+private fun style(family: FontFamily, weight: FontWeight, size: Float, line: Float, tracking: TextUnit = 0.sp, features: String? = null) =
+    TextStyle(fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking,
+        fontFeatureSettings = features)
+
+private fun typography(type: ConsoleTypeCore): Typography = Typography(
+    displayLarge = type.display, displayMedium = type.display, displaySmall = type.title,
+    headlineLarge = type.title, headlineMedium = type.title, headlineSmall = type.heading,
+    titleLarge = type.heading, titleMedium = type.label, titleSmall = type.label,
+    bodyLarge = type.body, bodyMedium = type.body, bodySmall = type.caption,
+    labelLarge = type.label, labelMedium = type.caption, labelSmall = type.micro,
+)
+
+private class ConsoleTypeCore(val display: TextStyle, val title: TextStyle, val heading: TextStyle, val label: TextStyle, val body: TextStyle,
+    val caption: TextStyle, val micro: TextStyle, val numeral: TextStyle) {
+    fun build() = ConsoleType(display, title, heading, label, body, caption, micro, numeral, typography(this))
+}
+
+internal fun consoleType(voice: TypeVoice): ConsoleType {
+    val sans = ConsoleFonts.barlow
+    val narrow = ConsoleFonts.barlowCondensed
+    val mono = FontFamily.Monospace
+    return when (voice) {
+        TypeVoice.SIGNAGE -> ConsoleTypeCore(
+            display = style(narrow, FontWeight.SemiBold, 46f, 50f, (-0.01).em),
+            title = style(narrow, FontWeight.SemiBold, 30f, 34f),
+            heading = style(sans, FontWeight.SemiBold, 20f, 25f),
+            label = style(sans, FontWeight.SemiBold, 15f, 20f),
+            body = style(sans, FontWeight.Normal, 14f, 20f),
+            caption = style(sans, FontWeight.Medium, 12.5f, 17f),
+            micro = style(sans, FontWeight.SemiBold, 11f, 14f, 0.02.em),
+            numeral = style(narrow, FontWeight.SemiBold, 15f, 18f, features = "tnum"),
+        ).build()
+        // Bold condensed with open tracking, the voice of scoreboards and arcade marquees.
+        TypeVoice.ARCADE -> ConsoleTypeCore(
+            display = style(narrow, FontWeight.Bold, 48f, 50f, 0.02.em),
+            title = style(narrow, FontWeight.Bold, 31f, 34f, 0.03.em),
+            heading = style(narrow, FontWeight.SemiBold, 22f, 26f, 0.02.em),
+            label = style(sans, FontWeight.SemiBold, 15f, 20f, 0.01.em),
+            body = style(sans, FontWeight.Normal, 14f, 20f),
+            caption = style(sans, FontWeight.Medium, 12.5f, 17f, 0.01.em),
+            micro = style(sans, FontWeight.Bold, 11f, 14f, 0.06.em),
+            numeral = style(narrow, FontWeight.Bold, 15f, 18f, 0.02.em, "tnum"),
+        ).build()
+        TypeVoice.SOFT -> ConsoleTypeCore(
+            display = style(ConsoleFonts.nunito, FontWeight.ExtraBold, 42f, 48f, (-0.01).em),
+            title = style(ConsoleFonts.nunito, FontWeight.ExtraBold, 28f, 34f),
+            heading = style(ConsoleFonts.nunito, FontWeight.Bold, 20f, 26f),
+            label = style(ConsoleFonts.nunito, FontWeight.Bold, 15f, 20f),
+            body = style(ConsoleFonts.nunito, FontWeight.Normal, 14f, 20f),
+            caption = style(ConsoleFonts.nunito, FontWeight.SemiBold, 12.5f, 17f),
+            micro = style(ConsoleFonts.nunito, FontWeight.Bold, 11f, 14f, 0.02.em),
+            numeral = style(ConsoleFonts.nunito, FontWeight.ExtraBold, 15f, 18f, features = "tnum"),
+        ).build()
+        // VT323 is a bitmap face drawn small, so its sizes run about a third larger than the others.
+        TypeVoice.TERMINAL -> ConsoleTypeCore(
+            display = style(ConsoleFonts.vt323, FontWeight.Normal, 60f, 56f),
+            title = style(ConsoleFonts.vt323, FontWeight.Normal, 40f, 40f),
+            heading = style(ConsoleFonts.vt323, FontWeight.Normal, 28f, 28f),
+            label = style(mono, FontWeight.Bold, 14f, 20f),
+            body = style(mono, FontWeight.Normal, 13.5f, 20f),
+            caption = style(mono, FontWeight.Normal, 12f, 17f),
+            micro = style(mono, FontWeight.Bold, 11f, 14f),
+            numeral = style(ConsoleFonts.vt323, FontWeight.Normal, 21f, 20f),
+        ).build()
+        TypeVoice.LCD -> ConsoleTypeCore(
+            display = style(ConsoleFonts.pixelify, FontWeight.SemiBold, 40f, 46f),
+            title = style(ConsoleFonts.pixelify, FontWeight.SemiBold, 27f, 32f),
+            heading = style(ConsoleFonts.pixelify, FontWeight.Normal, 20f, 25f),
+            label = style(mono, FontWeight.Bold, 14f, 20f),
+            body = style(mono, FontWeight.Normal, 13.5f, 20f),
+            caption = style(mono, FontWeight.Normal, 12f, 17f),
+            micro = style(mono, FontWeight.Bold, 11f, 14f),
+            numeral = style(ConsoleFonts.pixelify, FontWeight.SemiBold, 15f, 18f),
+        ).build()
+    }
+}
+
+internal val LocalConsoleType = staticCompositionLocalOf { consoleType(TypeVoice.SIGNAGE) }

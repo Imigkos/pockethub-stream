@@ -146,7 +146,10 @@ fun HubApp(model: HubViewModel) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize()) {
                 ConsoleBackdrop(wallpaper, config.artworkDimPercent)
-                val header = @Composable { ConsoleHeader(update.release != null, { overlay = Overlay.Quick }, { openSettings() }) }
+                val header = @Composable {
+                    StatusBar(page == Page.HOME, { ConsoleClock() }, { BatteryIndicator() }, { overlay = Overlay.Quick }, { openSettings() },
+                        update.release != null)
+                }
                 // Going deeper slides in from the right, coming back from the left; Home rises into place.
                 val lastDepth = remember { intArrayOf(page.depth) }
                 val direction = remember(page) { (page.depth - lastDepth[0]).sign.also { lastDepth[0] = page.depth } }
@@ -154,10 +157,16 @@ fun HubApp(model: HubViewModel) {
                     if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart)
                     else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (page != Page.EMULATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { header() }
+                        if (page != Page.EMULATION) header()
                         val body = Modifier.weight(1f).fillMaxWidth()
                         when (page) {
                             Page.HOME -> {
+                                // A glimpse of the app library: pinned apps, then recent ones, then the rest.
+                                val appsBay = remember(orderedPins, recentApps, libraryApps) {
+                                    val byComponent = libraryApps.associateBy { it.component }
+                                    val glimpse = (orderedPins + recentApps.mapNotNull(byComponent::get) + libraryApps).distinctBy { it.component }.take(12)
+                                    AppsBay(glimpse, libraryApps.size)
+                                }
                                 val library = pcLibrary.library?.takeIf { it.count > 0 }
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive, library != null)
                                 val hero = library?.let { lib ->
@@ -182,7 +191,7 @@ fun HubApp(model: HubViewModel) {
                                 }, onContinue = { played ->
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
                                 }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = runningHero ?: hero, artwork = model.pcArtwork,
-                                    onQuit = if (running != null) model::quitRunning else null)
+                                    onQuit = if (running != null) model::quitRunning else null, apps = appsBay)
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
@@ -266,18 +275,7 @@ private fun IdleHint(page: Page, inputs: Flow<Unit>) {
         Page.SETTINGS -> emptyList()
     }
     AnimatedVisibility(visible, enter = fadeIn(tween(400)), exit = fadeOut(tween(400))) {
-        // Drawn like Settings' legend: button glyphs on a quiet pill, read out as one sentence.
-        Row(Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(14.dp)).background(Ink.copy(alpha = 0.6f))
-            .padding(horizontal = 14.dp, vertical = 6.dp)
-            .clearAndSetSemantics { contentDescription = hints.joinToString(", ") { (button, action) -> "$button $action" } },
-            horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            hints.forEach { (button, action) ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ButtonGlyph(button)
-                    Text(action, color = Muted, fontSize = 12.sp)
-                }
-            }
-        }
+        HintCapsule(hints, Modifier.padding(bottom = 12.dp))
     }
 }
 
@@ -290,16 +288,6 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
         val middle = if (wallpaper == null) 0.1f else artworkDimPercent / 100f
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             listOf(p.background.copy(alpha = 0.85f), p.background.copy(alpha = middle), p.background.copy(alpha = 0.92f)))))
-    }
-}
-
-@Composable
-private fun ConsoleHeader(hasUpdate: Boolean, quick: () -> Unit, settings: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        ConsoleClock(Modifier.padding(end = 8.dp))
-        BatteryIndicator()
-        ChromeButton("menu", "Quick menu", quick)
-        ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
     }
 }
 
@@ -339,8 +327,14 @@ private fun ToastBar(toast: Toast?, dismiss: (Long) -> Unit, modifier: Modifier)
     AnimatedVisibility(toast != null, modifier.padding(bottom = 18.dp),
         enter = if (reduced) EnterTransition.None else fadeIn(tween(160)) + slideInVertically(snappy<IntOffset>()) { it / 2 },
         exit = if (reduced) ExitTransition.None else fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 3 }) {
-        Text(last[0]?.text.orEmpty(), Modifier.widthIn(max = 520.dp).clip(RoundedCornerShape(14.dp)).background(Panel)
-            .border(1.dp, Second.copy(alpha = 0.45f), RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 11.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite }, color = Cream, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val p = Console.palette
+        Row(Modifier.widthIn(max = 560.dp).panel(Console.shapes.pill, p.surface, p.secondary.copy(alpha = 0.45f))
+            .padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(26.dp).clip(Console.shapes.pill).background(p.secondary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                ConsoleIcon(ConsoleIcons.Check, p.secondary, 16.dp)
+            }
+            Text(last[0]?.text.orEmpty(), style = Console.type.label.copy(fontSize = 14.sp), color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

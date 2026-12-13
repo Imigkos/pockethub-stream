@@ -227,4 +227,60 @@
     <style name="PocketHubStream.VOLT" parent="StreamTheme">
         <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.VOLT</item>
     </style>
+    <style name="PocketHubStreamDialog.PRISM" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FF8EF6FF</item>
+        <item name="android:colorPrimary">#FF8EF6FF</item>
+        <item name="android:colorBackground">#FF181824</item>
+        <item name="android:textColorPrimary">#FFF5F5FB</item>
+        <item name="android:textColorSecondary">#FFA9A9C0</item>
+        <item name="android:textColorAlertDialogListItem">#FFF5F5FB</item>
+        <item name="android:colorControlActivated">#FF8EF6FF</item>
+        <item name="android:colorControlHighlight">#408EF6FF</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.PRISM" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.PRISM</item>
+    </style>
+    <style name="PocketHubStreamDialog.BLUEPRINT" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFFFE27A</item>
+        <item name="android:colorPrimary">#FFFFE27A</item>
+        <item name="android:colorBackground">#FF184479</item>
+        <item name="android:textColorPrimary">#FFF4F8FF</item>
+        <item name="android:textColorSecondary">#FFB4C8E6</item>
+        <item name="android:textColorAlertDialogListItem">#FFF4F8FF</item>
+        <item name="android:colorControlActivated">#FFFFE27A</item>
+        <item name="android:colorControlHighlight">#40FFE27A</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.BLUEPRINT" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.BLUEPRINT</item>
+    </style>
+    <style name="PocketHubStreamDialog.CARTRIDGE" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#FF4B2A86</item>
+        <item name="android:colorPrimary">#FF4B2A86</item>
+        <item name="android:colorBackground">#FFECEAE5</item>
+        <item name="android:textColorPrimary">#FF1D1B21</item>
+        <item name="android:textColorSecondary">#FF55515C</item>
+        <item name="android:textColorAlertDialogListItem">#FF1D1B21</item>
+        <item name="android:colorControlActivated">#FF4B2A86</item>
+        <item name="android:colorControlHighlight">#404B2A86</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.CARTRIDGE" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.CARTRIDGE</item>
+    </style>
+    <style name="PocketHubStreamDialog.AURORA" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFC3A8FF</item>
+        <item name="android:colorPrimary">#FFC3A8FF</item>
+        <item name="android:colorBackground">#FF111D2C</item>
+        <item name="android:textColorPrimary">#FFEEF5FF</item>
+        <item name="android:textColorSecondary">#FFA2B4CA</item>
+        <item name="android:textColorAlertDialogListItem">#FFEEF5FF</item>
+        <item name="android:colorControlActivated">#FFC3A8FF</item>
+        <item name="android:colorControlHighlight">#40C3A8FF</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.AURORA" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.AURORA</item>
+    </style>
 </resources>

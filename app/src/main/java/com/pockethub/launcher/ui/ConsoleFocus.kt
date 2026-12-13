@@ -1,0 +1,209 @@
+package com.pockethub.launcher.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+
+/*
+ * The cursor. Whatever has focus is the brightest thing on screen: each theme marks it in its own
+ * way (a glowing ring, closing brackets, a running rainbow, inverse video, a block frame or an ink
+ * outline), and the focused element lifts above its neighbours. Only the focused element draws
+ * anything, so a page full of tiles costs nothing while it sits still.
+ */
+
+/**
+ * Marks this element as the cursor target when [focused]. Put it before clip and background so the
+ * halo can draw outside the element's bounds. [shape] should match the element's own shape.
+ */
+internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Boolean = false, lift: Boolean = true, gap: Dp = 3.dp): Modifier =
+    composed {
+        val look = LocalConsoleLook.current
+        val reduced = LocalReducedMotion.current
+        val outlineShape = shape ?: LocalConsoleShapes.current.medium
+        val progress by animateFloatAsState(if (focused) 1f else 0f, if (reduced) snap() else snappy(), label = "cursor")
+        val press by animateFloatAsState(if (pressed) 1f else 0f, if (reduced) snap() else tween(90), label = "press")
+        val spin = remember { Animatable(0f) }
+        if (look.focus == FocusStyle.PRISM) LaunchedEffect(focused, reduced) {
+            if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(1100, easing = Emphasized)) }
+        }
+        val grow = if (!lift) 0f else when (look.focus) {
+            FocusStyle.GLOW, FocusStyle.PRISM -> 0.04f
+            FocusStyle.INK -> 0.03f
+            FocusStyle.BRACKETS -> 0.02f
+            FocusStyle.INVERT, FocusStyle.BLOCK -> 0f
+        }
+        val rise = if (!lift) 0.dp else when (look.focus) {
+            FocusStyle.BLOCK -> 2.dp
+            FocusStyle.INK -> 3.dp
+            else -> 0.dp
+        }
+        zIndex(if (focused) 1f else 0f)
+            .graphicsLayer {
+                val t = progress
+                val s = (1f + grow * t) * (1f - 0.03f * press)
+                scaleX = s
+                scaleY = s
+                translationY = -rise.toPx() * t
+                if (look.focus == FocusStyle.INK && lift) {
+                    this.shape = outlineShape
+                    shadowElevation = 10.dp.toPx() * t.coerceIn(0f, 1f)
+                    clip = false
+                }
+            }
+            .drawWithCache {
+                val inset = gap.toPx()
+                val ring = outlineShape.createOutline(Size(size.width + 2 * inset, size.height + 2 * inset), layoutDirection, this)
+                onDrawBehind {
+                    val t = progress.coerceIn(0f, 1f)
+                    if (t > 0.01f) drawCursor(look, ring, outlineShape, t, spin.value, gap.toPx())
+                }
+            }
+    }
+
+private fun DrawScope.around(inset: Float, block: DrawScope.() -> Unit) = translate(-inset, -inset, block)
+
+/** The hues the prism cursor runs through, soft enough to sit beside text. */
+private val PrismHues = listOf(0xFF8EF6FF, 0xFF8EA8FF, 0xFFC68EFF, 0xFFFF8AD8, 0xFFFFB38A, 0xFFF6F08E, 0xFF8EFFB4, 0xFF8EF6FF).map(::Color)
+
+/** The prism's colour at [x] turns around the ring, wrapping. */
+private fun prismHue(x: Float): Color {
+    val n = PrismHues.size - 1
+    val pos = ((x % 1f) + 1f) % 1f * n
+    val i = pos.toInt().coerceAtMost(n - 1)
+    return lerp(PrismHues[i], PrismHues[i + 1], pos - i)
+}
+
+private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape, t: Float, spin: Float, gap: Float) {
+    val p = look.palette
+    when (look.focus) {
+        FocusStyle.GLOW -> around(gap) {
+            // A bloom faked with widening, fading strokes: cheap, and identical on every renderer.
+            drawOutline(ring, p.accent.copy(alpha = 0.03f * t), style = Stroke(26.dp.toPx()))
+            drawOutline(ring, p.accent.copy(alpha = 0.06f * t), style = Stroke(16.dp.toPx()))
+            drawOutline(ring, p.accent.copy(alpha = 0.14f * t), style = Stroke(8.dp.toPx()))
+            drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(2.5f.dp.toPx()))
+        }
+        FocusStyle.PRISM -> around(gap) {
+            val centre = Offset(size.width / 2 + gap, size.height / 2 + gap)
+            // Sampled finely so the colours can turn smoothly without rotating the shape itself.
+            val stops = Array(25) { k -> (k / 24f) to prismHue(k / 24f - spin) }
+            val brush = Brush.sweepGradient(*stops, center = centre)
+            drawOutline(ring, brush, alpha = 0.05f * t, style = Stroke(20.dp.toPx()))
+            drawOutline(ring, brush, alpha = 0.16f * t, style = Stroke(8.dp.toPx()))
+            drawOutline(ring, brush, alpha = t, style = Stroke(3.dp.toPx()))
+        }
+        FocusStyle.BRACKETS -> {
+            // Crop marks that close in on the target as it lands.
+            val g = 11.dp.toPx() + (gap - 11.dp.toPx()) * t
+            val arm = (minOf(size.width, size.height) * 0.22f).coerceIn(10.dp.toPx(), 24.dp.toPx())
+            val stroke = Stroke(3.dp.toPx(), cap = StrokeCap.Square)
+            val l = -g
+            val top = -g
+            val r = size.width + g
+            val b = size.height + g
+            val marks = Path().apply {
+                moveTo(l, top + arm); lineTo(l, top); lineTo(l + arm, top)
+                moveTo(r - arm, top); lineTo(r, top); lineTo(r, top + arm)
+                moveTo(r, b - arm); lineTo(r, b); lineTo(r - arm, b)
+                moveTo(l + arm, b); lineTo(l, b); lineTo(l, b - arm)
+            }
+            around(gap) { drawOutline(ring, p.accent.copy(alpha = 0.32f * t), style = Stroke(1.dp.toPx())) }
+            drawPath(marks, p.accent.copy(alpha = 0.10f * t), style = Stroke(9.dp.toPx(), cap = StrokeCap.Square))
+            drawPath(marks, p.accent.copy(alpha = t), style = stroke)
+        }
+        FocusStyle.INVERT -> around(gap) {
+            drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(2.dp.toPx()))
+        }
+        FocusStyle.BLOCK -> {
+            val off = 4.dp.toPx() * t
+            around(gap) {
+                translate(off, off) { drawOutline(ring, p.accent.copy(alpha = 0.30f * t)) }
+                drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(3.dp.toPx()))
+            }
+        }
+        FocusStyle.INK -> around(gap) {
+            drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(2.dp.toPx()))
+        }
+    }
+}
+
+/**
+ * The fill for something you act on. Under an inverse-video cursor the focused item fills with the
+ * accent; elsewhere it takes a faint wash of the accent over [base].
+ */
+@Composable
+internal fun actionFill(focused: Boolean, base: Color = Console.palette.raised): Color {
+    val look = Console.look
+    val p = look.palette
+    val target = when {
+        !focused -> base
+        look.focus == FocusStyle.INVERT -> p.accent
+        look.focus == FocusStyle.INK -> if (p.light) p.surface else base.blend(p.foreground, 0.06f)
+        p.light -> base.blend(p.accent, 0.10f)
+        else -> base.blend(p.accent, 0.14f)
+    }
+    return animateColorAsState(target, if (Console.reducedMotion) snap() else tween(140), label = "fill").value
+}
+
+/** Text and icon colour that stays legible on [actionFill]. */
+@Composable
+internal fun actionContent(focused: Boolean, base: Color = Console.palette.foreground): Color {
+    val look = Console.look
+    val target = if (focused && look.focus == FocusStyle.INVERT) look.palette.background else base
+    return animateColorAsState(target, if (Console.reducedMotion) snap() else tween(140), label = "content").value
+}
+
+/** Whether the theme marks focus by filling, so secondary text must follow the content colour too. */
+internal val ConsoleLook.fillsFocus: Boolean get() = focus == FocusStyle.INVERT
+
+/**
+ * A band of light that crosses the element once when it gains focus, like light catching a cartridge
+ * label. Apply after clip. Pixel and terminal themes skip it: their screens have no gloss.
+ */
+internal fun Modifier.sheen(focused: Boolean): Modifier = composed {
+    val look = LocalConsoleLook.current
+    val reduced = LocalReducedMotion.current
+    val enabled = !reduced && look.voice != TypeVoice.TERMINAL && look.voice != TypeVoice.LCD
+    val sweep = remember { Animatable(1f) }
+    LaunchedEffect(focused, enabled) {
+        if (focused && enabled) { sweep.snapTo(0f); sweep.animateTo(1f, tween(760, delayMillis = 90, easing = LinearEasing)) } else sweep.snapTo(1f)
+    }
+    drawWithContent {
+        drawContent()
+        val v = sweep.value
+        if (v in 0.001f..0.999f) {
+            val span = size.width + size.height
+            val x = -size.height + span * v
+            drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.22f), Color.Transparent),
+                start = Offset(x, 0f), end = Offset(x + size.height * 0.6f, size.height)))
+        }
+    }
+}

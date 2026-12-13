@@ -28,7 +28,8 @@ private val Context.hubStore by preferencesDataStore("pocket_hub")
 enum class WakeBackend { UPSNAP, BRIDGE }
 enum class PlayLocation { HOME, REMOTE }
 /** Stored by name, so new themes are appended and an unknown name falls back to Midnight. */
-enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER, AMOLED, NEON, PHOSPHOR, DOT_MATRIX, PAPER, SAKURA, MOSS, ABYSS, SUNSET, CRIMSON, GRAPE, MOCHA, VOLT }
+enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER, AMOLED, NEON, PHOSPHOR, DOT_MATRIX, PAPER, SAKURA, MOSS, ABYSS, SUNSET, CRIMSON, GRAPE, MOCHA, VOLT,
+    PRISM, BLUEPRINT, CARTRIDGE, AURORA }
 data class HubSettings(
     val demo: Boolean = true,
     val scenario: DemoScenario = DemoScenario.WAKING,

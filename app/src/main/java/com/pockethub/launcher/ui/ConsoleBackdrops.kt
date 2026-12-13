@@ -1,0 +1,210 @@
+package com.pockethub.launcher.ui
+
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.sin
+
+/*
+ * Backdrops: the scenery behind the pages when no background image is set. Every layer is faint and
+ * still, so the pages read first and an idle screen costs nothing. Positions are fixed fractions of
+ * the screen so a scene never shifts between visits.
+ */
+
+/** The theme's backdrop when no background image is set. */
+internal fun DrawScope.drawBackdrop(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    fun glow(alpha: Float = 0.16f) {
+        drawCircle(p.glow.copy(alpha = alpha), w * 0.5f, Offset(w * 0.70f, h * 0.4f))
+        drawCircle(p.accent.copy(alpha = 0.035f), w * 0.28f, Offset(w * 0.80f, h * 0.80f))
+    }
+    when (p.backdrop) {
+        Backdrop.NONE -> Unit
+        Backdrop.GLOW -> glow()
+        Backdrop.GRID -> {
+            // A synthwave floor: rails run to a vanishing point, rungs close up towards the horizon.
+            val horizon = h * 0.56f
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, p.glow.copy(alpha = 0.32f)), h * 0.15f, horizon), Offset(0f, h * 0.15f), Size(w, horizon - h * 0.15f))
+            val line = p.accent.copy(alpha = 0.22f)
+            val stroke = 1.dp.toPx()
+            for (i in -14..14) drawLine(line, Offset(w / 2 + i * w * 0.012f, horizon), Offset(w / 2 + i * w * 0.14f, h), stroke)
+            for (k in 1..12) { val t = k / 12f; val y = horizon + (h - horizon) * t * t; drawLine(line, Offset(0f, y), Offset(w, y), stroke) }
+            drawLine(p.secondary.copy(alpha = 0.55f), Offset(0f, horizon), Offset(w, horizon), 1.5f * stroke)
+        }
+        Backdrop.SCANLINES -> {
+            glow(0.14f)
+            val gap = 3.dp.toPx()
+            val line = p.accent.copy(alpha = 0.035f)
+            var y = 0f
+            while (y < h) { drawLine(line, Offset(0f, y), Offset(w, y), gap / 3); y += gap }
+            // The tube's dark corners.
+            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), Offset(w / 2, h / 2), max(w, h) * 0.72f))
+        }
+        Backdrop.PIXELS -> {
+            glow(0.22f)
+            val gap = 4.dp.toPx()
+            val line = p.foreground.copy(alpha = 0.04f)
+            var x = 0f
+            while (x < w) { drawLine(line, Offset(x, 0f), Offset(x, h), 1f); x += gap }
+            var y = 0f
+            while (y < h) { drawLine(line, Offset(0f, y), Offset(w, y), 1f); y += gap }
+        }
+        Backdrop.WAVES -> {
+            glow(0.12f)
+            for (i in 0..2) {
+                val base = h * (0.52f + i * 0.13f)
+                val amp = h * 0.035f * (1 + i * 0.4f)
+                val path = Path().apply {
+                    moveTo(0f, base)
+                    for (s in 1..48) { val x = w * s / 48; lineTo(x, base + amp * sin(x / w * 2 * PI.toFloat() * (1.1f + i * 0.35f) + i * 1.7f)) }
+                    lineTo(w, h); lineTo(0f, h); close()
+                }
+                drawPath(path, (if (i == 1) p.accent else p.glow).copy(alpha = if (i == 1) 0.05f else 0.12f))
+            }
+        }
+        Backdrop.SUN -> {
+            val r = h * 0.3f
+            val centre = Offset(w * 0.62f, h * 0.6f)
+            drawCircle(p.glow.copy(alpha = 0.2f), r * 1.7f, centre)
+            drawCircle(Brush.verticalGradient(listOf(p.accent.copy(alpha = 0.4f), p.secondary.copy(alpha = 0.4f)), centre.y - r, centre.y + r), r, centre)
+            for (k in 0..5) {
+                val y = centre.y + r * (0.08f + k * 0.16f)
+                drawRect(p.background, Offset(centre.x - r, y), Size(2 * r, (2f + k * 1.6f) * density))
+            }
+        }
+        Backdrop.BOKEH -> {
+            glow(0.12f)
+            listOf(floatArrayOf(0.12f, 0.22f, 0.07f), floatArrayOf(0.3f, 0.75f, 0.11f), floatArrayOf(0.52f, 0.3f, 0.05f),
+                floatArrayOf(0.68f, 0.62f, 0.09f), floatArrayOf(0.86f, 0.2f, 0.06f), floatArrayOf(0.92f, 0.82f, 0.12f),
+                floatArrayOf(0.44f, 0.9f, 0.04f), floatArrayOf(0.06f, 0.6f, 0.05f)).forEachIndexed { i, (x, y, r) ->
+                drawCircle((if (i % 3 == 0) p.secondary else p.accent).copy(alpha = 0.06f + (i % 3) * 0.02f), w * r, Offset(w * x, h * y))
+            }
+        }
+        Backdrop.STRIPES -> {
+            glow(0.12f)
+            val gap = 56.dp.toPx()
+            val line = p.accent.copy(alpha = 0.04f)
+            var x = 0f
+            while (x < w + h) { drawLine(line, Offset(x, 0f), Offset(x - h, h), 16.dp.toPx()); x += gap }
+        }
+        Backdrop.PRISM -> prism(p)
+        Backdrop.BLUEPRINT -> blueprint(p)
+        Backdrop.SPEAKER -> speaker(p)
+        Backdrop.AURORA -> aurora(p)
+    }
+}
+
+/** Light split by a prism: a spectral wash across the screen and a few refracted rays. */
+private fun DrawScope.prism(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    drawCircle(p.glow.copy(alpha = 0.14f), w * 0.42f, Offset(w * 0.78f, h * 0.18f))
+    val spectrum = listOf(0xFFFF6B8A, 0xFFFFB36B, 0xFFF6F08E, 0xFF8EFFB4, 0xFF8EF6FF, 0xFF8EA8FF, 0xFFC68EFF).map { Color(it).copy(alpha = 0.075f) }
+    drawRect(Brush.linearGradient(listOf(Color.Transparent) + spectrum + Color.Transparent, start = Offset(w * 0.30f, 0f), end = Offset(w * 0.98f, h)))
+    // Rays fanning out from a point above the screen's top edge.
+    val source = Offset(w * 0.56f, -h * 0.25f)
+    val stroke = 1.dp.toPx()
+    for (i in 0..6) {
+        val end = Offset(w * (0.55f + i * 0.075f), h)
+        drawLine(spectrum[i].copy(alpha = 0.10f), source, end, stroke)
+    }
+}
+
+/** A technical drawing: a fine grid with heavier major lines, a circle with its construction lines, a dimension rule. */
+private fun DrawScope.blueprint(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    val minor = 12.dp.toPx()
+    val fine = p.foreground.copy(alpha = 0.035f)
+    val major = p.foreground.copy(alpha = 0.075f)
+    var x = 0f
+    var i = 0
+    while (x < w) { drawLine(if (i % 5 == 0) major else fine, Offset(x, 0f), Offset(x, h), 1f); x += minor; i++ }
+    var y = 0f
+    i = 0
+    while (y < h) { drawLine(if (i % 5 == 0) major else fine, Offset(0f, y), Offset(w, y), 1f); y += minor; i++ }
+    val line = p.foreground.copy(alpha = 0.12f)
+    val stroke = Stroke(1.dp.toPx())
+    val centre = Offset(w * 0.80f, h * 0.64f)
+    val r = h * 0.24f
+    drawCircle(line, r, centre, style = stroke)
+    drawCircle(line, r * 0.62f, centre, style = stroke)
+    drawLine(line, Offset(centre.x - r * 1.25f, centre.y), Offset(centre.x + r * 1.25f, centre.y), 1.dp.toPx())
+    drawLine(line, Offset(centre.x, centre.y - r * 1.25f), Offset(centre.x, centre.y + r * 1.25f), 1.dp.toPx())
+    // A dimension rule under the circle, with end ticks.
+    val ruleY = centre.y + r * 1.42f
+    val tick = 6.dp.toPx()
+    drawLine(line, Offset(centre.x - r, ruleY), Offset(centre.x + r, ruleY), 1.dp.toPx())
+    drawLine(line, Offset(centre.x - r, ruleY - tick), Offset(centre.x - r, ruleY + tick), 1.dp.toPx())
+    drawLine(line, Offset(centre.x + r, ruleY - tick), Offset(centre.x + r, ruleY + tick), 1.dp.toPx())
+    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f)), Offset(w / 2, h / 2), max(w, h) * 0.75f))
+}
+
+/** Handheld plastic: a moulded grille of speaker holes and a recessed band, lit from above. */
+private fun DrawScope.speaker(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.05f))))
+    val hole = 3.2f.dp.toPx()
+    val pitch = 13.dp.toPx()
+    val origin = Offset(w * 0.80f, h * 0.60f)
+    val shadow = p.foreground.copy(alpha = 0.16f)
+    val rim = Color.White.copy(alpha = 0.55f)
+    for (row in 0 until 8) for (col in 0 until 8) {
+        // A disc of holes: skip the corners of the 8x8 block.
+        val dx = col - 3.5f
+        val dy = row - 3.5f
+        if (dx * dx + dy * dy > 15f) continue
+        val c = Offset(origin.x + dx * pitch + (row % 2) * pitch / 2, origin.y + dy * pitch * 0.9f)
+        drawCircle(rim, hole, c + Offset(0f, 1.dp.toPx()))
+        drawCircle(shadow, hole, c)
+    }
+    // A recessed band across the top, like the seam above a cartridge slot.
+    val bandY = h * 0.11f
+    drawRoundRect(Color.Black.copy(alpha = 0.035f), Offset(w * 0.04f, bandY), Size(w * 0.92f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
+    drawRoundRect(Color.White.copy(alpha = 0.5f), Offset(w * 0.04f, bandY + 2.dp.toPx()), Size(w * 0.92f, 1.dp.toPx()), CornerRadius(1.dp.toPx()))
+}
+
+/** Northern lights over a polar night: two curtains of light and a scatter of fixed stars. */
+private fun DrawScope.aurora(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    // Fixed stars from a small deterministic sequence, so the sky is the same every visit.
+    var seed = 0x2545F491L
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    repeat(46) {
+        val x = next() * w
+        val y = next() * h * 0.62f
+        drawCircle(p.foreground.copy(alpha = 0.18f + next() * 0.32f), (0.6f + next() * 0.9f) * density, Offset(x, y))
+    }
+    fun curtain(colour: Color, base: Float, amp: Float, depth: Float, phase: Float, freq: Float, strength: Float) {
+        val top = Path()
+        val steps = 64
+        top.moveTo(0f, base)
+        for (s in 0..steps) {
+            val x = w * s / steps
+            val y = base + amp * sin(x / w * 2 * PI.toFloat() * freq + phase) + amp * 0.35f * sin(x / w * 2 * PI.toFloat() * freq * 2.7f + phase * 1.9f)
+            top.lineTo(x, y)
+        }
+        for (s in steps downTo 0) {
+            val x = w * s / steps
+            val y = base + depth + amp * sin(x / w * 2 * PI.toFloat() * freq + phase) * 0.6f
+            top.lineTo(x, y)
+        }
+        top.close()
+        drawPath(top, Brush.verticalGradient(listOf(colour.copy(alpha = 0f), colour.copy(alpha = strength), colour.copy(alpha = strength * 0.25f)),
+            base - amp - depth * 0.2f, base + depth + amp))
+    }
+    curtain(p.secondary, h * 0.30f, h * 0.06f, h * 0.30f, 0.6f, 1.15f, 0.16f)
+    curtain(p.accent, h * 0.22f, h * 0.05f, h * 0.22f, 2.4f, 0.8f, 0.10f)
+    drawCircle(p.glow.copy(alpha = 0.10f), w * 0.45f, Offset(w * 0.5f, h * 1.05f))
+}
