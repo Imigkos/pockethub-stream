@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,6 +57,16 @@ internal enum class SettingsCategory(val summary: String) {
     EMULATION("ROM folder, RomM server, RetroArch and cores."),
     ADVANCED("Addresses, accounts and troubleshooting. Changes here are saved with Start."),
     ABOUT("Version, device and the button map.")
+}
+
+private val SettingsCategory.icon: ImageVector get() = when (this) {
+    SettingsCategory.DEVICE -> ConsoleIcons.Handheld
+    SettingsCategory.APPEARANCE -> ConsoleIcons.Palette
+    SettingsCategory.CONNECTION -> ConsoleIcons.Route
+    SettingsCategory.UPDATES -> ConsoleIcons.Download
+    SettingsCategory.EMULATION -> ConsoleIcons.Gamepad
+    SettingsCategory.ADVANCED -> ConsoleIcons.Wrench
+    SettingsCategory.ABOUT -> ConsoleIcons.Info
 }
 
 /** Dialogs opened from Settings; one at a time, and L1 / R1 stay off while one is open. */
@@ -137,7 +147,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     CompositionLocalProvider(LocalSettingsPane provides pane) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            PageTitle(ConsoleIcons.Settings, "Settings")
             SectionTabs(SettingsCategory.entries, category, { it.label }, { open(it) }, Modifier.weight(1f))
             ConsoleClock()
             BatteryIndicator()
@@ -149,74 +159,76 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         SettingsCategory.DEVICE -> {
                             VolumeSetting(model, device, Modifier.focusRequester(contentFocus))
                             BrightnessSetting(model, device)
-                            SettingsAction("Wi-Fi", "${device.network} · ${device.vpn}. Opens Android's Wi-Fi settings.", { model.action { model.deviceControls.wifi() } }, value = device.network)
-                            SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } })
-                            SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE })
-                            SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } })
-                            SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } })
-                            SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } })
-                            ToggleSetting("Stay awake on the home screen", "Keeps the screen on while PocketHub is visible.", config.keepAwake) { on -> model.preferences { it.copy(keepAwake = on) } }
+                            SettingsAction("Wi-Fi", "${device.network} · ${device.vpn}. Opens Android's Wi-Fi settings.", { model.action { model.deviceControls.wifi() } }, value = device.network, icon = ConsoleIcons.Signal)
+                            SettingsAction("Bluetooth", "Controllers, headphones and speakers", { model.action { model.deviceControls.bluetooth() } }, icon = ConsoleIcons.Route)
+                            SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE }, icon = ConsoleIcons.Gamepad)
+                            SettingsAction("Display & refresh rate", "Open your device's display options", { model.action { model.deviceControls.display() } }, icon = ConsoleIcons.Handheld)
+                            SettingsAction("Sound & audio output", "Device sound settings", { model.action { model.deviceControls.sound() } }, icon = ConsoleIcons.Volume)
+                            SettingsAction("Battery saver", "Open Android power options", { model.action { model.deviceControls.battery() } }, icon = ConsoleIcons.Bolt)
+                            ToggleSetting("Stay awake on the home screen", "Keeps the screen on while PocketHub is visible.", config.keepAwake, icon = ConsoleIcons.Moon) { on -> model.preferences { it.copy(keepAwake = on) } }
                             SettingsAction("Storage", "${Formatter.formatShortFileSize(context, device.storageFree)} free of ${Formatter.formatShortFileSize(context, device.storageTotal)}. Opens Android's storage settings.",
-                                { model.action { model.deviceControls.storage() } }, value = "${Formatter.formatShortFileSize(context, device.storageFree)} free")
-                            SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } })
+                                { model.action { model.deviceControls.storage() } }, value = "${Formatter.formatShortFileSize(context, device.storageFree)} free", icon = ConsoleIcons.Folder)
+                            SettingsAction("All Android settings", "More device controls", { model.action { model.external.androidSettings() } }, icon = ConsoleIcons.Settings)
                         }
                         SettingsCategory.APPEARANCE -> {
                             ThemeSetting(config.theme, { theme -> model.preferences { it.copy(theme = theme) } }, Modifier.focusRequester(contentFocus))
-                            SettingsAction("Arrange pinned apps", "Choose the order of the Pinned shelf", { dialog = SettingsDialog.ARRANGE_PINS }, enabled = pinnedApps.isNotEmpty())
-                            SettingsAction("Hidden apps", "Restore apps hidden from the console library", { dialog = SettingsDialog.HIDDEN_APPS }, value = hiddenApps.size.toString())
+                            SettingsAction("Arrange pinned apps", "Choose the order of the Pinned shelf", { dialog = SettingsDialog.ARRANGE_PINS }, enabled = pinnedApps.isNotEmpty(), icon = ConsoleIcons.Reorder)
+                            SettingsAction("Hidden apps", "Restore apps hidden from the console library", { dialog = SettingsDialog.HIDDEN_APPS }, value = hiddenApps.size.toString(), icon = ConsoleIcons.Hidden)
                             SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper,
-                                enabled = !wallpaperBusy, value = if (background == null) "Default" else "Custom")
+                                enabled = !wallpaperBusy, value = if (background == null) "Default" else "Custom", icon = ConsoleIcons.Layers)
                             SettingsAction("Artwork dimming", if (background == null) "Choose background artwork first" else "Darkens your artwork so text stays readable.",
                                 {}, value = "${config.artworkDimPercent}%", enabled = background != null && !wallpaperBusy,
-                                onAdjust = model::adjustArtworkDimming, level = config.artworkDimPercent)
-                            SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null)
-                            ToggleSetting("Reduced motion", "Quiet transitions and a still background.", config.reducedMotion) { on -> model.preferences { it.copy(reducedMotion = on) } }
-                            ToggleSetting("Navigation sounds", "Subtle focus sounds. Uses media volume.", config.navigationSounds) { on -> model.preferences { it.copy(navigationSounds = on) } }
+                                onAdjust = model::adjustArtworkDimming, level = config.artworkDimPercent, icon = ConsoleIcons.Brightness)
+                            SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null, icon = ConsoleIcons.Refresh)
+                            ToggleSetting("Reduced motion", "Quiet transitions and a still background.", config.reducedMotion, icon = ConsoleIcons.Layers) { on -> model.preferences { it.copy(reducedMotion = on) } }
+                            ToggleSetting("Navigation sounds", "Subtle focus sounds. Uses media volume.", config.navigationSounds, icon = ConsoleIcons.Volume) { on -> model.preferences { it.copy(navigationSounds = on) } }
                         }
                         SettingsCategory.CONNECTION -> {
                             SettingsAction("Play location", "Automatic checks your home PC or hserver before choosing a route. Home and Remote always use that route.", { model.cycleConnectionMode(1) },
-                                Modifier.focusRequester(contentFocus), value = config.connectionMode.label, onAdjust = model::cycleConnectionMode)
+                                Modifier.focusRequester(contentFocus), value = config.connectionMode.label, onAdjust = model::cycleConnectionMode, icon = ConsoleIcons.Route)
                             SettingsStatus(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.label ?: "Detecting…"} · ${status.detail}")
-                            SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy)
+                            SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy, icon = ConsoleIcons.Wake)
                             SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
                                 dialog = SettingsDialog.CONNECTION_CHECK; model.runConnectionCheck()
-                            }, enabled = !wake.busy)
-                            SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn)
-                            SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" })
+                            }, enabled = !wake.busy, icon = ConsoleIcons.Signal)
+                            SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn, icon = ConsoleIcons.Route)
+                            SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" }, icon = ConsoleIcons.Pc)
                             StreamQualitySettings(model, config)
                         }
                         SettingsCategory.UPDATES -> {
                             SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus),
-                                value = update.release?.versionName?.let { "$it available" } ?: appVersion)
-                            if (update.release != null && update.apk == null) SettingsAction("Download update", "Version ${update.release?.versionName}", model::downloadUpdate, enabled = !update.busy)
-                            if (update.apk != null) SettingsAction("Install update", "Android will ask you to confirm", model::installUpdate)
-                            if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate)
-                            if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate)
-                            ToggleSetting("Check when PocketHub opens", "Show an update badge when a new release is available.", config.checkUpdatesOnStart) { on -> model.preferences { it.copy(checkUpdatesOnStart = on) } }
+                                value = update.release?.versionName?.let { "$it available" } ?: appVersion, icon = ConsoleIcons.Refresh)
+                            if (update.release != null && update.apk == null) SettingsAction("Download update", "Version ${update.release?.versionName}", model::downloadUpdate, enabled = !update.busy, icon = ConsoleIcons.Download)
+                            if (update.apk != null) SettingsAction("Install update", "Android will ask you to confirm", model::installUpdate, icon = ConsoleIcons.Check)
+                            if (update.apk != null && !update.busy) SettingsAction("Remove downloaded update", "Free the APK's storage; download it again later", model::discardUpdate, icon = ConsoleIcons.Trash)
+                            if (update.busy) SettingsAction("Cancel", "Stop checking or downloading", model::cancelUpdate, icon = ConsoleIcons.Close)
+                            ToggleSetting("Check when PocketHub opens", "Show an update badge when a new release is available.", config.checkUpdatesOnStart, icon = ConsoleIcons.Bolt) { on -> model.preferences { it.copy(checkUpdatesOnStart = on) } }
                             update.release?.changelog?.takeIf { it.isNotBlank() }?.let {
-                                Text("WHAT'S NEW", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 8.dp)); Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                                SettingsHeading("What's new")
+                                Text(it, style = Console.type.body.copy(fontSize = 13.sp), color = Console.palette.muted, modifier = Modifier.padding(horizontal = 8.dp))
                             }
                         }
                         SettingsCategory.EMULATION -> EmulationSettings(Modifier.focusRequester(contentFocus))
                         SettingsCategory.ADVANCED -> {
-                            SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus))
-                            SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" })
-                            SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" }, value = if (game == null) "Not imported" else null)
-                            SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" })
-                            SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null)
-                            SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } })
+                            SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus), icon = ConsoleIcons.Pc)
+                            SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" }, icon = ConsoleIcons.Power)
+                            SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" }, value = if (game == null) "Not imported" else null, icon = ConsoleIcons.Play)
+                            SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" }, icon = ConsoleIcons.Server)
+                            SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null, icon = ConsoleIcons.Wrench)
+                            SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } }, icon = ConsoleIcons.Home)
                         }
                         SettingsCategory.ABOUT -> {
                             SettingsAction("PocketHub $appVersion", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}. A home for your handheld: your Android apps and one door into your PC library.",
-                                {}, Modifier.focusRequester(contentFocus), value = "${Build.MANUFACTURER} ${Build.MODEL}")
-                            SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE })
-                            ButtonMap()
+                                {}, Modifier.focusRequester(contentFocus), value = "${Build.MANUFACTURER} ${Build.MODEL}", icon = ConsoleIcons.Info)
+                            SettingsAction("Controller guide", "Connected controllers and PocketHub buttons", { dialog = SettingsDialog.CONTROLLER_GUIDE }, icon = ConsoleIcons.Gamepad)
+                            ButtonMap(listOf("A" to "Select / toggle", "B" to "Back", "◀▶" to "Change a value in place", "L1" to "Previous section",
+                                "R1" to "Next section", "Start" to "Open or close Settings", "Y" to "Quick menu (outside Settings)"))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
             } }
-            SettingsInfoPanel(pane, category.label, category.summary, Modifier.weight(0.4f).fillMaxHeight())
+            SettingsInfoPanel(pane, category.label, category.summary, Modifier.weight(0.4f).fillMaxHeight(), icon = category.icon)
         }
         HintBar(
             left = listOf(ButtonHint("L1 R1", "Section"), ButtonHint("Start", "Close", onBack)),
@@ -253,44 +265,50 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
 
-    Text("STREAM", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
+    SettingsHeading("Stream")
     SettingsAction("Resolution", "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
         { resolution(1) }, value = if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
-            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution)
+            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, icon = ConsoleIcons.Pc)
     TextSetting("Custom resolution", config.streamCustomResolution,
         { text -> model.action { val value = StreamQuality.parseResolution(text)
             set { it.copy(streamResolution = value, streamCustomResolution = if (value == StreamQuality.NATIVE) it.streamCustomResolution else value) } } },
-        hint = "Width x height, such as 2400x1080. Type native to follow this screen.")
+        hint = "Width x height, such as 2400x1080. Type native to follow this screen.", icon = ConsoleIcons.Sliders)
     SettingsAction("Frame rate", "Native follows this screen${screen?.let { " (${it.refreshRate} Hz)" } ?: ""}. Higher needs a strong connection and a PC that keeps up.",
-        { fps(1) }, value = if (config.streamFps == 0 && screen != null) "Native · ${screen.refreshRate} fps" else StreamQuality.fpsLabel(config.streamFps), onAdjust = fps)
+        { fps(1) }, value = if (config.streamFps == 0 && screen != null) "Native · ${screen.refreshRate} fps" else StreamQuality.fpsLabel(config.streamFps), onAdjust = fps,
+        icon = ConsoleIcons.Bolt)
     SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.",
         { bitrate(1) }, value = if (config.streamBitrateMbps !in StreamQuality.BITRATES) "Custom · ${config.streamBitrateMbps} Mbps"
-            else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate)
+            else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate, icon = ConsoleIcons.Signal)
     TextSetting("Custom bitrate (Mbps)", if (config.streamCustomBitrate == 0) "" else config.streamCustomBitrate.toString(),
         { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value, streamCustomBitrate = value) } } },
-        hint = "1 to 500, such as 35")
+        hint = "1 to 500, such as 35", icon = ConsoleIcons.Sliders)
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
-        { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec)
-    ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio) { on -> set { it.copy(streamHostAudio = on) } }
+        { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec, icon = ConsoleIcons.Layers)
+    ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio, icon = ConsoleIcons.Volume) { on -> set { it.copy(streamHostAudio = on) } }
     var capturing by remember { mutableStateOf(false) }
     SettingsAction("Quick menu button", "A: press the controller button that should open the menu during a stream. ◀▶ turns it off. Swiping on the screen still works.",
-        { capturing = true }, value = StreamQuality.keyLabel(config.streamMenuKey), onAdjust = { set { it.copy(streamMenuKey = 0) } })
+        { capturing = true }, value = StreamQuality.keyLabel(config.streamMenuKey), onAdjust = { set { it.copy(streamMenuKey = 0) } }, icon = ConsoleIcons.Gamepad)
     if (capturing) ButtonCaptureDialog(onDismiss = { capturing = false }) { code -> capturing = false; set { it.copy(streamMenuKey = code) } }
-    ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons) { on -> set { it.copy(streamFlipButtons = on) } }
-    ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats) { on -> set { it.copy(streamStats = on) } }
+    ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
+    ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
 }
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */
 @Composable
-internal fun ToggleSetting(label: String, detail: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, set: (Boolean) -> Unit) {
-    SettingsAction(label, detail, { set(!on) }, modifier, value = onOff(on), enabled = enabled, onAdjust = { set(!on) })
+internal fun ToggleSetting(label: String, detail: String, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null,
+    set: (Boolean) -> Unit) {
+    SettingsAction(label, detail, { set(!on) }, modifier, value = onOff(on), enabled = enabled, onAdjust = { set(!on) }, toggle = on, icon = icon)
 }
 
 /** Read-only status under a row, indented to line up with row labels. */
 @Composable
 private fun SettingsStatus(text: String, warning: Boolean = false) {
-    Text(text, color = if (warning) Coral else Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+    val p = Console.palette
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StatusDot(if (warning) p.warning else p.secondary)
+        Text(text, style = Console.type.caption, color = if (warning) p.warning else p.muted)
+    }
 }
 
 /**
@@ -298,43 +316,13 @@ private fun SettingsStatus(text: String, warning: Boolean = false) {
  * console is the live preview while you choose. The swatches beneath are for touch and show each
  * theme's background, focus and selection colours in its own typeface.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ThemeSetting(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, modifier: Modifier) {
     val themes = ConsoleTheme.entries
     fun step(by: Int) = choose(themes[Math.floorMod(current.ordinal + by, themes.size)])
     SettingsAction("Theme", "${current.tagline} ◀▶ browses all ${themes.size} themes; each applies right away.",
-        { step(1) }, modifier, value = current.title, onAdjust = ::step) {
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            themes.forEach { theme ->
-                val p = palette(theme)
-                val chosen = theme == current
-                Row(Modifier.clip(RoundedCornerShape(10.dp)).background(p.background)
-                    .border(if (chosen) 2.dp else 1.dp, if (chosen) p.secondary else p.muted.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                    .focusProperties { canFocus = false }.clickable(role = Role.Button) { choose(theme) }
-                    .semantics { selected = chosen }.padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Box(Modifier.size(10.dp).background(p.accent, CircleShape))
-                    Box(Modifier.size(10.dp).background(p.secondary, CircleShape))
-                    Text(theme.title, fontSize = 11.sp, color = p.foreground, maxLines = 1,
-                        fontFamily = if (p.mono) FontFamily.Monospace else null)
-                }
-            }
-        }
-    }
-}
-
-/** The button map, drawn with the same glyphs as the legend so it reads like a console manual. */
-@Composable
-private fun ButtonMap() {
-    val rows = listOf("A" to "Select / toggle", "B" to "Back", "◀▶" to "Change a value in place", "L1" to "Previous section",
-        "R1" to "Next section", "Start" to "Open or close Settings", "Y" to "Quick menu (outside Settings)")
-    Text("BUTTONS", color = Lime, fontSize = 11.sp, modifier = Modifier.padding(start = 18.dp, top = 8.dp))
-    rows.forEach { (button, action) ->
-        Row(Modifier.padding(horizontal = 18.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.width(52.dp)) { ButtonGlyph(button) }
-            Text(action, color = Muted, fontSize = 13.sp)
-        }
+        { step(1) }, modifier, value = current.title, onAdjust = ::step, icon = ConsoleIcons.Palette) {
+        ThemeSwatches(current, choose)
     }
 }
 
@@ -350,7 +338,7 @@ private fun ButtonCaptureDialog(onDismiss: () -> Unit, onButton: (Int) -> Unit) 
         onDismiss()
     }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.clip(RoundedCornerShape(22.dp)).background(p.surface).border(1.dp, p.accent.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+        Column(Modifier.panel(Console.shapes.large, p.surface, p.accent.copy(alpha = 0.4f))
             .focusRequester(focus).focusable()
             .onPreviewKeyEvent { key ->
                 val code = key.nativeKeyEvent.keyCode
@@ -362,10 +350,13 @@ private fun ButtonCaptureDialog(onDismiss: () -> Unit, onButton: (Int) -> Unit) 
                 true
             }
             .padding(horizontal = 32.dp, vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("QUICK MENU BUTTON", color = p.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
-            Text("Press the button to use", color = p.foreground, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Text("Any spare button works, such as a back paddle, L3 or Select. B cancels.", color = p.muted, fontSize = 13.sp)
-            Text("$left s", color = p.muted, fontSize = 12.sp)
+            Box(Modifier.size(64.dp).clip(Console.shapes.medium).background(p.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                ConsoleIcon(ConsoleIcons.Gamepad, p.accent, 32.dp)
+            }
+            Text("Quick menu button", style = Console.type.label.copy(fontSize = 13.sp), color = p.secondary)
+            Text("Press the button to use", style = Console.type.title.copy(fontSize = 24.sp, lineHeight = 28.sp), color = p.foreground)
+            Text("Any spare button works, such as a back paddle, L3 or Select. B cancels.", style = Console.type.body.copy(fontSize = 13.sp), color = p.muted)
+            Text("$left s", style = Console.type.numeral.copy(fontSize = 14.sp), color = p.muted)
         }
     }
 }

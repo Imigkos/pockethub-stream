@@ -1,59 +1,67 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.pockethub.launcher.ui
 
-import androidx.compose.foundation.Image
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pockethub.core.PcPower
 import com.pockethub.core.PcStatus
 import com.pockethub.launcher.PcLibraryState
 import com.pockethub.launcher.data.DesktopApp
 import com.pockethub.launcher.data.PcGame
-import androidx.compose.foundation.Canvas
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import com.pockethub.launcher.platform.ArtworkMemory
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 
-/** Apollo's app list on your PC, one tile per game. A starts the focused game, waking the PC first if needed. */
+/** Decodes artwork from disk at most [Int] pixels on its longest edge; null when it cannot. */
+internal typealias ArtLoader = suspend (File, Int) -> ImageBitmap?
+
+/** Artwork for [file], loaded once per path and kept while the caller stays composed. */
 @Composable
-internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtworkMemory,
+internal fun rememberArtwork(file: File?, load: ArtLoader, maxEdge: Int): ImageBitmap? {
+    var bitmap by remember(file?.path) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(file?.path) {
+        bitmap = try { file?.let { load(it, maxEdge) } } catch (e: Exception) { if (e is CancellationException) throw e; null }
+    }
+    return bitmap
+}
+
+/** Apollo's app list on your PC, one cover per game. A opens a game's page; Play there starts it, waking the PC first if needed. */
+@Composable
+internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     selected: String?, select: (String) -> Unit, play: (PcGame) -> Unit, refresh: () -> Unit, connectTailscale: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, chrome: @Composable () -> Unit = {}) {
+    val p = Console.palette
     // Until Apollo's list has been read once, Desktop stands alone: starting it also pairs with the PC.
     val library = state.library?.takeIf { it.games.isNotEmpty() }
     val games = library?.games ?: listOf(DesktopApp)
@@ -64,42 +72,55 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val openGame = games.firstOrNull { it.id == opened }
     BackHandler(enabled = openGame != null) { opened = null }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (openGame != null) ConsoleControl("PC games", { opened = null }, Modifier.semantics { contentDescription = "Back to PC games" },
+                icon = ConsoleIcons.ChevronLeft)
+            else Row(Modifier.widthIn(max = 440.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PageTitle(ConsoleIcons.Pc, "PC games", detail = when {
+                    state.syncing -> "Refreshing from Apollo…"
+                    library == null -> state.error ?: "Your games load from Apollo once the PC is awake"
+                    state.error != null -> "Showing the saved list · ${library.count} ${if (library.count == 1) "game" else "games"}"
+                    else -> "${library.count} ${if (library.count == 1) "game" else "games"} from Apollo"
+                }, modifier = Modifier.weight(1f, fill = false))
+                PowerChip(status)
+            }
+            if (openGame == null) {
+                if (action == HeroAction.CONNECT_TAILSCALE) ConsoleControl("Connect Tailscale", connectTailscale, icon = ConsoleIcons.Route)
+                ConsoleControl(if (state.syncing) "Refreshing" else "Refresh", refresh, Modifier.testTag("pc-games-refresh"), enabled = !state.syncing,
+                    icon = ConsoleIcons.Refresh)
+            }
+            Spacer(Modifier.weight(1f))
+            chrome()
+        }
     // The game page slides in from the right and the grid returns from the left.
-    Entrance(openGame?.id ?: "", modifier, from = if (openGame != null) 1 else -1, animateFirst = false) {
+    Entrance(openGame?.id ?: "", Modifier.weight(1f).fillMaxWidth(), from = if (openGame != null) 1 else -1, animateFirst = false) {
     if (openGame != null) GamePage(openGame, status, action, image, artwork, { play(openGame) }, connectTailscale, { opened = null }, Modifier.fillMaxSize())
     else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("PC games", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            PowerChip(status)
-            Spacer(Modifier.weight(1f))
-            val note = when {
-                state.syncing -> "Refreshing…"
-                library == null -> state.error ?: "Your games load from Apollo once the PC is awake"
-                state.error != null -> "Showing saved list"
-                else -> "${library.count} ${if (library.count == 1) "game" else "games"}"
-            }
-            if (state.syncing) CircularProgressIndicator(Modifier.size(14.dp), color = Second, strokeWidth = 2.dp)
-            Text(note, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
-            if (action == HeroAction.CONNECT_TAILSCALE) HubButton("Connect Tailscale", connectTailscale)
-            HubButton("Refresh", refresh, Modifier.testTag("pc-games-refresh"), enabled = !state.syncing)
-        }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            if (current != null) GameDetails(current, image, artwork, Modifier.weight(0.38f).fillMaxHeight())
+            if (current != null) Spotlight(current, image, artwork, Modifier.weight(0.38f).fillMaxHeight())
             val grid = rememberLazyGridState()
+            // Padding inside the grid leaves room for the cursor's glow at the edges.
             LazyVerticalGrid(columns = GridCells.Adaptive(118.dp), state = grid, modifier = Modifier.weight(0.62f).fillMaxHeight(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(6.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(16.dp)) {
                 items(games, key = { it.id }) { game ->
-                    GameTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { select(game.id); opened = game.id })
+                    CoverTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { select(game.id); opened = game.id })
+                }
+                if (library == null) item(key = "pc-games-empty", span = { GridItemSpan(maxLineSpan) }) {
+                    EmptyState(ConsoleIcons.Wake, "Your games show up here",
+                        "PocketHub reads Apollo's app list when the PC is awake. Wake it from Home or press Refresh once it's on.")
                 }
             }
         }
     }
     }
+    }
 }
 
+/** The PC's power as a small lit label: on, asleep, starting. */
 @Composable
-private fun PowerChip(status: PcStatus) {
-    val p = LocalConsolePalette.current
+internal fun PowerChip(status: PcStatus) {
+    val p = Console.palette
     val (label, color) = when (status.power) {
         PcPower.ON, PcPower.DEMO -> (if (status.power == PcPower.DEMO) "Demo" else "PC on") to p.accent
         PcPower.OFF -> "Off or asleep" to p.warning
@@ -107,63 +128,61 @@ private fun PowerChip(status: PcStatus) {
         PcPower.NOT_CONFIGURED -> "Setup needed" to p.muted
         else -> "Checking" to p.muted
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusDot(color, pulsing = status.power == PcPower.WAKING || status.power == PcPower.CHECKING); Spacer(Modifier.width(6.dp))
-        Text(label, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.clip(Console.shapes.pill).background(color.copy(alpha = 0.12f)).padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        StatusDot(color, pulsing = status.power == PcPower.WAKING || status.power == PcPower.CHECKING)
+        Text(label, style = Console.type.micro, color = color, maxLines = 1)
     }
 }
 
 @Composable
-private fun rememberArtwork(file: File?, artwork: ArtworkMemory, maxEdge: Int): ImageBitmap? {
-    var bitmap by remember(file?.path) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(file?.path) {
-        bitmap = try { file?.let { artwork.load(it, maxEdge) } } catch (e: Exception) { if (e is CancellationException) throw e; null }
-    }
-    return bitmap
-}
-
-@Composable
-private fun GameTile(game: PcGame, cover: File?, artwork: ArtworkMemory, selected: Boolean, onFocus: () -> Unit, open: () -> Unit) {
+private fun CoverTile(game: PcGame, cover: File?, artwork: ArtLoader, selected: Boolean, onFocus: () -> Unit, open: () -> Unit) {
+    val p = Console.palette
+    val shape = Console.shapes.medium
     TileFocus(selected, onFocus, Modifier.fillMaxWidth().aspectRatio(0.75f).testTag("pc-game:${game.id}")) { base, focused ->
-        Box(base.clip(RoundedCornerShape(16.dp)).background(Panel)
-            .focusRing(focused, RoundedCornerShape(16.dp), 3.dp, Muted.copy(alpha = 0.18f))
-            .clickable(role = Role.Button, onClick = open)) {
+        Box(base.cursor(focused, shape).clip(shape).background(p.surface).sheen(focused).clickable(role = Role.Button, onClick = open)) {
             val image = rememberArtwork(cover, artwork, 360)
-            if (game.desktop) DesktopArt(Modifier.fillMaxSize())
-            else if (image != null) FadeInImage(image, game.name, Modifier.fillMaxSize())
-            else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.16f), Panel))).padding(10.dp),
-                contentAlignment = Alignment.BottomStart) {
-                Text(game.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 4, overflow = TextOverflow.Ellipsis, lineHeight = 16.sp)
+            when {
+                game.desktop -> DesktopArt(Modifier.fillMaxSize())
+                image != null -> FadeInImage(image, game.name, Modifier.fillMaxSize())
+                else -> CoverPlaceholder(game.name)
             }
         }
     }
 }
 
+/** The focused game, large: its art, its name and when it was last played from here. */
 @Composable
-private fun GameDetails(game: PcGame, image: (String?) -> File?, artwork: ArtworkMemory, modifier: Modifier) {
-    val p = LocalConsolePalette.current
-    Box(modifier.clip(RoundedCornerShape(24.dp)).background(p.surface.copy(alpha = 0.55f))) {
+private fun Spotlight(game: PcGame, image: (String?) -> File?, artwork: ArtLoader, modifier: Modifier) {
+    val p = Console.palette
+    val type = Console.type
+    val shape = Console.shapes.large
+    Box(modifier.panel(shape, p.surface.copy(alpha = 0.6f), p.hairline)) {
         val art = rememberArtwork(image(game.cover), artwork, 960)
         if (game.desktop) DesktopArt(Modifier.fillMaxSize())
         else if (art != null) FadeInImage(art, null, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.15f), p.background.copy(alpha = 0.92f)))))
-        Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Bottom)) {
-            Text(game.name, color = p.foreground, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to p.background.copy(alpha = 0.05f), 0.45f to p.background.copy(alpha = 0.35f),
+            1f to p.background.copy(alpha = 0.95f))))
+        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
+            Text(game.name, style = type.title, color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
             val played = game.lastPlayed?.let { "Last played ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }
             Text(if (game.desktop) "Stream your whole Windows desktop" else played ?: "Not played from here yet",
-                color = p.muted, fontSize = 12.sp, maxLines = 2)
+                style = type.caption, color = p.muted, maxLines = 2)
             Spacer(Modifier.height(4.dp))
-            Text("A  Details", color = p.background, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(p.accent).padding(horizontal = 14.dp, vertical = 9.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ButtonGlyph("A", strong = true)
+                Text("Details", style = type.label, color = p.foreground)
+            }
         }
     }
 }
 
 /** One game's page: artwork, when it was last played from here, and Play. Opened with A from the grid. */
 @Composable
-private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtworkMemory,
+private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier) {
-    val p = LocalConsolePalette.current
+    val p = Console.palette
+    val type = Console.type
     val playFocus = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(game.id) {
@@ -171,23 +190,27 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
         withFrameNanos { }
         runCatching { playFocus.requestFocus() }
     }
-    Box(modifier.clip(RoundedCornerShape(28.dp)).background(p.surface.copy(alpha = 0.55f)).testTag("pc-game-page")) {
+    Box(modifier.panel(Console.shapes.large, p.surface.copy(alpha = 0.6f), p.hairline).testTag("pc-game-page")) {
         val background = if (game.desktop) null else rememberArtwork(image(game.cover), artwork, 1280)
         if (background != null) FadeInImage(background, null, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(p.background.copy(alpha = 0.95f), p.background.copy(alpha = 0.55f)))))
-        Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.fillMaxHeight(0.92f).aspectRatio(0.75f).clip(RoundedCornerShape(18.dp)).background(Panel)) {
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(p.background.copy(alpha = 0.97f), p.background.copy(alpha = 0.82f),
+            p.background.copy(alpha = 0.45f)))))
+        Row(Modifier.fillMaxSize().padding(28.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            val coverShape = Console.shapes.medium
+            Box(Modifier.fillMaxHeight(0.94f).aspectRatio(0.75f).cursor(true, coverShape, lift = false).clip(coverShape).background(p.surface)) {
                 val cover = rememberArtwork(image(game.cover), artwork, 720)
-                if (game.desktop) DesktopArt(Modifier.fillMaxSize())
-                else if (cover != null) FadeInImage(cover, game.name, Modifier.fillMaxSize())
-                else Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.16f), Panel))))
+                when {
+                    game.desktop -> DesktopArt(Modifier.fillMaxSize())
+                    cover != null -> FadeInImage(cover, game.name, Modifier.fillMaxSize())
+                    else -> CoverPlaceholder(game.name)
+                }
             }
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                Text(game.name, color = p.foreground, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, maxLines = 3,
-                    overflow = TextOverflow.Ellipsis, lineHeight = 36.sp, letterSpacing = (-0.6).sp)
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+                Text(if (game.desktop) "Apollo app" else "PC game", style = type.caption, color = p.secondary)
+                Text(game.name, style = type.display, color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
                 if (game.desktop) Text("Streams your whole Windows desktop through Apollo's Desktop app, for anything that isn't one of your games.",
-                    color = p.muted, fontSize = 13.sp, maxLines = 3)
+                    style = type.body, color = p.muted, maxLines = 3)
                 else Fact("Last played", game.lastPlayed?.let { date.format(Date(it)) } ?: "Not from here yet")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PowerChip(status)
@@ -195,8 +218,9 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
                         action == HeroAction.CONNECT_TAILSCALE -> "You're away from home and no VPN is on."
                         status.streamReady -> "Ready to stream"
                         else -> "Play wakes the PC first"
-                    }, color = p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }, style = type.caption, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val needsVpn = action == HeroAction.CONNECT_TAILSCALE
                     HubButton(when {
@@ -205,8 +229,8 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
                         status.streamReady -> "Play"
                         else -> "Wake & Play"
                     }, if (needsVpn) connectTailscale else play, Modifier.focusRequester(playFocus).testTag("pc-game-play"),
-                        enabled = action != HeroAction.PREPARING, selected = true)
-                    HubButton("Back", back, Modifier.testTag("pc-game-back"))
+                        enabled = action != HeroAction.PREPARING, primary = true, icon = if (needsVpn) ConsoleIcons.Route else ConsoleIcons.Play)
+                    HubButton("Back", back, Modifier.testTag("pc-game-back"), icon = ConsoleIcons.Back)
                 }
             }
         }
@@ -215,16 +239,17 @@ private fun GamePage(game: PcGame, status: PcStatus, action: HeroAction, image: 
 
 @Composable
 private fun Fact(label: String, value: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.width(96.dp))
-        Text(value, color = Cream, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val p = Console.palette
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = Console.type.caption, color = p.muted)
+        Text(value, style = Console.type.label, color = p.foreground)
     }
 }
 
 /** PocketHub's own artwork for the Desktop tile: a monitor on a stand, in the theme's colours. */
 @Composable
 internal fun DesktopArt(modifier: Modifier) {
-    val p = LocalConsolePalette.current
+    val p = Console.palette
     Box(modifier.background(Brush.linearGradient(listOf(p.secondary.copy(alpha = 0.28f), p.surface))), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize(0.62f).aspectRatio(1.2f)) {
             val w = size.width; val h = size.height; val line = w * 0.05f

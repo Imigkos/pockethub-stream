@@ -80,6 +80,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -102,7 +103,7 @@ internal fun Modifier.panel(shape: Shape, fill: Color, edge: Color): Modifier = 
 /** A small control: settings tabs, filters and other one-word choices. */
 @Composable
 internal fun ConsoleControl(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-    selected: Boolean? = null, enabled: Boolean = true, tab: Boolean = false) {
+    selected: Boolean? = null, enabled: Boolean = true, tab: Boolean = false, icon: ImageVector? = null) {
     val p = Console.palette
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -120,8 +121,11 @@ internal fun ConsoleControl(label: String, onClick: () -> Unit, modifier: Modifi
         .cursor(focused, shape, pressed, lift = false, gap = 2.dp)
         .clip(shape).background(fill)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = if (tab) Role.Tab else Role.Button, onClick = onClick)
-        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Text(label, style = Console.type.label.copy(fontSize = 14.sp), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        .padding(horizontal = if (label.isEmpty()) 10.dp else 12.dp), contentAlignment = Alignment.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (icon != null) ConsoleIcon(icon, content, 17.dp)
+            if (label.isNotEmpty()) Text(label, style = Console.type.label.copy(fontSize = 14.sp), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         if (tab) {
             // The selected tab's underline grows out from its centre as L1 / R1 move it.
             val underline by animateFloatAsState(if (chosen) 1f else 0f, if (Console.reducedMotion) snap() else snappy(), label = "tab-underline")
@@ -160,11 +164,13 @@ internal fun HubButton(label: String, onClick: () -> Unit, modifier: Modifier = 
     Row(modifier.heightIn(min = 48.dp).semantics { selected?.let { this.selected = it } }
         .cursor(focused, shape, pressed, lift = false)
         .clip(shape).background(if (enabled) fill else p.raised.copy(alpha = 0.5f))
+        // A hairline keeps quiet buttons visible on light themes, where raised and background are close.
+        .then(if (!solid && !focused) Modifier.border(1.dp, p.hairline, shape) else Modifier)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 18.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) ConsoleIcon(icon, content, 18.dp)
-        Text(label, style = Console.type.label.copy(fontSize = 14.sp), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (label.isNotEmpty()) Text(label, style = Console.type.label.copy(fontSize = 14.sp), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -221,7 +227,7 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
     val ink = actionContent(focused, if (enabled) p.foreground else p.muted.copy(alpha = 0.6f))
     val quiet = actionContent(focused, p.muted)
     val valueInk = actionContent(focused, if (lit) (if (p.light) p.foreground else p.accent) else p.muted)
-    Row(modifier.then(if (pane != null) Modifier.focusRequester(pane.requester(label)) else Modifier)
+    Column(modifier.then(if (pane != null) Modifier.focusRequester(pane.requester(label)) else Modifier)
         .fillMaxWidth().heightIn(min = if (pane != null) 52.dp else 60.dp)
         .semantics { value?.let { stateDescription = it } }
         .onPreviewKeyEvent { key ->
@@ -236,7 +242,8 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
         .clip(shape).background(fill)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(start = if (icon != null) 14.dp else 18.dp, end = 14.dp, top = if (pane != null) 8.dp else 11.dp, bottom = if (pane != null) 8.dp else 11.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+        verticalArrangement = Arrangement.Center) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             ConsoleIcon(icon, if (lit) valueInk else quiet, 20.dp)
             Spacer(Modifier.width(12.dp))
@@ -245,7 +252,6 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
             Text(label, style = Console.type.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (pane == null && detail.isNotEmpty()) Text(detail, style = Console.type.caption, color = quiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (level != null) LevelMeter(level, lit, Modifier.padding(top = 5.dp))
-            extra?.invoke()
         }
         Spacer(Modifier.width(14.dp))
         // Touch targets for levels; the controller uses left / right on the row, so these never take focus.
@@ -263,6 +269,9 @@ internal fun SettingsAction(label: String, detail: String, onClick: () -> Unit, 
             }
         }
         if (level != null && adjust != null) StepButton(ConsoleIcons.Plus, ink) { adjust(1) }
+    }
+        // Extra content (the theme swatches) runs the full width under the row, lined up with the label.
+        if (extra != null) Box(Modifier.fillMaxWidth().padding(start = if (icon != null) 32.dp else 0.dp, top = 2.dp)) { extra() }
     }
 }
 
@@ -378,16 +387,17 @@ internal fun AppTile(app: InstalledApp, pinned: Boolean, selected: Boolean, onFo
     TileFocus(selected, onFocus, Modifier.fillMaxWidth().height(164.dp).testTag("app:${app.component}")) { base, focused ->
         val fill = actionFill(focused, p.surface.copy(alpha = 0.72f))
         val ink = actionContent(focused)
-        Column(base.cursor(focused, shape).clip(shape).background(fill)
+        Box(base.cursor(focused, shape).clip(shape).background(fill).sheen(focused)
             .tileShortcuts(onX = pin, onSelect = actions)
-            .combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(horizontal = 12.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(16.dp), contentAlignment = Alignment.TopEnd) {
-                if (pinned) ConsoleIcon(ConsoleIcons.Star, if (focused && Console.look.fillsFocus) ink else p.secondary, 14.dp)
+            .combinedClickable(onClick = open, onLongClick = actions ?: pin).padding(horizontal = 12.dp, vertical = 12.dp)) {
+            if (pinned) ConsoleIcon(ConsoleIcons.Star, if (focused && Console.look.fillsFocus) ink else p.secondary, 14.dp, Modifier.align(Alignment.TopEnd),
+                contentDescription = "Pinned")
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                AppIcon(app, 60.dp, focused)
+                Spacer(Modifier.height(12.dp))
+                Text(app.label, style = Console.type.caption, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center)
             }
-            AppIcon(app, 60.dp, focused)
-            Spacer(Modifier.height(12.dp))
-            Text(app.label, style = Console.type.caption, color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -541,7 +551,7 @@ internal fun EmptyState(icon: ImageVector, title: String, body: String, modifier
             ConsoleIcon(icon, p.accent, 30.dp)
         }
         Text(title, style = Console.type.heading, color = p.foreground)
-        Text(body, style = Console.type.body, color = p.muted, modifier = Modifier.widthIn(max = 420.dp))
+        Text(body, style = Console.type.body, color = p.muted, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp))
         if (action != null) Box(Modifier.padding(top = 6.dp)) { action() }
     }
 }

@@ -88,7 +88,7 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
             else modifier.width(400.dp).fillMaxHeight().padding(12.dp).graphicsLayer { translationX = slide.value * size.width; alpha = 1f - slide.value * 0.4f }
         Box(if (sheet) Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onDismissRequest() } } else Modifier,
             contentAlignment = Alignment.CenterEnd) {
-        Column(frame.pointerInput(Unit) { detectTapGestures { } }.onPreviewKeyEvent { key ->
+        DialogCard(frame.pointerInput(Unit) { detectTapGestures { } }.onPreviewKeyEvent { key ->
             val event = key.nativeKeyEvent
             when (event.keyCode) {
                 KeyEvent.KEYCODE_BUTTON_A -> {
@@ -106,43 +106,9 @@ internal fun ConsoleAlertDialog(onDismissRequest: () -> Unit, confirmButton: @Co
                 }
                 else -> false
             }
-        }.panel(Console.shapes.large, p.surface, p.foreground.copy(alpha = if (p.light) 0.16f else 0.10f))
-            .padding(horizontal = 26.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            CompositionLocalProvider(LocalContentColor provides p.foreground) {
-                title?.let { heading ->
-                    val style = Console.type.title
-                    ProvideTextStyle(style.copy(fontSize = style.fontSize * 0.8f, lineHeight = style.lineHeight * 0.8f)) { heading() }
-                }
-                if (text != null) Box(Modifier.weight(1f, fill = false)) { ProvideTextStyle(Console.type.body) { text() } }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    dismissButton?.invoke(); Spacer(Modifier.width(8.dp)); Box(Modifier.focusRequester(confirmFocus)) { confirmButton() }
-                }
-            }
+        }, confirmButton, dismissButton, title, text, confirmFocus)
         }
         }
-        }
-    }
-}
-
-@Composable
-internal fun TextSetting(label: String, value: String, change: (String) -> Unit, modifier: Modifier = Modifier,
-    hint: String? = null, secret: Boolean = false) {
-    var editing by remember { mutableStateOf(false) }
-    // Compact rows (inside Settings) show the value itself; the hint moves to the description pane.
-    if (LocalSettingsPane.current != null) SettingsAction(label, listOfNotNull(hint, "Press A to edit.").joinToString(" "), { editing = true }, modifier,
-        value = if (secret) (if (value.isBlank()) "Not set" else "Saved") else value.ifBlank { "Not set" })
-    else SettingsAction(label, if (secret) hint ?: "Press A to edit" else value.ifBlank { hint ?: "Press A to edit" }, { editing = true }, modifier,
-        value = if (secret) (if (value.isBlank()) "Not set" else "Saved") else "Edit")
-    if (editing) {
-        var text by remember { mutableStateOf(value) }
-        val focus = remember { FocusRequester() }
-        ConsoleAlertDialog(onDismissRequest = { editing = false }, focusConfirm = false, initialFocus = focus, title = { Text(label) },
-            text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                shape = Console.shapes.small, textStyle = Console.type.body,
-                visualTransformation = if (secret) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-                supportingText = if (hint == null) null else ({ Text(hint, style = Console.type.caption) })) },
-            confirmButton = { DialogButton(onClick = { change(text); editing = false }) { Text("Save") } },
-            dismissButton = { DialogButton(onClick = { editing = false }) { Text("Cancel") } })
     }
 }
 

@@ -29,3 +29,11 @@ internal fun FocusSound(focused: Boolean) {
     val identity = remember { Any() }
     LaunchedEffect(focused, feedback) { if (focused) feedback?.focus(identity) }
 }
+
+/** Android's key codes for the shoulder buttons, as HubApp forwards them on its controller events flow. */
+internal object PadKey {
+    const val L1 = 102
+    const val R1 = 103
+    const val L2 = 104
+    const val R2 = 105
+}

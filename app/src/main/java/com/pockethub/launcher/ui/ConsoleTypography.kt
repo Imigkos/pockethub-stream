@@ -39,7 +39,8 @@ internal data class ConsoleType(
     val material: Typography,
 )
 
-private fun style(family: FontFamily, weight: FontWeight, size: Float, line: Float, tracking: TextUnit = 0.sp, features: String? = null) =
+// Tracking is always in em: styles are interpolated as Home's bays open, and sp cannot mix with em.
+private fun style(family: FontFamily, weight: FontWeight, size: Float, line: Float, tracking: TextUnit = 0.em, features: String? = null) =
     TextStyle(fontFamily = family, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = tracking,
         fontFeatureSettings = features)
 

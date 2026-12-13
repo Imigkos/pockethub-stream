@@ -144,6 +144,9 @@ internal object ConsoleIcons {
             "M6 13.5h12a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 18v-3A1.5 1.5 0 0 1 6 13.5z", "M8 7.5h.01", "M8 16.5h.01")
     }
     val Bolt by lazy { icon("Bolt", fills = listOf("M13.2 2.8L5.6 13.4h5.6L10.4 21.2l8-10.8h-5.6z")) }
+    val Key by lazy { icon("Key", "M8 9.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9z", "M11.4 11L19.5 3", "M16.5 6l2.5 2.5", "M14.2 8.3l1.8 1.8") }
+    val User by lazy { icon("User", "M12 4a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6z", "M4.5 20a7.5 7.5 0 0 1 15 0") }
+    val Timer by lazy { icon("Timer", "M12 6a7.5 7.5 0 1 0 0 15a7.5 7.5 0 1 0 0-15z", "M12 9.5V13.5", "M9.5 2.8h5", "M18.2 6.2l1.3-1.3") }
     val Trash by lazy { icon("Trash", "M4.5 6.5h15", "M9.5 6.5V4.5h5v2", "M6.5 6.5l1 13h9l1-13") }
     val Reorder by lazy { icon("Reorder", "M8 4v16", "M4.5 7.5L8 4l3.5 3.5", "M16 20V4", "M12.5 16.5L16 20l3.5-3.5") }
     val Palette by lazy {

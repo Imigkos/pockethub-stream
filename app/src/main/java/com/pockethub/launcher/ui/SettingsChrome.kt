@@ -1,6 +1,8 @@
 package com.pockethub.launcher.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,9 +19,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.pockethub.launcher.data.ConsoleTheme
 
 /** What the focused settings row tells the description pane. */
 internal data class SettingsInfo(val label: String, val detail: String, val value: String?, val adjustable: Boolean)
@@ -115,5 +121,77 @@ internal fun SettingsInfoPanel(pane: SettingsPane, sectionTitle: String, section
             ButtonGlyph("◀▶", strong = true)
             Text("Change right here, no menu to open", style = Console.type.caption, color = p.muted)
         }
+    }
+}
+
+/** A group heading inside a settings list: a short name and a hairline that runs to the edge. */
+@Composable
+internal fun SettingsHeading(text: String, modifier: Modifier = Modifier) {
+    val p = Console.palette
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text, style = Console.type.label.copy(fontSize = 13.sp), color = p.secondary, maxLines = 1)
+        Box(Modifier.weight(1f).height(1.dp).background(p.hairline))
+    }
+}
+
+/**
+ * Every theme as a small card drawn in its own colours, corners and typeface, with a slice of its backdrop and
+ * a focused tile in its accent. For touch: the controller steps themes with left / right on the Theme row.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ThemeSwatches(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ConsoleTheme.entries.forEach { theme -> ThemeSwatch(theme, theme == current) { choose(theme) } }
+    }
+}
+
+@Composable
+private fun ThemeSwatch(theme: ConsoleTheme, chosen: Boolean, choose: () -> Unit) {
+    val look = remember(theme) { look(theme) }
+    val p = look.palette
+    val shapes = remember(look.corners) { consoleShapes(look.corners) }
+    val type = remember(look.voice) { consoleType(look.voice) }
+    val shape = shapes.small
+    val frame = if (chosen) Console.palette.accent else p.foreground.copy(alpha = if (p.light) 0.22f else 0.14f)
+    Column(Modifier.width(88.dp).clip(shape).background(p.background).border(if (chosen) 2.dp else 1.dp, frame, shape)
+        .focusProperties { canFocus = false }.clickable(role = Role.Button, onClick = choose).semantics { selected = chosen }) {
+        Box(Modifier.fillMaxWidth().height(28.dp)) {
+            Canvas(Modifier.matchParentSize()) { drawBackdrop(p) }
+            Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(18.dp, 13.dp).clip(shapes.xs).background(p.surface).border(1.5.dp, p.accent, shapes.xs))
+                Box(Modifier.size(11.dp, 13.dp).clip(shapes.xs).background(p.secondary))
+            }
+        }
+        Text(theme.title, style = type.caption.copy(fontSize = 11.sp, lineHeight = 14.sp), color = p.foreground, maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
+    }
+}
+
+/** The button map, drawn with the same glyphs as the legend so it reads like a console manual. */
+@Composable
+internal fun ButtonMap(rows: List<Pair<String, String>>, heading: String = "Buttons") {
+    val p = Console.palette
+    SettingsHeading(heading)
+    Column(Modifier.fillMaxWidth().panel(Console.shapes.medium, p.surface.copy(alpha = 0.45f), p.hairline).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { (button, action) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.width(64.dp)) { ButtonGlyph(button) }
+                Text(action, style = Console.type.body.copy(fontSize = 13.sp), color = p.muted)
+            }
+        }
+    }
+}
+
+/** A quiet paragraph under settings rows: how something works, or what went wrong and how to fix it. */
+@Composable
+internal fun SettingsNote(text: String, modifier: Modifier = Modifier, warning: Boolean = false) {
+    val p = Console.palette
+    Row(modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (warning) ConsoleIcon(ConsoleIcons.Warning, p.warning, 16.dp, Modifier.padding(top = 1.dp))
+        Text(text, style = Console.type.caption, color = if (warning) p.foreground else p.muted)
     }
 }

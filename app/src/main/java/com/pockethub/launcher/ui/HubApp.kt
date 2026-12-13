@@ -157,7 +157,8 @@ fun HubApp(model: HubViewModel) {
                     if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
                         { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart)
                     else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (page != Page.EMULATION) header()
+                        // Home shows the status bar on its own row; the other pages put it at the end of their title row.
+                        if (page == Page.HOME) header()
                         val body = Modifier.weight(1f).fillMaxWidth()
                         when (page) {
                             Page.HOME -> {
@@ -195,8 +196,8 @@ fun HubApp(model: HubViewModel) {
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
-                                PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork, selectedPcGame, { selectedPcGame = it },
-                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body)
+                                PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
+                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header)
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(body, onSettings = { openSettings(SettingsCategory.EMULATION) }, model = gba,
@@ -204,7 +205,7 @@ fun HubApp(model: HubViewModel) {
                             }
                             else -> AppLibraryPane(libraryApps, pins, pinOrder, recentApps, libraryShelf, model::chooseShelf, model::stepShelf,
                                 selectedApp, { selectedApp = it }, model::openApp, model::pin, model::clearRecentApps,
-                                { selectedApp = it; overlay = Overlay.AppActions(it) }, model.controllerEvents, shortcutsEnabled, body)
+                                { selectedApp = it; overlay = Overlay.AppActions(it) }, model.controllerEvents, shortcutsEnabled, body, chrome = header)
                         }
                         // The strip grows in and folds away; it keeps its last words while it leaves.
                         val shownWake = remember { arrayOfNulls<WakeState>(1) }
@@ -223,7 +224,7 @@ fun HubApp(model: HubViewModel) {
                     if (shortcutsEnabled && toast == null && page != Page.SETTINGS) IdleHint(page, model.inputs)
                 }
                 // Over everything: the stream opens over the game's launch screen, never over Home.
-                LaunchCurtain(wake, launching, config.demo, model.pcArtwork)
+                LaunchCurtain(wake, launching, config.demo, model.pcArtwork::load)
             }
         }
         when (val open = overlay) {
@@ -292,30 +293,6 @@ private fun ConsoleBackdrop(wallpaper: ImageBitmap?, artworkDimPercent: Int) {
 }
 
 private val Page.depth: Int get() = when (this) { Page.HOME -> 0; Page.SETTINGS -> 2; else -> 1 }
-
-/** Sentence-case name for settings enums shown in the UI. */
-internal val Enum<*>.label: String get() = name.lowercase().replaceFirstChar { it.uppercase() }
-
-/**
- * One short entrance when [key] changes: a slide from the right ([from] = 1) or left (-1), or a rise (0), with a fade.
- * Only the incoming screen is composed, so it costs a few frames, then nothing.
- */
-@Composable
-internal fun Entrance(key: Any, modifier: Modifier = Modifier.fillMaxSize(), from: Int = 0, animateFirst: Boolean = true,
-    content: @Composable () -> Unit) {
-    val reduced = LocalReducedMotion.current
-    // With [animateFirst] off, only later changes of [key] animate (the parent already animated this screen in).
-    val first = remember { booleanArrayOf(true) }
-    val progress = remember(key) { Animatable(if (reduced || (first[0] && !animateFirst)) 1f else 0f) }
-    SideEffect { first[0] = false }
-    LaunchedEffect(key) { progress.animateTo(1f, tween(220, easing = LinearOutSlowInEasing)) }
-    Box(modifier.graphicsLayer {
-        val t = progress.value
-        alpha = t
-        if (from == 0) translationY = (1f - t) * 14.dp.toPx() else translationX = (1f - t) * from * 28.dp.toPx()
-        scaleX = 0.985f + 0.015f * t; scaleY = scaleX
-    }) { content() }
-}
 
 /** Short confirmations that clear themselves; errors still use the modal so they are not missed. */
 @Composable

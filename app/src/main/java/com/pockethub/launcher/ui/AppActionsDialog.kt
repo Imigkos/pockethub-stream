@@ -23,17 +23,17 @@ internal fun AppActionsDialog(app: InstalledApp, pinnedPosition: Int?, pinnedCou
     val first = remember { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = first, title = {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            app.icon?.let { Image(it, null, Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))) }
+            AppIcon(app, 42.dp)
             Text(app.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingsAction("Open app", "Launch this Android app", open, Modifier.focusRequester(first))
-            SettingsAction(if (pinnedPosition == null) "Pin" else "Unpin", "Keeps it on the Pinned shelf in Browse apps", togglePin)
+            SettingsAction("Open app", "Launch this Android app", open, Modifier.focusRequester(first), icon = ConsoleIcons.Play)
+            SettingsAction(if (pinnedPosition == null) "Pin" else "Unpin", "Keeps it on the Pinned shelf in Browse apps", togglePin, icon = ConsoleIcons.Pin)
             if (pinnedPosition != null) SettingsAction("Pinned position", "Left / right to move; A opens arrangement", arrange,
-                value = "${pinnedPosition + 1} of $pinnedCount", onAdjust = move)
-            SettingsAction("Android app settings", "Storage, permissions and app details", appInfo)
-            SettingsAction("Hide from PocketHub", "Keeps pins and history. Restore in Appearance settings.", hide)
+                value = "${pinnedPosition + 1} of $pinnedCount", onAdjust = move, icon = ConsoleIcons.Reorder)
+            SettingsAction("Android app settings", "Storage, permissions and app details", appInfo, icon = ConsoleIcons.Info)
+            SettingsAction("Hide from PocketHub", "Keeps pins and history. Restore in Appearance settings.", hide, icon = ConsoleIcons.Hidden)
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } })
 }

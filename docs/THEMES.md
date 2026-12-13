@@ -1,34 +1,77 @@
 # Themes
 
-Themes live in `app/src/main/java/com/pockethub/launcher/ui/ConsoleTheme.kt`. Each one is a `ConsolePalette`; adding a theme is one enum entry at the end of `ConsoleTheme` in `HubSettings.kt` (settings store the name, so never reorder or rename), one palette line and one tagline. `ThemePaletteTest` fails if its colours don't meet the contrast rules below.
+A theme is a whole look, not only colours. Each one is a `ConsoleLook` in `app/src/main/java/com/pockethub/launcher/ui/ConsoleTheme.kt`:
 
-| Theme | Background | Surface | Accent (focus) | Secondary (selection) | Backdrop | Notes |
-| --- | --- | --- | --- | --- | --- | --- |
-| Midnight | `#0A1118` | `#18252E` | `#D3F779` | `#6FD8C4` | glow `#247569` | default |
-| Glacier | `#081326` | `#152A44` | `#88DFFF` | `#C4B5FF` | glow `#366CCF` | |
-| Ember | `#1B0E14` | `#34202A` | `#FFBB80` | `#FF8BA0` | glow `#B63F53` | |
-| AMOLED | `#000000` | `#141416` | `#F3F1EC` | `#9C8CFF` | none | pure black |
-| Neon | `#0E0620` | `#1F1038` | `#FF4FB4` | `#3CE8F0` | synthwave grid | |
-| Phosphor | `#030B06` | `#0C1E13` | `#45FF8A` | `#FFC53D` | scanlines, vignette | monospace |
-| Dot Matrix | `#C9D3A3` | `#B2BE85` | `#1F3A12` | `#8B2C5A` | LCD pixel grid | light, monospace |
-| Paper | `#F4F1EA` | `#FFFFFF` | `#2F5BEA` | `#C24414` | glow `#B8C8FF` | light |
-| Sakura | `#1C1018` | `#30202A` | `#FFB3D1` | `#9FE6C9` | bokeh | |
-| Moss | `#0B130D` | `#1A281D` | `#EED67A` | `#8ED47F` | glow `#2E6A3A` | |
-| Abyss | `#021420` | `#0A2A3D` | `#5CF2DF` | `#FFCF6B` | waves | |
-| Sunset | `#1D0E26` | `#32193F` | `#FFC76B` | `#FF6E95` | striped sun | |
-| Crimson | `#0F0A0B` | `#221718` | `#FF4A5A` | `#F2E3C6` | glow `#8E1F2B` | warning is amber, not red |
-| Grape | `#150F26` | `#261C42` | `#D6C8FF` | `#FFD36E` | bokeh | |
-| Mocha | `#17110D` | `#2A201A` | `#F2C894` | `#9ED0B5` | glow `#7A4A2A` | |
-| Volt | `#0C0C0E` | `#1C1C21` | `#F8E71C` | `#2EE6FF` | diagonal stripes | |
+- **Palette**: background, surface, accent (focus), secondary (selection), glow, text colours and the backdrop drawn behind every page.
+- **Type voice**: the typefaces and their scale (see below).
+- **Corners**: rounded, pillowed, cut, square or pixel-stepped. Every panel, tile, button and dialog takes its shape from here.
+- **Cursor**: how focus is drawn. This is the part you feel most on a controller.
 
-Backdrops are drawn by `drawBackdrop` only when no background image is set. They are static, so they cost nothing once a theme has settled.
+Adding a theme is one enum entry at the end of `ConsoleTheme` in `data/HubSettings.kt` (settings store the name, so never reorder or rename), one `look(...)` entry, a title and a tagline, and a stream style in `res/values/stream_themes.xml` (mapped in `stream/StreamSkin.kt`). `ThemePaletteTest` fails if the colours don't meet the contrast rules below.
+
+| Theme | Background | Surface | Accent (focus) | Secondary (selection) | Backdrop | Type | Corners | Cursor |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Midnight | `#0A1118` | `#18252E` | `#D3F779` | `#6FD8C4` | glow `#247569` | Signage | Rounded | Glow |
+| Glacier | `#081326` | `#152A44` | `#88DFFF` | `#C4B5FF` | glow `#366CCF` | Signage | Rounded | Glow |
+| Ember | `#1B0E14` | `#34202A` | `#FFBB80` | `#FF8BA0` | glow `#B63F53` | Signage | Rounded | Glow |
+| AMOLED | `#000000` | `#141416` | `#F3F1EC` | `#9C8CFF` | none | Signage | Rounded | Glow |
+| Neon | `#0E0620` | `#1F1038` | `#FF4FB4` | `#3CE8F0` | synthwave grid | Arcade | Cut | Glow |
+| Phosphor | `#030B06` | `#0C1E13` | `#45FF8A` | `#FFC53D` | scanlines, vignette | Terminal | Square | Invert |
+| Dot Matrix | `#C9D3A3` | `#B2BE85` | `#1F3A12` | `#8B2C5A` | LCD pixel grid | LCD | Pixel | Block |
+| Paper | `#F4F1EA` | `#FFFFFF` | `#2F5BEA` | `#C24414` | glow `#B8C8FF` | Signage | Square | Ink |
+| Sakura | `#1C1018` | `#30202A` | `#FFB3D1` | `#9FE6C9` | bokeh | Soft | Pillowed | Glow |
+| Moss | `#0B130D` | `#1A281D` | `#EED67A` | `#8ED47F` | glow `#2E6A3A` | Signage | Rounded | Glow |
+| Abyss | `#021420` | `#0A2A3D` | `#5CF2DF` | `#FFCF6B` | waves | Signage | Rounded | Glow |
+| Sunset | `#1D0E26` | `#32193F` | `#FFC76B` | `#FF6E95` | striped sun | Arcade | Rounded | Glow |
+| Crimson | `#0F0A0B` | `#221718` | `#FF4A5A` | `#F2E3C6` | diagonal stripes | Arcade | Cut | Brackets |
+| Grape | `#150F26` | `#261C42` | `#D6C8FF` | `#FFD36E` | bokeh | Soft | Pillowed | Glow |
+| Mocha | `#17110D` | `#2A201A` | `#F2C894` | `#9ED0B5` | glow `#7A4A2A` | Soft | Pillowed | Ink |
+| Volt | `#0C0C0E` | `#1C1C21` | `#F8E71C` | `#2EE6FF` | diagonal stripes | Arcade | Cut | Brackets |
+| Prism | `#0B0B12` | `#181824` | `#8EF6FF` | `#FF8AD8` | prism light beams | Arcade | Cut | Prism |
+| Blueprint | `#0F3460` | `#184479` | `#FFE27A` | `#9FE7FF` | drafting grid, rings | Signage | Square | Brackets |
+| Cartridge | `#D8D5CE` | `#ECEAE5` | `#4B2A86` | `#B3263F` | speaker grille | Soft | Pillowed | Ink |
+| Aurora | `#060C16` | `#111D2C` | `#C3A8FF` | `#74F0BE` | northern lights, stars | Signage | Rounded | Glow |
+
+Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no background image is set. They are static, so they cost nothing once a theme has settled.
+
+## Type voices
+
+| Voice | Faces | Used by |
+| --- | --- | --- |
+| Signage | Barlow Condensed for titles, Barlow for text | most themes |
+| Arcade | Barlow Condensed bold, wider tracking | Neon, Sunset, Crimson, Volt, Prism |
+| Soft | Nunito, rounded and friendly | Sakura, Grape, Mocha, Cartridge |
+| Terminal | VT323 for titles, monospace for text | Phosphor |
+| LCD | Pixelify Sans for titles, monospace for text | Dot Matrix |
+
+Tracking is always set in `em`. Home's bays interpolate between text styles as they open, and Compose cannot interpolate `sp` with `em`.
+
+## Cursors
+
+- **Glow**: a soft halo and a crisp ring in the accent, and the tile grows a little.
+- **Brackets**: four crop marks that close in on the target.
+- **Prism**: a ring that runs through every hue and turns once when focus lands.
+- **Invert**: the focused element fills with the accent and its text flips to the background colour.
+- **Block**: a hard offset shadow block, like a sprite on an LCD.
+- **Ink**: a thin outline and a lift with a real shadow, like paper on a desk.
+
+Growth is capped at 12 dp on the longest edge, so large cards never push into their neighbours. Every cursor keeps a visible ring, so focus never depends on colour alone.
 
 ## Rules
 
-- **Accent** is where you are: focus rings, the focus wash, the Play button. In code: `Lime`.
-- **Secondary** is what is chosen: selected theme, filters, the settings category, the pinned star, progress, charging, and the toast outline. In code: `Second`.
+- **Accent** is where you are: the cursor, the focus wash, the Play button. In code: `Console.palette.accent`.
+- **Secondary** is what is chosen: the selected theme, filters, the settings section, the pinned star, progress, charging and the toast outline. In code: `Console.palette.secondary`.
 - Both must read on the background and on the surface (accent at least 4.5:1, secondary at least 3:1; body text at least 7:1). Text on a filled accent or secondary uses the background colour.
 - Light themes set `light = true` for a light Material scheme; their accent must be dark enough to be used as text.
-- `mono = true` switches every text style to monospace.
+- `mono = true` switches text to monospace (the Terminal and LCD voices do this).
 - AMOLED keeps the backdrop pure black (no glow canvas is drawn) so only content lights pixels.
-- Theme changes crossfade over 280 ms. With reduced motion they switch instantly.
+- Theme changes crossfade over 280 ms. With reduced motion they switch instantly, and focus sheens and the curtain's push-in are skipped.
+
+## Fonts
+
+The bundled fonts are under the SIL Open Font License 1.1 (https://openfontlicense.org). Each TTF in `app/src/main/res/font/` carries its copyright and licence in its name table.
+
+- Barlow and Barlow Condensed: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+- Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+- Pixelify Sans: Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
+- VT323: Copyright 2011, The VT323 Project Authors

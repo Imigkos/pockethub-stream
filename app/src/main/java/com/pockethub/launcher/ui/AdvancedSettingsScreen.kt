@@ -55,63 +55,82 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
         "Updates" -> "Home server" to "hserver's home service, which keeps your stream stats."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
     }
+    val icon = when (section) {
+        "PC" -> ConsoleIcons.Pc
+        "Account" -> ConsoleIcons.User
+        "Playnite" -> ConsoleIcons.Play
+        "Updates" -> ConsoleIcons.Server
+        else -> ConsoleIcons.Wrench
+    }
     CompositionLocalProvider(LocalSettingsPane provides pane) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Settings  ›  Advanced  ›", fontSize = 16.sp, color = Muted)
-            Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f)); BatteryIndicator()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PageTitle(icon, title, detail = "Settings · Advanced")
+            Spacer(Modifier.weight(1f)); ConsoleClock(); BatteryIndicator()
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             when (section) {
                 "PC" -> {
-                    TextSetting("Home PC IP / serverinfo URL", draft.homeReadinessUrl, { draft = draft.copy(homeReadinessUrl = it.trim()) }, Modifier.focusRequester(first), hint = "LAN IP, e.g. 192.168.1.100. A complete URL can use a custom port.")
-                    TextSetting("Remote PC IP / serverinfo URL", draft.readinessUrl, { draft = draft.copy(readinessUrl = it.trim()) }, hint = "Gaming PC Tailscale IP, e.g. 100.83.184.83")
-                    TextSetting("Home UpSnap URL", draft.homeUpsnapUrl, { draft = draft.copy(homeUpsnapUrl = it.trim()) }, hint = "hserver LAN URL, e.g. http://192.168.1.104:8091. Sign in once for this address.")
-                    TextSetting("Remote UpSnap URL", draft.upsnapUrl, { draft = draft.copy(upsnapUrl = it.trim()) }, hint = "hserver Tailscale URL")
+                    TextSetting("Home PC IP / serverinfo URL", draft.homeReadinessUrl, { draft = draft.copy(homeReadinessUrl = it.trim()) }, Modifier.focusRequester(first), hint = "LAN IP, e.g. 192.168.1.100. A complete URL can use a custom port.",
+                        icon = ConsoleIcons.Home)
+                    TextSetting("Remote PC IP / serverinfo URL", draft.readinessUrl, { draft = draft.copy(readinessUrl = it.trim()) }, hint = "Gaming PC Tailscale IP, e.g. 100.83.184.83", icon = ConsoleIcons.Route)
+                    TextSetting("Home UpSnap URL", draft.homeUpsnapUrl, { draft = draft.copy(homeUpsnapUrl = it.trim()) }, hint = "hserver LAN URL, e.g. http://192.168.1.104:8091. Sign in once for this address.",
+                        icon = ConsoleIcons.Home)
+                    TextSetting("Remote UpSnap URL", draft.upsnapUrl, { draft = draft.copy(upsnapUrl = it.trim()) }, hint = "hserver Tailscale URL", icon = ConsoleIcons.Route)
                     SettingsAction("Wake service", "Choose the existing service responsible for waking Apollo", { draft = draft.copy(backend = if (draft.backend == WakeBackend.UPSNAP) WakeBackend.BRIDGE else WakeBackend.UPSNAP) }, value = if (draft.backend == WakeBackend.UPSNAP) "UpSnap" else "Bridge",
-                        onAdjust = { draft = draft.copy(backend = if (draft.backend == WakeBackend.UPSNAP) WakeBackend.BRIDGE else WakeBackend.UPSNAP) })
+                        onAdjust = { draft = draft.copy(backend = if (draft.backend == WakeBackend.UPSNAP) WakeBackend.BRIDGE else WakeBackend.UPSNAP) },
+                        icon = ConsoleIcons.Wake)
                     if (draft.backend == WakeBackend.BRIDGE) {
-                        TextSetting("Private bridge URL", draft.bridgeUrl, { draft = draft.copy(bridgeUrl = it.trim()) })
-                        TextSetting("Bridge wake token", bridgeToken, { bridgeToken = it.trim() }, secret = true)
+                        TextSetting("Private bridge URL", draft.bridgeUrl, { draft = draft.copy(bridgeUrl = it.trim()) }, icon = ConsoleIcons.Server)
+                        TextSetting("Bridge wake token", bridgeToken, { bridgeToken = it.trim() }, secret = true, icon = ConsoleIcons.Key)
                     }
-                    Text("Automatic uses a responding home PC or authenticated home UpSnap record as LAN evidence. Configure the home UpSnap address/account to detect home while the PC is asleep. The stream uses the Apollo address of the chosen play location.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    SettingsNote("Automatic uses a responding home PC or authenticated home UpSnap record as LAN evidence. Configure the home UpSnap address/account to detect home while the PC is asleep. The stream uses the Apollo address of the chosen play location.",
+                        Modifier.padding(top = 8.dp))
                 }
                 "Account" -> {
-                    SettingsAction("Sign-in address", "Select which UpSnap address to use", { signInHome = !signInHome }, Modifier.focusRequester(first), value = if (signInHome) "Home" else "Remote", onAdjust = { signInHome = !signInHome })
-                    Text(if (signInHome) draft.homeUpsnapUrl.ifBlank { draft.upsnapUrl } else draft.upsnapUrl, color = Muted, fontSize = 12.sp)
-                    TextSetting("UpSnap email / username", identity, { identity = it })
-                    TextSetting("Password", password, { password = it }, secret = true)
+                    SettingsAction("Sign-in address", "Select which UpSnap address to use", { signInHome = !signInHome }, Modifier.focusRequester(first), value = if (signInHome) "Home" else "Remote", onAdjust = { signInHome = !signInHome }, icon = ConsoleIcons.Route)
+                    SettingsNote(if (signInHome) draft.homeUpsnapUrl.ifBlank { draft.upsnapUrl } else draft.upsnapUrl)
+                    TextSetting("UpSnap email / username", identity, { identity = it }, icon = ConsoleIcons.User)
+                    TextSetting("Password", password, { password = it }, secret = true, icon = ConsoleIcons.Key)
                     SettingsAction(if (signingIn) "Signing in…" else "Sign in & load PCs", "Use your ordinary UpSnap account", {
                         model.signIn(if (signInHome) draft.homeUpsnapUrl.ifBlank { draft.upsnapUrl } else draft.upsnapUrl, identity, password); password = ""
-                    }, enabled = !signingIn)
-                    devices.forEach { pc -> SettingsAction(pc.name, "Select this PC for wake and status", { draft = draft.copy(deviceId = pc.id) }, value = if (draft.deviceId == pc.id) "Selected" else "Select") }
-                    TextSetting("Apollo device ID", draft.deviceId, { draft = draft.copy(deviceId = it.trim()) }, hint = "Select Apollo above; paste an ID only if needed")
+                    }, enabled = !signingIn, icon = ConsoleIcons.Check)
+                    devices.forEach { pc -> SettingsAction(pc.name, "Select this PC for wake and status", { draft = draft.copy(deviceId = pc.id) },
+                        value = if (draft.deviceId == pc.id) "Selected" else "Select", selected = draft.deviceId == pc.id, icon = ConsoleIcons.Pc) }
+                    TextSetting("Apollo device ID", draft.deviceId, { draft = draft.copy(deviceId = it.trim()) }, hint = "Select Apollo above; paste an ID only if needed",
+                        icon = ConsoleIcons.Wrench)
                 }
                 "Playnite" -> {
-                    SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first))
-                    if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame)
-                    Text("One launcher opens your Playnite library. PocketHub also uses this file to find your PC. Your PC games come straight from Apollo's app list.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+                    SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first),
+                        icon = ConsoleIcons.Download)
+                    if (game != null) SettingsAction("Remove imported launcher", "You will need to import it again before playing", model::removeGame, icon = ConsoleIcons.Trash)
+                    SettingsNote("One launcher opens your Playnite library. PocketHub also uses this file to find your PC. Your PC games come straight from Apollo's app list.",
+                        Modifier.padding(top = 8.dp))
                 }
                 "Updates" -> {
-                    TextSetting("Home server URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092")
-                    TextSetting("Home server read token", updateToken, { updateToken = it.trim() }, secret = true)
-                    Text("The read token printed by the home service's install script. App updates come from GitHub and need nothing here.", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                    TextSetting("Home server URL", draft.updateUrl, { draft = draft.copy(updateUrl = it.trim()) }, Modifier.focusRequester(first), hint = "Example: http://100.96.25.125:8092",
+                        icon = ConsoleIcons.Server)
+                    TextSetting("Home server read token", updateToken, { updateToken = it.trim() }, secret = true, icon = ConsoleIcons.Key)
+                    SettingsNote("The read token printed by the home service's install script. App updates come from GitHub and need nothing here.", Modifier.padding(top = 8.dp))
                 }
                 else -> {
-                    ToggleSetting("Demo mode", "Simulates the PC flow without waking or streaming.", draft.demo, Modifier.focusRequester(first)) { draft = draft.copy(demo = it) }
+                    ToggleSetting("Demo mode", "Simulates the PC flow without waking or streaming.", draft.demo, Modifier.focusRequester(first), icon = ConsoleIcons.Play) { draft = draft.copy(demo = it) }
                     val scenarios = DemoScenario.entries
                     fun scenario(by: Int) { draft = draft.copy(scenario = scenarios[Math.floorMod(draft.scenario.ordinal + by, scenarios.size)]) }
                     SettingsAction("Demo scenario", "Which wake outcome demo mode plays.", { scenario(1) }, onAdjust = ::scenario,
-                        value = when (draft.scenario) { DemoScenario.ALREADY_READY -> "Already awake"; DemoScenario.WAKING -> "Waking → ready"; DemoScenario.TIMEOUT -> "Timeout" })
-                    TextSetting("Wake timeout (seconds)", draft.timeoutSeconds.toString(), { value -> model.action { draft = draft.copy(timeoutSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } })
-                    TextSetting("Poll interval (seconds)", draft.pollSeconds.toString(), { value -> model.action { draft = draft.copy(pollSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } })
-                    TextSetting("Request timeout (seconds)", draft.requestSeconds.toString(), { value -> model.action { draft = draft.copy(requestSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } })
+                        value = when (draft.scenario) { DemoScenario.ALREADY_READY -> "Already awake"; DemoScenario.WAKING -> "Waking → ready"; DemoScenario.TIMEOUT -> "Timeout" },
+                        icon = ConsoleIcons.Layers)
+                    TextSetting("Wake timeout (seconds)", draft.timeoutSeconds.toString(), { value -> model.action { draft = draft.copy(timeoutSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } },
+                        icon = ConsoleIcons.Timer)
+                    TextSetting("Poll interval (seconds)", draft.pollSeconds.toString(), { value -> model.action { draft = draft.copy(pollSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } },
+                        icon = ConsoleIcons.Refresh)
+                    TextSetting("Request timeout (seconds)", draft.requestSeconds.toString(), { value -> model.action { draft = draft.copy(requestSeconds = value.toIntOrNull() ?: error("Enter a whole number")) } },
+                        icon = ConsoleIcons.Signal)
                 }
             }
         }
-        SettingsInfoPanel(pane, title, summary, Modifier.weight(0.4f).fillMaxHeight())
+        SettingsInfoPanel(pane, title, summary, Modifier.weight(0.4f).fillMaxHeight(), icon = icon)
         }
         HintBar(left = listOf(ButtonHint("Start", "Save changes", save)), right = listOf(ButtonHint("A", "Select"), ButtonHint("B", "Back", back)))
     }

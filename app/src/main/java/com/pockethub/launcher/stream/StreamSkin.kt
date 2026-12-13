@@ -122,7 +122,7 @@ private fun ConnectingCurtain(game: Game, session: StreamSkin.Session, remove: (
     ConsoleThemeScope(session.theme, session.reducedMotion, navigationSounds = false) {
         AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = EnterTransition.None,
             exit = if (session.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(350))) {
-            Curtain(session.card, demo = false, artwork = session.artwork, line = line)
+            Curtain(session.card, demo = false, artwork = session.artwork::load, line = line)
         }
     }
 }

@@ -68,7 +68,11 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
         zIndex(if (focused) 1f else 0f)
             .graphicsLayer {
                 val t = progress
-                val s = (1f + grow * t) * (1f - 0.03f * press)
+                // Big targets (Home's bays) grow by a few dp at most, so they stay inside the page.
+                val longest = maxOf(size.width, size.height)
+                val g = if (longest > 0f) minOf(grow, 12.dp.toPx() / longest) else grow
+                val dip = if (longest > 0f) minOf(0.03f, 14.dp.toPx() / longest) else 0.03f
+                val s = (1f + g * t) * (1f - dip * press)
                 scaleX = s
                 scaleY = s
                 translationY = -rise.toPx() * t

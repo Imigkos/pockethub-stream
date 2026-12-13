@@ -79,55 +79,51 @@ internal fun ServerGameLibrary(model: GbaViewModel, entries: List<GameEntry>, se
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LazyColumn(Modifier.weight(0.32f).fillMaxHeight().testTag("game-rail"), state = listState,
-                verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(4.dp)) {
+            LazyColumn(Modifier.weight(0.34f).fillMaxHeight().testTag("game-rail"), state = listState,
+                verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(10.dp)) {
                 items(entries, key = { it.key }) { entry ->
                     val tag = entry.local?.let { "${it.platformSlug}:${it.documentId}" } ?: entry.key
                     TileFocus(browsing && selected == entry.key && actions == null && details == null, { select(entry.key) },
-                        Modifier.fillMaxWidth().height(86.dp).testTag(tag), restoreGeneration = focusRequest) { base, focused ->
-                        Row(base.clip(RoundedCornerShape(16.dp)).background(Panel.copy(alpha = if (focused) 1f else 0.65f))
-                            .focusRing(focused, RoundedCornerShape(16.dp), idle = Muted.copy(alpha = 0.12f))
-                            .onPreviewKeyEvent { key ->
+                        Modifier.fillMaxWidth().height(82.dp).testTag(tag), restoreGeneration = focusRequest) { base, focused ->
+                        GameRow(entry.title, entry.local != null, entry.favorite, focused, base, Modifier.onPreviewKeyEvent { key ->
                                 when (key.nativeKeyEvent.keyCode) {
                                     KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP) actions = entry.key; true }
                                     KeyEvent.KEYCODE_BUTTON_X -> { if (key.nativeKeyEvent.action == KeyEvent.ACTION_UP && !state.busy) model.favorite(entry); true }
                                     else -> false
                                 }
-                            }.combinedClickable(onClick = { select(entry.key); activate(entry) }, onLongClick = { select(entry.key); actions = entry.key })
-                            .padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GameArtwork(entry, model, Modifier.width(44.dp).fillMaxHeight())
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Text(entry.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (entry.favorite) Text("\u2605", color = Lime, fontSize = 11.sp, modifier = Modifier.semantics { contentDescription = "Favorite" })
-                                    Text(if (entry.local != null) "On device" else "On server", color = if (entry.local != null) Second else Muted, fontSize = 11.sp)
-                                }
-                            }
+                            }.combinedClickable(onClick = { select(entry.key); activate(entry) }, onLongClick = { select(entry.key); actions = entry.key })) { art ->
+                            GameArtwork(entry, model, art)
                         }
                     }
                 }
             }
             GameDetailsPanel(current, model,
                 if (current.local == null && current.remote?.canDownload != true) "Details" else if (model.core(current.platformSlug).isBlank()) "Set emulator" else if (current.local != null) "Play" else "Download & play",
-                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.68f).fillMaxHeight())
+                state.busy, { activate(current) }, { actions = current.key }, Modifier.weight(0.66f).fillMaxHeight().padding(vertical = 10.dp))
         }
+        val p = Console.palette
         if (transfer.key.isNotBlank()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("${transfer.phase} ${transfer.bytes * 100 / transfer.total.coerceAtLeast(1)}%", color = Lime, fontSize = 11.sp)
-                LinearProgressIndicator(progress = { transfer.bytes.toFloat() / transfer.total.coerceAtLeast(1) }, modifier = Modifier.weight(1f), color = Lime)
-                HubButton("Cancel", model::cancelDownload, enabled = transfer.phase == "Downloading")
+            Row(Modifier.fillMaxWidth().panel(Console.shapes.small, p.surface.copy(alpha = 0.7f), p.hairline).padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ConsoleIcon(ConsoleIcons.Download, p.accent, 18.dp)
+                Text("${transfer.phase} ${transfer.bytes * 100 / transfer.total.coerceAtLeast(1)}%", style = Console.type.numeral.copy(fontSize = 13.sp), color = p.accent)
+                LinearProgressIndicator(progress = { transfer.bytes.toFloat() / transfer.total.coerceAtLeast(1) }, modifier = Modifier.weight(1f).height(6.dp).clip(Console.shapes.pill),
+                    color = p.accent, trackColor = p.raised)
+                HubButton("Cancel", model::cancelDownload, enabled = transfer.phase == "Downloading", icon = ConsoleIcons.Close)
             }
         }
     }
     val entry = entries.firstOrNull { it.key == actions }
     if (entry != null && !remove) ConsoleAlertDialog(onDismissRequest = { actions = null }, title = { Text(entry.title, maxLines = 2) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HubButton("Game details", { details = entry.key; actions = null })
-            HubButton(if (entry.favorite) "Unfavorite" else "Favorite", { model.favorite(entry) }, enabled = !state.busy)
-            if (entry.local == null && entry.remote != null) HubButton("Download only", { actions = null; model.download(entry, false) },
-                enabled = !state.busy && entry.remote.canDownload && state.folder != null && !state.legacyFolder)
-            if (entry.owned) HubButton("Remove download", { remove = true }, enabled = !state.busy)
-            HubButton("Emulation settings", { actions = null; onSettings() })
+            val wide = Modifier.fillMaxWidth()
+            HubButton("Game details", { details = entry.key; actions = null }, wide, icon = ConsoleIcons.Info)
+            HubButton(if (entry.favorite) "Unfavorite" else "Favorite", { model.favorite(entry) }, wide, enabled = !state.busy,
+                icon = if (entry.favorite) ConsoleIcons.StarOutline else ConsoleIcons.Star)
+            if (entry.local == null && entry.remote != null) HubButton("Download only", { actions = null; model.download(entry, false) }, wide,
+                enabled = !state.busy && entry.remote.canDownload && state.folder != null && !state.legacyFolder, icon = ConsoleIcons.Download)
+            if (entry.owned) HubButton("Remove download", { remove = true }, wide, enabled = !state.busy, icon = ConsoleIcons.Trash)
+            HubButton("Emulation settings", { actions = null; onSettings() }, wide, icon = ConsoleIcons.Settings)
         }
     }, confirmButton = { DialogButton(onClick = { actions = null }) { Text("Close") } })
     entries.firstOrNull { it.key == details }?.let { FullGameDetails(it, model) { details = null } }
@@ -162,10 +158,9 @@ internal fun GameArtwork(entry: GameEntry, model: GbaViewModel, modifier: Modifi
         }
     }
     val image = bitmap
-    if (image != null) FadeInImage(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(RoundedCornerShape(12.dp)).background(Panel), scale)
-    else Box(modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Lime.copy(alpha = 0.18f), Panel))), contentAlignment = Alignment.Center) {
-        if (!screenshot) ConsoleArtwork(entry.platformSlug, Modifier.fillMaxSize().padding(4.dp))
-    }
+    val shape = Console.shapes.small
+    if (image != null) FadeInImage(image, if (screenshot) "Game screenshot" else "Game cover", modifier.clip(shape).background(Console.palette.surface), scale)
+    else ArtworkFallback(entry.platformSlug, modifier.clip(shape), showConsole = !screenshot)
 }
 
 @Composable
@@ -175,18 +170,18 @@ internal fun RommSetup(model: GbaViewModel) {
     val context = LocalContext.current
     var editing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("SERVER LIBRARY", color = Lime, fontSize = 12.sp)
-        Text("RomM supplies consoles, artwork and game details. Downloads run locally; saves stay in RetroArch.", color = Muted, fontSize = 13.sp)
-        SettingsAction("RomM connection", server.address.ifBlank { "Not connected / pair or enter a read token" }, { editing = true })
+        SettingsHeading("RomM server")
+        SettingsNote("RomM supplies consoles, artwork and game details. Downloads run locally; saves stay in RetroArch.")
+        SettingsAction("RomM connection", server.address.ifBlank { "Not connected / pair or enter a read token" }, { editing = true }, icon = ConsoleIcons.Server)
         if (server.address.isNotBlank()) {
-            Text(server.note, color = Muted, fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HubButton("Sync server", model::syncServer, enabled = !state.busy)
-                HubButton("Open RomM", { runCatching { ExternalApps(context).openUrl(server.address) } })
-                HubButton("Disconnect", model::disconnectServer, enabled = !state.busy)
+            SettingsNote(server.note)
+            Row(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HubButton("Sync server", model::syncServer, enabled = !state.busy, icon = ConsoleIcons.Refresh)
+                HubButton("Open RomM", { runCatching { ExternalApps(context).openUrl(server.address) } }, icon = ConsoleIcons.ChevronRight)
+                HubButton("Disconnect", model::disconnectServer, enabled = !state.busy, icon = ConsoleIcons.Close)
             }
         }
-        Text("${android.text.format.Formatter.formatShortFileSize(context, server.freeBytes)} free on device. Remove a PocketHub download from its game details; saves are separate.", color = Muted, fontSize = 12.sp)
+        SettingsNote("${android.text.format.Formatter.formatShortFileSize(context, server.freeBytes)} free on device. Remove a PocketHub download from its game details; saves are separate.")
     }
     if (editing) {
         var address by remember { mutableStateOf(server.address.ifBlank { "http://100.96.25.125:8093" }) }
@@ -195,7 +190,8 @@ internal fun RommSetup(model: GbaViewModel) {
         ConsoleAlertDialog(onDismissRequest = { editing = false }, focusConfirm = false, initialFocus = focus,
             title = { Text("Connect RomM") }, text = {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("In RomM, create a PocketHub client token with platforms.read and roms.read. Enter its pairing code or rmm_ token here. This is separate from the APK updater token.", color = Muted, fontSize = 12.sp)
+                    Text("In RomM, create a PocketHub client token with platforms.read and roms.read. Enter its pairing code or rmm_ token here. This is separate from the APK updater token.",
+                        style = Console.type.caption, color = Console.palette.muted)
                     OutlinedTextField(address, { address = it.take(300) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("RomM server URL") })
                     OutlinedTextField(credential, { credential = it.take(128) }, Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("Pairing code or client API token") })
                 }

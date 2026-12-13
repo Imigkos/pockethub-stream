@@ -85,7 +85,8 @@ internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, co
     val pcOpen by expansion(Bay.PC)
     val emulationOpen by expansion(Bay.EMULATION)
     val appsOpen by expansion(Bay.APPS)
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Room below and around for the cursor's glow: the bays fill the page otherwise.
+    Row(modifier.padding(start = 2.dp, end = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit,
             Modifier.weight(1f + 1.35f * pcOpen).fillMaxHeight().zIndex(if (open == Bay.PC) 1f else 0f))
         EmulationBayCard(emulation, continueArt, emulationOpen, focus, onFocus, onContinue, onEmulation,
@@ -139,8 +140,11 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
             .clickable(enabled = bay.action != HeroAction.PREPARING, role = Role.Button, onClick = onHero)) {
             if (art != null) {
                 FadeInImage(art, null, Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.25f), p.background.copy(alpha = 0.55f),
-                    p.background.copy(alpha = 0.94f)))))
+                // Darker at the top for the status line and at the bottom for the title; the art shows in between.
+                // Light themes wash the art further: their dark text needs a pale ground.
+                val wash = if (p.light) 0.25f else 0f
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to p.background.copy(alpha = 0.72f + wash / 2),
+                    0.3f to p.background.copy(alpha = 0.3f + wash), 0.62f to p.background.copy(alpha = 0.6f + wash), 1f to p.background.copy(alpha = 0.96f))))
             } else PcMotif(open, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize().padding(horizontal = 22.dp + 6.dp * open, vertical = 20.dp + 4.dp * open), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -168,7 +172,7 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
                         Text(hero?.detail ?: "Pick up where you left off.", style = type.body, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Details(open > 0.5f) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         ActionPill("A", if (bay.running) "Resume" else bay.action.label, focused)
                         if (bay.running && onQuit != null && open > 0.5f) Row(Modifier.clip(Console.shapes.small).background(p.warning.copy(alpha = 0.16f))
@@ -178,10 +182,9 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
                             Text("Quit on PC", style = type.label, color = p.warning, maxLines = 1)
                         }
                     }
-                    Details(open > 0.5f) {
-                        val detail = if (bay.action == HeroAction.CONNECT_TAILSCALE) "You're away from home and no VPN is on." else status.detail
-                        Text(detail, style = type.caption, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    Spacer(Modifier.height(4.dp))
+                    val detail = if (bay.action == HeroAction.CONNECT_TAILSCALE) "You're away from home and no VPN is on." else status.detail
+                    Text(detail, style = type.caption, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -291,11 +294,13 @@ private fun AppsBayCard(bay: AppsBay, open: Float, selected: Boolean, onFocus: (
 /** App icons arranged on a grid: decoration only. Opening an app happens in the library. */
 @Composable
 private fun AppMosaic(apps: List<InstalledApp>, open: Float, modifier: Modifier) {
-    val columns = if (open > 0.5f) 4 else 3
-    val shown = apps.take(columns * 3)
     BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
         val gap = 10.dp
-        val cell = minOf((maxWidth - gap * (columns - 1)) / columns, (maxHeight - gap * 2) / 3).coerceAtLeast(0.dp)
+        // Rows set the icon size; as many columns as fit the bay's width, so an open bay shows more apps.
+        val target = ((maxHeight - gap * 2) / 3).coerceIn(0.dp, 92.dp)
+        val columns = ((maxWidth + gap) / (target + gap)).toInt().coerceIn(2, 6)
+        val cell = minOf((maxWidth - gap * (columns - 1)) / columns, target).coerceAtLeast(0.dp)
+        val shown = apps.take(columns * 3)
         if (cell > 12.dp) Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             shown.chunked(columns).forEachIndexed { row, line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {

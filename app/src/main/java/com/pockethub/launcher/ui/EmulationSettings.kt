@@ -29,28 +29,29 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
     SettingsAction("Choose main folder", state.folder?.let { "Internal storage/$it" } ?: "Select ROMs in internal storage", {
         if (!state.busy) runCatching { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")) }
             .onFailure { linkError = "Android could not open the folder picker." }
-    }, first)
-    Text("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted single-file ROMs. SD cards and multi-file games are not supported yet.", color = Muted, fontSize = 12.sp)
-    (state.error ?: linkError)?.let { Text(it, color = Coral, fontSize = 12.sp) }
-    if (state.legacyFolder) Text("Your previous GBA folder is still readable. Select its parent folder to enable other consoles and downloads.", color = Muted, fontSize = 12.sp)
+    }, first, icon = ConsoleIcons.Folder)
+    SettingsNote("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted single-file ROMs. SD cards and multi-file games are not supported yet.")
+    (state.error ?: linkError)?.let { SettingsNote(it, warning = true) }
+    if (state.legacyFolder) SettingsNote("Your previous GBA folder is still readable. Select its parent folder to enable other consoles and downloads.")
     RommSetup(model)
-    Spacer(Modifier.height(5.dp))
-    Text("EMULATORS", color = Lime, fontSize = 12.sp)
+    SettingsHeading("Emulators")
     SettingsAction("RetroArch", if (state.emulatorPackage == null) "Install the official Android version" else state.emulatorPackage!!, {
         if (state.emulatorPackage == null) runCatching { ExternalApps(context).openUrl("https://www.retroarch.com/?page=platforms") }.onFailure { linkError = "Open retroarch.com in your browser." }
         else model.openEmulator()
-    })
+    }, icon = ConsoleIcons.Gamepad)
     if (state.emulators.size > 1) state.emulators.forEach { emulator ->
-        SettingsAction(emulator.packageName, "RetroArch installation", { model.chooseEmulator(emulator.packageName) }, selected = emulator.packageName == state.emulatorPackage)
+        SettingsAction(emulator.packageName, "RetroArch installation", { model.chooseEmulator(emulator.packageName) }, selected = emulator.packageName == state.emulatorPackage,
+            icon = ConsoleIcons.Handheld)
     }
     RetroArchConfiguration(model)
+    SettingsHeading("Cores")
     val consoles = (server.platforms.map { it.slug } + state.games.map { it.platformSlug } + "gba").distinct()
     consoles.forEach { slug ->
         SettingsAction(server.platforms.firstOrNull { it.slug == slug }?.name ?: ConsoleLibrary.name(slug),
-            model.core(slug).ifBlank { "Choose a RetroArch core" }, { editing = slug })
+            model.core(slug).ifBlank { "Choose a RetroArch core" }, { editing = slug }, icon = ConsoleIcons.Cartridge)
     }
-    Text("Install each selected core inside RetroArch: Online Updater > Core Downloader. Keep its default core directory. Some consoles need BIOS files or a standalone emulator; discovering a console on RomM does not install an emulator.", color = Muted, fontSize = 12.sp)
-    Text("Works directly but loses settings when launched here? Use Saved config above, save your working configuration inside RetroArch and Quit RetroArch once before retrying. Keep its working video driver and save directories. Saves remain in RetroArch.", color = Muted, fontSize = 12.sp)
+    SettingsNote("Install each selected core inside RetroArch: Online Updater > Core Downloader. Keep its default core directory. Some consoles need BIOS files or a standalone emulator; discovering a console on RomM does not install an emulator.")
+    SettingsNote("Works directly but loses settings when launched here? Use Saved config above, save your working configuration inside RetroArch and Quit RetroArch once before retrying. Keep its working video driver and save directories. Saves remain in RetroArch.")
     if (editing != null) {
         val slug = editing!!
         var core by remember(slug) { mutableStateOf(model.core(slug)) }
@@ -58,9 +59,9 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
         ConsoleAlertDialog(onDismissRequest = { editing = null }, initialFocus = focus, focusConfirm = false,
             title = { Text(ConsoleLibrary.name(slug)) }, text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("RetroArch core name, for example mgba or snes9x. Install the core in RetroArch before playing.", color = Muted, fontSize = 12.sp)
+                    Text("RetroArch core name, for example mgba or snes9x. Install the core in RetroArch before playing.", style = Console.type.caption, color = Console.palette.muted)
                     OutlinedTextField(core, { core = it.lowercase().take(60) }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("Core name") })
-                    HubButton("Use default", { core = ConsoleLibrary.core(slug) })
+                    HubButton("Use default", { core = ConsoleLibrary.core(slug) }, icon = ConsoleIcons.Refresh)
                 }
             }, confirmButton = { DialogButton(onClick = { model.chooseCore(slug, core); editing = null }, enabled = ConsoleLibrary.validCore(core) && !state.busy) { Text("Save") } },
             dismissButton = { DialogButton(onClick = { editing = null }) { Text("Cancel") } })
