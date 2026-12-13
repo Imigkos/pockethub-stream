@@ -66,7 +66,7 @@ jobs:
               # The pull request's merge commit against the base it was made from.
               changed=$(git diff --name-only HEAD^1 HEAD)
               printf '%s\n' "$changed"
-              if grep -qE '^(app/src/(main|androidTest)/|app/(build\.gradle\.kts|proguard-rules\.pro)|stream/|core/src/main/|gradle/libs\.versions\.toml|scripts/(Start-Emulator|Run-ConsoleTests|Start-SunshineHost)\.sh|\.github/(actions/|workflows/android\.yml))' <<< "$changed"; then
+              if grep -qE '^(app/src/(main|androidTest)/|app/(build\.gradle\.kts|proguard-rules\.pro)|stream/|core/src/main/|gradle/libs\.versions\.toml|scripts/(Start-Emulator|Run-ConsoleTests|Start-SunshineHost|Smoke-Release)\.sh|\.github/(actions/|workflows/android\.yml))' <<< "$changed"; then
                 device=true
               else
                 device=false
@@ -271,6 +271,11 @@ jobs:
           adb install -r app/build/outputs/apk/debug/app-debug.apk
           adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           bash scripts/Run-ConsoleTests.sh "$GATE_TESTS" 4 180
+      # The release's smoke test, on the debug build: a renamed or hidden Home control fails here, not at publish time.
+      - name: Release smoke test (debug build)
+        timeout-minutes: 3
+        shell: bash
+        run: bash scripts/Smoke-Release.sh app/build/outputs/apk/debug/app-debug.apk
       - name: Save UI evidence
         if: always()
         uses: ./.github/actions/ui-evidence
