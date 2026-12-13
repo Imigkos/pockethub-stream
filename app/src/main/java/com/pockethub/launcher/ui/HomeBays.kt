@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.lerp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -271,7 +273,9 @@ private fun AppsBayCard(bay: AppsBay, open: Float, selected: Boolean, onFocus: (
     val type = Console.type
     val shape = Console.shapes.large
     TileFocus(selected, onFocus, modifier.testTag("home-apps")) { base, focused ->
-        Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f)).clickable(role = Role.Button, onClick = onApps)) {
+        // Named for touch and accessibility: the bay only shows its "Browse apps" pill while it is open.
+        Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f)).clickable(role = Role.Button, onClick = onApps)
+            .semantics { contentDescription = "Browse apps" }) {
             Column(Modifier.fillMaxSize().padding(horizontal = 20.dp + 6.dp * open, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ConsoleIcon(ConsoleIcons.Apps, p.muted, 16.dp)
