@@ -113,6 +113,8 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
         val serverKeys = server.games.mapTo(HashSet()) { "$prefix${it.key}" }
         val pinned = favorites()
         val ownedRecords = records()
+        val differs = preferences.getStringSet("differs", emptySet()).orEmpty().toMutableSet()
+        val knownDiffers = differs.size
         val entries = server.games.map { remote ->
             val key = "$prefix${remote.key}"
             val record = ownedRecords.optJSONObject(key)
@@ -123,8 +125,11 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             }
             if (installed == null && remote.canDownload) {
                 installed = candidates[Triple(remote.platformSlug, remote.fileName, remote.size)].orEmpty().firstOrNull { candidate ->
-                    candidate.documentId in remaining && try { library.hash(candidate, remote.algorithm) == remote.hash }
-                    catch (e: Exception) { if (e is CancellationException) throw e; false }
+                    // A file already found to differ isn't hashed again on every sync (large ROMs take seconds each).
+                    val checked = "${candidate.documentId}:${candidate.size}:${remote.hash}"
+                    candidate.documentId in remaining && checked !in differs && try {
+                        (library.hash(candidate, remote.algorithm) == remote.hash).also { same -> if (!same) differs += checked }
+                    } catch (e: Exception) { if (e is CancellationException) throw e; false }
                 }
                 if (installed != null) putRecord(key, installed, remote, false)
             }
@@ -144,6 +149,7 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
                 GameEntry(key, title, game, null, owned, game.documentId in pinned || key in pinned)
             }
         }
+        if (differs.size != knownDiffers) preferences.edit().putStringSet("differs", differs.toList().takeLast(2_000).toSet()).apply()
         server.copy(entries = entries.sortedBy { it.title.lowercase(java.util.Locale.ROOT) }, freeBytes = StatFs(context.filesDir.path).availableBytes)
     }
     fun favorite(entry: GameEntry) {

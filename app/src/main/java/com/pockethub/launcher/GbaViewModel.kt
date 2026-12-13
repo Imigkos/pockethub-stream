@@ -157,10 +157,11 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 if (mutableState.value.busy) return@launch
                 if (refreshCatalog || mutableServer.value.lastSync == 0L ||
-                    System.currentTimeMillis() - mutableServer.value.lastSync > 300_000 || platforms != mutableServer.value.platforms) {
+                    System.currentTimeMillis() - mutableServer.value.lastSync > FULL_SYNC_MS || platforms != mutableServer.value.platforms) {
                     mutableServer.value = mutableServer.value.copy(note = "Connected · syncing catalogue…")
                     val remote = store.sync()
-                    if (!mutableState.value.busy) apply(library.read(), remote)
+                    // The folder was just scanned when the library opened: merge with that instead of scanning again.
+                    if (!mutableState.value.busy) apply(if (lastLocalRead > 0) mutableState.value else library.read(), remote)
                     else mutableServer.value = mutableServer.value.copy(note = remote.note)
                 }
             } catch (e: Exception) {
@@ -220,4 +221,11 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelDownload() { if (mutableTransfer.value.phase == "Downloading") { operationJob?.cancel(); store.cancelDownload() } }
     fun remove(entry: GameEntry) = operation { store.remove(entry); apply(library.read(), mutableServer.value) }
     suspend fun cover(game: ServerGame, screenshot: Boolean = false): File? = try { store.cover(game, mutableServer.value.online, screenshot) } catch (e: Exception) { if (e is CancellationException) throw e; null }
+    private companion object {
+        /**
+         * RomM's platform list carries each console's game count and last update, so a changed catalogue shows up in
+         * the quick probe. Without a change the full game list is read again only this often, or on Refresh.
+         */
+        const val FULL_SYNC_MS = 6 * 60 * 60 * 1000L
+    }
 }
