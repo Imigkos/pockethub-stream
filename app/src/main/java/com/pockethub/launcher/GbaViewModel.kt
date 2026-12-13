@@ -25,6 +25,9 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
     val artworkMemory = com.pockethub.launcher.platform.ArtworkMemory()
     private val library = GbaLibrary(application)
     private val store = RommStore(application, library)
+    private val plays = com.pockethub.launcher.platform.PlayStats.get(application)
+    /** Playtime and last played per game, from this handheld. */
+    val playRecords = plays.records
     private val mutableServer = MutableStateFlow(RommState())
     val server = mutableServer.asStateFlow()
     private val mutableTransfer = MutableStateFlow(RomTransfer())
@@ -116,6 +119,7 @@ class GbaViewModel(application: Application) : AndroidViewModel(application) {
         library.checkGame(game)
         library.launch(game, emulator)
         library.recordLaunch(game)
+        plays.start(com.pockethub.launcher.data.PlayLog.romKey(game.platformSlug, game.documentId))
         mutableState.value = mutableState.value.copy(recent = listOf(game) + mutableState.value.recent.filterNot { it.documentId == game.documentId }.take(11))
     }
     fun openEmulator() = operation {

@@ -24,7 +24,7 @@ data class GameEntry(val key: String, val title: String, val local: GbaGame?, va
     val platformSlug: String get() = remote?.platformSlug ?: local?.platformSlug ?: "gba"
 }
 /** Local mode never exposes a remote-only game, including during an outage. */
-fun libraryEntries(state: RommState, local: Boolean): List<GameEntry> = state.entries.filter { if (local || !state.online) it.local != null else it.remote != null }
+fun libraryEntries(state: RommState, local: Boolean): List<GameEntry> = state.entries.filter { if (local) it.local != null else it.remote != null }
 data class RommState(val address: String = "", val games: List<ServerGame> = emptyList(), val entries: List<GameEntry> = emptyList(),
     val lastSync: Long = 0, val online: Boolean = false, val note: String = "Local library", val freeBytes: Long = 0, val platforms: List<ServerPlatform> = emptyList())
 data class RomTransfer(val key: String = "", val bytes: Long = 0, val total: Long = 0, val phase: String = "")

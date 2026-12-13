@@ -25,4 +25,12 @@ class GameBrowsingTest {
         assertSame(games, browseGames(games, "  ", GameFilter.ALL))
         assertEquals(games.filter { it.local != null }, browseGames(games, "", GameFilter.DOWNLOADED))
     }
+    @Test fun sortsByLastPlayedAndYearKeepingCatalogueOrderForTies() {
+        val old = emerald.copy(key = "old", remote = remote.copy(year = "2001"))
+        val new = emerald.copy(key = "new", remote = remote.copy(year = "2004-09-01"))
+        val list = listOf(local, old, new)
+        assertSame(list, sortGames(list, GameSort.NAME) { 0 })
+        assertEquals(listOf(new, old, local), sortGames(list, GameSort.NEWEST) { 0 })
+        assertEquals(listOf(new, local, old), sortGames(list, GameSort.PLAYED) { if (it.key == "new") 5 else 0 })
+    }
 }

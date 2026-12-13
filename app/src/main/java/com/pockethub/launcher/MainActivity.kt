@@ -63,11 +63,11 @@ class MainActivity : ComponentActivity() {
             if (state.isAtLeast(Lifecycle.State.STARTED)) savedScreens.SaveableStateProvider("hub") { HubApp(model) }
         }
     }
-    override fun onResume() { super.onResume(); model.onForeground() }
+    override fun onResume() { super.onResume(); com.pockethub.launcher.platform.PlayStats.get(this).returned(); model.onForeground() }
     override fun onDestroy() { unregisterReceiver(packageChanges); super.onDestroy() }
     override fun onPause() { model.onBackground(); stopAxis(); shelfTriggers.clear(); super.onPause() }
     override fun onStop() {
-        if (!isChangingConfigurations) { model.wake.cancel(); model.releaseArtwork() }
+        if (!isChangingConfigurations) { com.pockethub.launcher.platform.PlayStats.get(this).left(); model.wake.cancel(); model.releaseArtwork() }
         super.onStop()
     }
     // AndroidX core's compatibility superclass is library-restricted, including its

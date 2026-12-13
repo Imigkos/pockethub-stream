@@ -87,6 +87,7 @@ fun HubApp(model: HubViewModel) {
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
+        val playRecords by model.playRecords.collectAsStateWithLifecycle()
         val launching by model.launching.collectAsStateWithLifecycle()
         var selectedPcGame by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -197,7 +198,7 @@ fun HubApp(model: HubViewModel) {
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
-                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header)
+                                    model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header, plays = playRecords)
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
                                 EmulationLibraryPane(body, onSettings = { openSettings(SettingsCategory.EMULATION) }, model = gba,
