@@ -18,7 +18,7 @@ import kotlin.random.Random
  * One small SoundPool for every interface sound: the focus tick plus press cues (select, back, page),
  * the wake-ready chime and the error tone. Sounds load once and only play while the app is resumed.
  */
-internal class NavigationAudio(context: Context) {
+internal class NavigationAudio(context: Context) : UiFeedback {
     private val policy = NavigationSoundPolicy()
     private val pool = runCatching { SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }.getOrNull()
@@ -43,11 +43,11 @@ internal class NavigationAudio(context: Context) {
         if (stream != 0) { streams[next] = stream; next = (next + 1) % streams.size }
     }
     private fun stopAll() { if (released) return; streams.forEach { if (it != 0) pool?.stop(it) }; streams.fill(0) }
-    fun focus(target: Any) {
+    override fun focus(target: Any) {
         // A slight pitch drift keeps long scrolls from sounding like a metronome.
         if (policy.focus(target, SystemClock.elapsedRealtime(), enabled, active)) play(tick, 0.32f, 0.97f + Random.nextFloat() * 0.06f)
     }
-    fun cue(sound: UiSound) {
+    override fun cue(sound: UiSound) {
         // The ready chime and error tone are not press cues, so they never quiet the next focus tick.
         val press = sound == UiSound.SELECT || sound == UiSound.BACK || sound == UiSound.PAGE
         if (press && !policy.cue(SystemClock.elapsedRealtime(), enabled, active)) return
@@ -69,15 +69,6 @@ internal class NavigationAudio(context: Context) {
     }
 }
 
-private val LocalNavigationAudio = staticCompositionLocalOf<NavigationAudio?> { null }
-
-/** Plays a cue through the app's interface sounds, if they are on. */
-@Composable
-internal fun rememberUiSounds(): (UiSound) -> Unit {
-    val audio = LocalNavigationAudio.current
-    return remember(audio) { { sound: UiSound -> audio?.cue(sound) } }
-}
-
 @Composable
 internal fun NavigationSounds(enabled: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
@@ -89,12 +80,5 @@ internal fun NavigationSounds(enabled: Boolean, content: @Composable () -> Unit)
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); audio.release() }
     }
-    CompositionLocalProvider(LocalNavigationAudio provides audio, content = content)
-}
-
-@Composable
-internal fun FocusSound(focused: Boolean) {
-    val audio = LocalNavigationAudio.current
-    val identity = remember { Any() }
-    LaunchedEffect(focused, audio) { if (focused) audio?.focus(identity) }
+    CompositionLocalProvider(LocalUiFeedback provides audio, content = content)
 }

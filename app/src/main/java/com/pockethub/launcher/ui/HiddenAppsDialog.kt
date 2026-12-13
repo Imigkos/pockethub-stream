@@ -18,14 +18,14 @@ internal fun HiddenAppsDialog(apps: List<InstalledApp>, hidden: Set<String>, res
     ConsoleAlertDialog(onDismissRequest = dismiss, initialFocus = first.takeIf { installed.isNotEmpty() }, focusConfirm = installed.isEmpty(),
         title = { Text("Hidden apps") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Hidden apps stay installed. Restoring them brings back their pins and recent history.", color = Muted)
-                if (hidden.isEmpty()) Text("No hidden apps", color = Lime)
+                Text("Hidden apps stay installed. Restoring them brings back their pins and recent history.", color = Console.palette.muted)
+                if (hidden.isEmpty()) Text("No hidden apps", style = Console.type.label, color = Console.palette.secondary)
                 installed.forEachIndexed { index, app -> key(app.component) {
                     SettingsAction(app.label, "Show in PocketHub again", { restore(app.component) },
                         if (index == 0) Modifier.focusRequester(first) else Modifier, value = "Restore")
                 } }
                 val absent = hidden.size - installed.size
-                if (absent > 0) Text("$absent unavailable entries will stay hidden if reinstalled. Restore all clears them too.", color = Muted)
+                if (absent > 0) Text("$absent unavailable entries will stay hidden if reinstalled. Restore all clears them too.", style = Console.type.caption, color = Console.palette.muted)
             }
         }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } },
         dismissButton = { DialogButton(onClick = restoreAll, enabled = hidden.isNotEmpty()) { Text("Restore all") } })

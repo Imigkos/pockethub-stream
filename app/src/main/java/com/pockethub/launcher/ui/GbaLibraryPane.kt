@@ -134,26 +134,41 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         }
     }
     BackHandler(enabled = inConsole && !searching && !modalOpen) { backToConsoles() }
-    Column(modifier.testTag("emulation-browser"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (inConsole) ConsoleControl("\u2039  ${name(console)}", ::backToConsoles,
-                toolbar("console-back").widthIn(max = 230.dp).semantics { contentDescription = "Back to consoles" })
-            ConsoleControl("Server", { model.localView(false) }, toolbar("source-server"), enabled = server.online, selected = !local)
-            ConsoleControl("Local", { model.localView(true) }, toolbar("source-local"), selected = local)
+    val p = Console.palette
+    Column(modifier.testTag("emulation-browser"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (inConsole) ConsoleControl(name(console), ::backToConsoles,
+                toolbar("console-back").widthIn(max = 260.dp).semantics { contentDescription = "Back to consoles" }, icon = ConsoleIcons.ChevronLeft)
+            else PageTitle(ConsoleIcons.Gamepad, "Emulation", Modifier.padding(end = 10.dp), detail = when {
+                !local -> "Your RomM library"
+                server.address.isNotBlank() && !server.online -> "RomM is offline · games on this handheld"
+                else -> "Games on this handheld"
+            })
+            // Where games come from: the RomM server, or only what is already on the handheld.
+            Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.55f)).padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                ConsoleControl("Server", { model.localView(false) }, toolbar("source-server"), enabled = server.online, selected = !local, icon = ConsoleIcons.Server)
+                ConsoleControl("Local", { model.localView(true) }, toolbar("source-local"), selected = local, icon = ConsoleIcons.Handheld)
+            }
             Spacer(Modifier.weight(1f))
             chrome()
         }
-        if (state.error != null) Text(state.error!!, color = Coral, fontSize = 12.sp, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
+        if (state.error != null) Row(Modifier.fillMaxWidth().clip(Console.shapes.small).background(p.warning.copy(alpha = 0.12f))
+            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ConsoleIcon(ConsoleIcons.Warning, p.warning, 18.dp)
+            Text(state.error!!, style = Console.type.caption, color = p.foreground, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
+        }
         // Opening a console slides its games in; B slides the console rail back; L2 / R2 slide between consoles.
         Entrance(if (inConsole) "console:$console" else "picker", Modifier.weight(1f).fillMaxWidth(), from = slideFrom, animateFirst = false) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!inConsole) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().testTag("console-picker")) {
-                val cardWidth = (maxWidth * 0.53f).coerceIn(260.dp, 440.dp)
+                val cardWidth = (maxWidth * 0.36f).coerceIn(240.dp, 340.dp)
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Padding inside the rail leaves room for the cursor's glow around the first and focused cards.
                 LazyRow(Modifier.weight(1f).fillMaxWidth().testTag("console-rail"), state = galleryState,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)) {
+                    horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp)) {
                     items(choices, key = { it }) { slug ->
                         ConsoleCard(slug, name(slug), if (slug == "recent") recentGames.size else grouped[slug].orEmpty().size,
                             restoreConsole && console == slug, focusRequest, { chooseConsole(slug, false) }, { chooseConsole(slug, true) },
@@ -166,19 +181,35 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 GameFilter.entries.forEach { value -> ConsoleControl(value.title, { filterName = value.name },
-                    toolbar("game-filter:${value.name}"), selected = value == filter) }
+                    toolbar("game-filter:${value.name}"), selected = value == filter, icon = when (value) {
+                        GameFilter.ALL -> ConsoleIcons.Layers
+                        GameFilter.FAVORITES -> ConsoleIcons.Star
+                        GameFilter.DOWNLOADED -> ConsoleIcons.Handheld
+                    }) }
                 Spacer(Modifier.weight(1f))
-                ConsoleControl(if (query.isBlank()) "Search" else "Search: ${query.take(14)}", { searching = true }, toolbar("game-search").widthIn(max = 200.dp))
-                ConsoleControl("\u21bb", { model.refreshLibrary() }, toolbar("emulation-refresh").semantics { contentDescription = "Refresh library" }, enabled = !state.busy)
+                ConsoleControl(if (query.isBlank()) "Search" else "Search: ${query.take(14)}", { searching = true }, toolbar("game-search").widthIn(max = 220.dp),
+                    selected = if (query.isBlank()) null else true, icon = ConsoleIcons.Search)
+                ConsoleControl("", { model.refreshLibrary() }, toolbar("emulation-refresh").semantics { contentDescription = "Refresh library" },
+                    enabled = !state.busy, icon = ConsoleIcons.Refresh)
             }
             railStates.SaveableStateProvider(browserKey) {
                 val listState = rememberLazyListState()
                 if (games.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
                     val filtered = query.isNotBlank() || filter != GameFilter.ALL
-                    Text(if (state.busy) "Loading library" else if (filtered) "No matching games" else if (console == "recent") "No recent games" else if (local) "No local games" else "No games in this console", fontSize = 22.sp)
-                    TileFocus(browsing, {}, Modifier.testTag("emulation-settings"), restoreGeneration = focusRequest) { base, _ ->
-                        if (filtered) HubButton("Reset filters", { query = ""; filterName = GameFilter.ALL.name; browsing = true; focusRequest++ }, base)
-                        else HubButton("Emulation settings", onSettings, base)
+                    Box(Modifier.size(64.dp).clip(Console.shapes.medium).background(p.accent.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                        ConsoleIcon(when { filtered -> ConsoleIcons.Filter; console == "recent" -> ConsoleIcons.Recent; else -> ConsoleIcons.Cartridge }, p.accent, 30.dp)
+                    }
+                    Text(if (state.busy) "Loading library" else if (filtered) "No matching games" else if (console == "recent") "No recent games" else if (local) "No local games" else "No games in this console",
+                        style = Console.type.heading, color = p.foreground)
+                    Text(when {
+                        state.busy -> "Reading your folders and RomM."
+                        filtered -> "Nothing here fits the filter or search."
+                        console == "recent" -> "Games you start from PocketHub show up here."
+                        else -> "Add games to your main folder, or connect RomM in emulation settings."
+                    }, style = Console.type.body, color = p.muted)
+                    TileFocus(browsing, {}, Modifier.padding(top = 6.dp).testTag("emulation-settings"), restoreGeneration = focusRequest) { base, _ ->
+                        if (filtered) HubButton("Reset filters", { query = ""; filterName = GameFilter.ALL.name; browsing = true; focusRequest++ }, base, icon = ConsoleIcons.Refresh)
+                        else HubButton("Emulation settings", onSettings, base, icon = ConsoleIcons.Settings)
                     }
                 } else ServerGameLibrary(model, games, selected, browsing, { selections[browserKey] = it; browsing = true; restoreConsole = false },
                     onSettings, Modifier.weight(1f).fillMaxWidth(), listState, { modalOpen = it }, focusRequest)
@@ -199,35 +230,5 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { apply() }))
             }, confirmButton = { DialogButton(onClick = { apply() }) { Text("Search") } },
             dismissButton = { DialogButton(onClick = { draft = ""; apply() }) { Text("Clear") } })
-    }
-}
-
-@Composable
-private fun ConsoleCard(slug: String, name: String, count: Int, restore: Boolean, generation: Int,
-    focus: () -> Unit, open: () -> Unit, modifier: Modifier) {
-    TileFocus(restore, focus, modifier.testTag("console:$slug"), restoreGeneration = generation) { base, focused ->
-        Column(base.clip(RoundedCornerShape(28.dp)).background(Panel.copy(alpha = if (focused) 0.9f else 0.55f))
-            .focusRing(focused, RoundedCornerShape(28.dp), idle = Muted.copy(alpha = 0.12f))
-            .combinedClickable(onClick = open).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ConsoleArtwork(slug, Modifier.weight(1f).fillMaxWidth())
-            Text(name, color = if (focused) Lime else Cream, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (slug == "recent" && count == 0) "Your next game starts here" else "$count ${if (count == 1) "game" else "games"}",
-                color = Muted, fontSize = 12.sp)
-        }
-    }
-}
-
-/** Where you are in the console rail: the current console's dot stretches into a pill. L2 / R2 also switch consoles. */
-@Composable
-private fun RailPosition(index: Int, count: Int) {
-    val reduced = LocalReducedMotion.current
-    Row(Modifier.padding(vertical = 2.dp).semantics(mergeDescendants = true) { contentDescription = "Console ${index + 1} of $count" },
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("L2", color = Muted, fontSize = 11.sp)
-        repeat(count) { n ->
-            val width by animateDpAsState(if (n == index) 18.dp else 6.dp, if (reduced) snap<Dp>() else snappy<Dp>(), label = "rail-dot")
-            Box(Modifier.size(width, 6.dp).clip(CircleShape).background(if (n == index) Second else Muted.copy(alpha = 0.35f)))
-        }
-        Text("R2", color = Muted, fontSize = 11.sp)
     }
 }

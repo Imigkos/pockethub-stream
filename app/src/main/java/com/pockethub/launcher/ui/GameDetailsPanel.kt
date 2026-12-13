@@ -29,32 +29,17 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun GameDetailsPanel(entry: GameEntry, model: GbaViewModel, primary: String, busy: Boolean, play: () -> Unit, more: () -> Unit, modifier: Modifier) {
-    val facts = gameFacts(entry)
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(24.dp)).background(Panel.copy(alpha = 0.55f)).padding(14.dp).testTag("game-preview")) {
-        val descriptionLines = if (maxHeight > 320.dp) 2 else 1
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            GameArtwork(entry, model, Modifier.weight(1f).fillMaxWidth(),
-                screenshot = entry.remote?.screenshot?.isNotBlank() == true, scale = ContentScale.Fit)
-            Text(entry.title, fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text((if (entry.local != null) "On device" else "On server") + "  /  " + facts,
-                color = Lime, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            entry.remote?.summary?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = descriptionLines, overflow = TextOverflow.Ellipsis)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HubButton(primary, play, Modifier.weight(1f).testTag("game-primary"), enabled = !busy)
-                HubButton("More", more, Modifier.testTag("game-actions"))
-            }
-        }
+    GamePreview(entry.title, entry.local != null, gameFacts(entry), entry.remote?.summary, primary, busy, play, more, modifier) { art ->
+        GameArtwork(entry, model, art, screenshot = entry.remote?.screenshot?.isNotBlank() == true, scale = ContentScale.Fit)
     }
 }
 
+/** Console, year, genres and size, as far as they are known. */
 @Composable
-private fun gameFacts(entry: GameEntry): String {
+private fun gameFacts(entry: GameEntry): List<String> {
     val context = LocalContext.current
     val size = (entry.local?.size ?: entry.remote?.size ?: 0).takeIf { it > 0 }?.let { android.text.format.Formatter.formatShortFileSize(context, it) }
-    return listOfNotNull(entry.platformSlug.uppercase(), entry.remote?.year?.takeIf { it.isNotBlank() }, entry.remote?.genres?.takeIf { it.isNotBlank() }, size).joinToString("  /  ")
+    return listOfNotNull(entry.platformSlug.uppercase(), entry.remote?.year?.takeIf { it.isNotBlank() }, entry.remote?.genres?.takeIf { it.isNotBlank() }, size)
 }
 
 @Composable
@@ -70,11 +55,14 @@ internal fun FullGameDetails(entry: GameEntry, model: GbaViewModel, dismiss: () 
         } else false
     }, title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(scroll).testTag("full-game-details"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(gameFacts(entry), color = Lime, fontSize = 12.sp)
+            val p = Console.palette
+            Text(gameFacts(entry).joinToString("  ·  "), style = Console.type.caption, color = p.secondary)
             if (entry.remote?.screenshot?.isNotBlank() == true) GameArtwork(entry, model, Modifier.fillMaxWidth().aspectRatio(1.5f), screenshot = true)
-            entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, color = Cream, fontSize = 14.sp, lineHeight = 20.sp) }
-            if (entry.remote != null && !entry.remote.canDownload && entry.local == null)
-                Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", color = Muted, fontSize = 12.sp)
+            entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, style = Console.type.body, color = p.foreground) }
+            if (entry.remote != null && !entry.remote.canDownload && entry.local == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConsoleIcon(ConsoleIcons.Info, p.muted, 16.dp)
+                Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", style = Console.type.caption, color = p.muted)
+            }
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } })
 }

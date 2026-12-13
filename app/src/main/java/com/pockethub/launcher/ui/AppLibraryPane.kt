@@ -1,6 +1,6 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.pockethub.launcher.ui
 
-import android.view.KeyEvent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -13,10 +13,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,7 +37,8 @@ import com.pockethub.launcher.platform.letterJump
 @Composable
 internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrder: List<String>, recent: List<String>, shelf: AppShelf,
     chooseShelf: (AppShelf) -> Unit, onStepShelf: (Int) -> Unit, selected: String?, select: (String?) -> Unit, open: (String) -> Unit, pin: (String) -> Unit,
-    clearRecent: () -> Unit, actions: (String) -> Unit, events: Flow<Int>, shortcutsEnabled: Boolean, modifier: Modifier = Modifier) {
+    clearRecent: () -> Unit, actions: (String) -> Unit, events: Flow<Int>, shortcutsEnabled: Boolean, modifier: Modifier = Modifier,
+    chrome: @Composable () -> Unit = {}) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -50,34 +55,49 @@ internal fun AppLibraryPane(apps: List<InstalledApp>, pins: Set<String>, pinOrde
     LaunchedEffect(events, shortcutsEnabled, searching) {
         events.collect { code ->
             if (shortcutsEnabled && !searching) when (code) {
-                KeyEvent.KEYCODE_BUTTON_L2 -> stepShelf(-1)
-                KeyEvent.KEYCODE_BUTTON_R2 -> stepShelf(1)
-                KeyEvent.KEYCODE_BUTTON_L1 -> jump(-1)
-                KeyEvent.KEYCODE_BUTTON_R1 -> jump(1)
+                PadKey.L2 -> stepShelf(-1)
+                PadKey.R2 -> stepShelf(1)
+                PadKey.L1 -> jump(-1)
+                PadKey.R1 -> jump(1)
             }
         }
     }
     LaunchedEffect(shelf, query) { select(visible.firstOrNull()?.component) }
     LaunchedEffect(visible, selected) { if (visible.none { it.component == selected }) select(visible.firstOrNull()?.component) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppShelf.entries.forEach { entry -> HubButton(entry.title, { chooseShelf(entry) }, selected = shelf == entry) }
-            HubButton("Search", { searching = true }, Modifier.testTag("library-search-button"))
+    val p = Console.palette
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PageTitle(ConsoleIcons.Apps, "Apps", Modifier.padding(end = 10.dp), detail = when {
+                query.isNotBlank() -> "${visible.size} matching \u201c${query.take(18)}\u201d"
+                else -> "${visible.size} ${if (visible.size == 1) "app" else "apps"}"
+            })
+            // The three shelves as one segmented control; L2 / R2 step through them.
+            Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.55f)).padding(2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                AppShelf.entries.forEach { entry -> ConsoleControl(entry.title, { chooseShelf(entry) }, selected = shelf == entry, icon = when (entry) {
+                    AppShelf.ALL -> ConsoleIcons.Apps
+                    AppShelf.PINNED -> ConsoleIcons.Pin
+                    AppShelf.RECENT -> ConsoleIcons.Recent
+                }) }
+            }
+            ConsoleControl(if (query.isBlank()) "Search" else "Search: ${query.take(14)}", { searching = true },
+                Modifier.testTag("library-search-button").widthIn(max = 220.dp), selected = if (query.isBlank()) null else true, icon = ConsoleIcons.Search)
+            if (query.isNotBlank()) ConsoleControl("", { query = "" }, Modifier.semantics { contentDescription = "Clear search" }, icon = ConsoleIcons.Close)
+            if (shelf == AppShelf.RECENT && visible.isNotEmpty()) ConsoleControl("Clear recent", clearRecent, icon = ConsoleIcons.Trash)
             Spacer(Modifier.weight(1f))
-            Text("${visible.size} ${if (visible.size == 1) "app" else "apps"}", color = Muted, fontSize = 11.sp)
-            if (shelf == AppShelf.RECENT) HubButton("Clear recent", clearRecent)
+            chrome()
         }
-        if (query.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Filter: $query", color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            HubButton("Clear search", { query = "" })
-        }
-        if (visible.isEmpty()) Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
-            Text(if (query.isNotBlank()) "No matching apps" else when (shelf) { AppShelf.PINNED -> "Nothing pinned yet"; AppShelf.RECENT -> "Your next launch starts here"; AppShelf.ALL -> "No visible apps" }, fontSize = 23.sp)
-            Text(if (query.isNotBlank()) "Try a name or package, or clear the search." else when (shelf) { AppShelf.PINNED -> "Press X to pin, or hold an app for its actions."; AppShelf.RECENT -> "Apps opened through PocketHub appear here, most recent first."; AppShelf.ALL -> "Restore hidden apps in Settings > Appearance." }, color = Muted, fontSize = 13.sp)
-            if (shelf != AppShelf.ALL) HubButton("Show all apps", { chooseShelf(AppShelf.ALL) })
+        if (visible.isEmpty()) EmptyState(when {
+                query.isNotBlank() -> ConsoleIcons.Search
+                shelf == AppShelf.PINNED -> ConsoleIcons.Pin
+                shelf == AppShelf.RECENT -> ConsoleIcons.Recent
+                else -> ConsoleIcons.Hidden
+            }, if (query.isNotBlank()) "No matching apps" else when (shelf) { AppShelf.PINNED -> "Nothing pinned yet"; AppShelf.RECENT -> "Your next launch starts here"; AppShelf.ALL -> "No visible apps" },
+            if (query.isNotBlank()) "Try a name or package, or clear the search." else when (shelf) { AppShelf.PINNED -> "Press X to pin, or hold an app for its actions."; AppShelf.RECENT -> "Apps opened through PocketHub appear here, most recent first."; AppShelf.ALL -> "Restore hidden apps in Settings > Appearance." },
+            Modifier.fillMaxWidth().weight(1f).wrapContentHeight()) {
+            if (query.isNotBlank()) HubButton("Clear search", { query = "" }, icon = ConsoleIcons.Close)
+            else if (shelf != AppShelf.ALL) HubButton("Show all apps", { chooseShelf(AppShelf.ALL) }, icon = ConsoleIcons.Apps)
         } else LazyVerticalGrid(columns = GridCells.Adaptive(126.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(6.dp), modifier = Modifier.weight(1f).fillMaxWidth(), state = grid) {
+            contentPadding = PaddingValues(16.dp), modifier = Modifier.weight(1f).fillMaxWidth(), state = grid) {
             items(visible, key = { it.component }) { app -> AppTile(app, app.component in pins, selected == app.component, { select(app.component) }, { open(app.component) }, { pin(app.component) }, actions = { actions(app.component) }) }
         }
     }

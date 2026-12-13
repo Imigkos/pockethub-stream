@@ -92,6 +92,10 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
         ConsoleTheme.GRAPE -> R.style.PocketHubStream_GRAPE
         ConsoleTheme.MOCHA -> R.style.PocketHubStream_MOCHA
         ConsoleTheme.VOLT -> R.style.PocketHubStream_VOLT
+        ConsoleTheme.PRISM -> R.style.PocketHubStream_PRISM
+        ConsoleTheme.BLUEPRINT -> R.style.PocketHubStream_BLUEPRINT
+        ConsoleTheme.CARTRIDGE -> R.style.PocketHubStream_CARTRIDGE
+        ConsoleTheme.AURORA -> R.style.PocketHubStream_AURORA
     }
 }
 
@@ -118,7 +122,7 @@ private fun ConnectingCurtain(game: Game, session: StreamSkin.Session, remove: (
     ConsoleThemeScope(session.theme, session.reducedMotion, navigationSounds = false) {
         AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = EnterTransition.None,
             exit = if (session.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(350))) {
-            Curtain(session.card, demo = false, artwork = session.artwork, line = line)
+            Curtain(session.card, demo = false, artwork = session.artwork::load, line = line)
         }
     }
 }

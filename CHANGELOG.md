@@ -1,12 +1,13 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.12`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.13`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
 ## PocketHub Stream 0.3 (unreleased)
 
 ### Changed
+- **New look.** Home is now three bays: a large PC card with the game you last played, the last emulated game, and your pinned apps. PC games, Emulation and Apps share one header with the clock and battery, a spotlight or preview for the selected game, and empty states that say what to do next. Settings, the quick menu and dialogs have an icon on every row, section headings, and button glyphs drawn like the handheld's (A/B/X/Y, L1/R1, L2/R2, D-pad). Starting a stream shows the game's art with a progress bar. The PC, RomM and Android libraries stay separate, and the stream settings are unchanged.
 - **PC games come from Apollo.** The PC games page reads Apollo's app list and box art straight from the paired PC (Apollo's Playnite sync puts every Playnite game there) and keeps a copy for when the PC sleeps. The Playnite add-on, its library token and the bridge's library endpoints are gone; `bridge/install.sh` removes the old token and saved list. Home's card shows the game you last started from the handheld.
 - **Sleep only.** The quick menu's PC power menu is now just **Sleep**; Shut down and Restart are gone. Sleep now waits for UpSnap's answer and shows Sleep-On-LAN's actual error, works whichever wake method is chosen, and falls back to the other saved UpSnap address when the current route has no sign-in.
 - **Wake PC only wakes.** The quick menu's Wake PC sends one wake request and stops, without waiting for Apollo.
@@ -19,6 +20,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Clearer network errors.** When the PC, UpSnap, the home server or GitHub can't be reached, messages say what happened (address not found, no answer, too slow) and what to check, instead of showing raw connection text.
 
 ### Added
+- **Four new themes: Prism, Blueprint, Cartridge and Aurora** (20 in all). A theme now sets the type, corner shape, focus cursor and background as well as the colours, using bundled open fonts (Barlow, Nunito, Pixelify Sans, VT323). Settings › Appearance › Theme shows every theme as a live swatch; left and right still browse them.
 - **Stay in the game.** Switch to another app (or let the screen turn off) mid-game and come back within 15 minutes: PocketHub goes straight back into the game, which kept running on the PC. Reconnecting after a dropped connection now reliably reopens the stream too.
 - **PC sleep.** Home's quick menu (Y) › Sleep puts the PC to sleep through UpSnap's Sleep-On-LAN, after a confirm.
 - **Resume or quit what's running on the PC.** When Apollo is running a game, Home's PC card shows it: A resumes the stream, X closes the game on the PC.

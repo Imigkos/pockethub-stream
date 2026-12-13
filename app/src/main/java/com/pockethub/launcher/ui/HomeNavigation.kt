@@ -1,83 +1,71 @@
 package com.pockethub.launcher.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import kotlin.math.cos
-import kotlin.math.sin
 
+/** A round icon button in the status bar: the quick menu and Settings. */
 @Composable
 internal fun ChromeButton(kind: String, description: String, click: () -> Unit, badge: Boolean = false) {
+    val p = Console.palette
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val pressed by interaction.collectIsPressedAsState()
     FocusSound(focused)
-    Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp))
-        .focusRing(focused, RoundedCornerShape(10.dp), idle = androidx.compose.ui.graphics.Color.Transparent)
+    val shape = Console.shapes.small
+    val ink = actionContent(focused)
+    Box(Modifier.size(40.dp).cursor(focused, shape, pressed, gap = 2.dp).clip(shape).background(actionFill(focused, p.foreground.copy(alpha = 0.06f)))
         .semantics { contentDescription = description }
-        .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click)
-        .padding(9.dp)) {
-        NavigationGlyph(kind, Modifier.fillMaxSize())
-        if (badge) Box(Modifier.align(Alignment.TopEnd).size(5.dp).background(Lime, RoundedCornerShape(3.dp)))
+        .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = click),
+        contentAlignment = Alignment.Center) {
+        ConsoleIcon(NavigationIcon(kind), ink, 21.dp)
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(7.dp).clip(Console.shapes.pill).background(p.accent))
     }
 }
 
+private fun NavigationIcon(kind: String) = when (kind) {
+    "settings" -> ConsoleIcons.Settings
+    "apps" -> ConsoleIcons.Apps
+    "update" -> ConsoleIcons.Download
+    else -> ConsoleIcons.Sliders
+}
+
+/**
+ * The top of every page: the console's name on Home (pages name themselves), then the clock, the
+ * battery and the two buttons that are always there.
+ */
 @Composable
-internal fun NavigationGlyph(kind: String, modifier: Modifier) {
-    val color = Cream
-    Canvas(modifier) {
-        val w = size.width; val h = size.height
-        when (kind) {
-            "settings" -> {
-                drawCircle(color, w * 0.26f, style = Stroke(w * 0.09f))
-                drawCircle(color, w * 0.07f)
-                for (n in 0..7) {
-                    val angle = n * Math.PI / 4
-                    drawLine(color, Offset(w / 2 + cos(angle).toFloat() * w * 0.31f, h / 2 + sin(angle).toFloat() * h * 0.31f),
-                        Offset(w / 2 + cos(angle).toFloat() * w * 0.44f, h / 2 + sin(angle).toFloat() * h * 0.44f), w * 0.11f)
-                }
-            }
-            "apps" -> for (x in 0..1) for (y in 0..1) drawRoundRect(color, Offset(w * (0.08f + x * 0.49f), h * (0.08f + y * 0.49f)),
-                Size(w * 0.34f, h * 0.34f), androidx.compose.ui.geometry.CornerRadius(w * 0.06f))
-            "update" -> {
-                drawLine(color, Offset(w / 2, h * 0.1f), Offset(w / 2, h * 0.85f), w * 0.1f)
-                drawLine(color, Offset(w * 0.22f, h * 0.55f), Offset(w / 2, h * 0.85f), w * 0.1f)
-                drawLine(color, Offset(w * 0.78f, h * 0.55f), Offset(w / 2, h * 0.85f), w * 0.1f)
-            }
-            else -> for (n in 0..2) drawLine(color, Offset(w * 0.08f, h * (0.2f + n * 0.3f)), Offset(w * 0.92f, h * (0.2f + n * 0.3f)), w * 0.1f)
+internal fun StatusBar(home: Boolean, clock: @Composable () -> Unit, battery: @Composable () -> Unit, quick: () -> Unit, settings: () -> Unit,
+    hasUpdate: Boolean, modifier: Modifier = Modifier) {
+    val p = Console.palette
+    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (home) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(10.dp).clip(Console.shapes.xs).background(p.accent))
+            Text("PocketHub", style = Console.type.heading, color = p.foreground, maxLines = 1)
         }
-    }
-}
-
-@Composable
-internal fun HomeDestination(label: String, kind: String, selected: Boolean, focus: () -> Unit, open: () -> Unit, modifier: Modifier) {
-    TileFocus(selected, focus, modifier.testTag("home-$kind")) { base, focused ->
-        Row(base.clip(RoundedCornerShape(20.dp)).background(Panel.copy(alpha = 0.8f))
-            .focusRing(focused, RoundedCornerShape(20.dp))
-            .clickable(role = Role.Button, onClick = open).padding(14.dp),
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.clip(Console.shapes.pill).background(p.background.copy(alpha = 0.35f)).padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (kind == "emulation") ConsoleArtwork("generic", Modifier.size(58.dp))
-            else NavigationGlyph("apps", Modifier.size(34.dp))
-            Text(label, color = Cream, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2)
+            clock()
+            battery()
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ChromeButton("menu", "Quick menu", quick)
+                ChromeButton("settings", if (hasUpdate) "Settings, update available" else "Settings", settings, badge = hasUpdate)
+            }
         }
     }
 }

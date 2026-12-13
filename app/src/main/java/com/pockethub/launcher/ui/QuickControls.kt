@@ -20,12 +20,15 @@ internal fun TailscaleDialog(model: HubViewModel, demo: Boolean, dismiss: () -> 
     val focus = remember { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = focus, title = { Text("Tailscale") }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (demo) "Connection controls are disabled in demo mode." else "Remote play needs Tailscale connected. Open Tailscale to confirm its status.", color = Muted)
-            HubButton("Open Tailscale", { dismiss(); model.action { model.external.openPackage(ExternalApps.TAILSCALE_PACKAGE) } }, Modifier.focusRequester(focus))
-            HubButton("Connect", { dismiss(); model.tailscale(true) }, enabled = !demo)
-            HubButton("Disconnect", { dismiss(); model.tailscale(false) }, enabled = !demo)
+            Text(if (demo) "Connection controls are disabled in demo mode." else "Remote play needs Tailscale connected. Open Tailscale to confirm its status.",
+                color = Console.palette.muted)
+            val wide = Modifier.fillMaxWidth()
+            HubButton("Open Tailscale", { dismiss(); model.action { model.external.openPackage(ExternalApps.TAILSCALE_PACKAGE) } }, wide.focusRequester(focus),
+                icon = ConsoleIcons.ChevronRight)
+            HubButton("Connect", { dismiss(); model.tailscale(true) }, wide, enabled = !demo, icon = ConsoleIcons.Route)
+            HubButton("Disconnect", { dismiss(); model.tailscale(false) }, wide, enabled = !demo, icon = ConsoleIcons.Close)
         }
-    }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { BackLabel() } })
 }
 
 @Composable
@@ -39,17 +42,20 @@ internal fun QuickControls(model: HubViewModel, config: HubSettings, dismiss: ()
     // A side panel: everything fits on screen, and Home stays visible beside it.
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = focus, sheet = true, title = { Text("Quick menu") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Grouped by what each row acts on: this handheld, the PC, then PocketHub itself.
             VolumeSetting(model, device, Modifier.focusRequester(focus))
             BrightnessSetting(model, device) { dismiss() }
+            SettingsHeading("Your PC")
             SettingsAction("Play location", "Automatic, Home or Remote", { model.cycleConnectionMode(1) }, value = config.connectionMode.label,
-                enabled = !wake.busy, onAdjust = model::cycleConnectionMode)
-            SettingsAction("Wake PC", "Only wakes the PC, no stream", { dismiss(); model.wakePc() }, enabled = !wake.busy)
-            SettingsAction("Sleep", "Put the PC to sleep", { power = true }, enabled = !wake.busy)
-            SettingsAction("Tailscale", "Connection controls", tailscale)
-            SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true })
-            SettingsAction("Settings", "All console and device options", settings)
+                enabled = !wake.busy, onAdjust = model::cycleConnectionMode, icon = ConsoleIcons.Route)
+            SettingsAction("Wake PC", "Only wakes the PC, no stream", { dismiss(); model.wakePc() }, enabled = !wake.busy, icon = ConsoleIcons.Wake)
+            SettingsAction("Sleep", "Put the PC to sleep", { power = true }, enabled = !wake.busy, icon = ConsoleIcons.Moon)
+            SettingsAction("Tailscale", "Connection controls", tailscale, icon = ConsoleIcons.Signal)
+            SettingsHeading("PocketHub")
+            SettingsAction("Controller guide", "Connected controllers and button reference", { controllerGuide = true }, icon = ConsoleIcons.Gamepad)
+            SettingsAction("Settings", "All console and device options", settings, icon = ConsoleIcons.Settings)
         }
-    }, confirmButton = { DialogButton(onClick = dismiss) { Text("B  Back") } })
+    }, confirmButton = { DialogButton(onClick = dismiss) { BackLabel() } })
     if (controllerGuide) ControllerGuideDialog { controllerGuide = false }
     if (power) PcPowerDialog({ power = false }) { power = false; dismiss(); model.pcSleep() }
 }
@@ -60,7 +66,7 @@ internal fun PcPowerDialog(dismiss: () -> Unit, run: () -> Unit) {
     val cancel = remember { FocusRequester() }
     ConsoleAlertDialog(onDismissRequest = dismiss, focusConfirm = false, initialFocus = cancel,
         title = { Text("Put your PC to sleep?") },
-        text = { Text("Sent through UpSnap. A game running on the PC is paused, and Wake brings it back.", color = Muted) },
+        text = { Text("Sent through UpSnap. A game running on the PC is paused, and Wake brings it back.", color = Console.palette.muted) },
         dismissButton = { DialogButton(onClick = dismiss, modifier = Modifier.focusRequester(cancel)) { Text("Cancel") } },
         confirmButton = { DialogButton(onClick = run) { Text("Sleep") } })
 }
@@ -69,15 +75,25 @@ internal fun PcPowerDialog(dismiss: () -> Unit, run: () -> Unit) {
 @Composable
 internal fun VolumeSetting(model: HubViewModel, device: DeviceState, modifier: Modifier = Modifier) {
     val percent = device.volume * 100 / device.maxVolume
-    SettingsAction("Media volume", "Left / right to adjust", {}, modifier, value = "$percent%", onAdjust = model::adjustVolume, level = percent)
+    SettingsAction("Media volume", "Left / right to adjust", {}, modifier, value = "$percent%", onAdjust = model::adjustVolume, level = percent,
+        icon = ConsoleIcons.Volume)
 }
 
 /** Brightness needs Android's write-settings permission once; until then the row asks for it. */
 @Composable
 internal fun BrightnessSetting(model: HubViewModel, device: DeviceState, beforePermission: () -> Unit = {}) {
     if (device.canChangeBrightness) SettingsAction("Brightness", "Left / right to adjust", {}, value = "${device.brightness}%",
-        onAdjust = model::adjustBrightness, level = device.brightness)
+        onAdjust = model::adjustBrightness, level = device.brightness, icon = ConsoleIcons.Brightness)
     else SettingsAction("Brightness", "Allow brightness control once in Android", {
         beforePermission(); model.action { model.deviceControls.brightnessPermission() }
-    }, value = "Allow")
+    }, value = "Allow", icon = ConsoleIcons.Brightness)
+}
+
+/** "Back" with the B glyph beside it, for dialogs whose only button closes them. */
+@Composable
+internal fun BackLabel() {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ButtonGlyph("B")
+        Text("Back")
+    }
 }
