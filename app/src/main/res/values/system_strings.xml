@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="controls_description">Lets PocketHub act as your handheld\'s system screens: hold the quick panel combo in any app to open PocketHub\'s quick panel, the recent apps key opens PocketHub\'s switcher, and Sleep and PocketHub\'s lock screen work. It reads button presses only, never what is on screen, and stores nothing.</string>
+</resources>

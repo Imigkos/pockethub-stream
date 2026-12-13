@@ -24,7 +24,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.pockethub.launcher.ui.HubApp
+import com.pockethub.launcher.platform.ComboDetector
 import com.pockethub.launcher.platform.ShelfTriggers
+import com.pockethub.launcher.platform.SystemControlsService
+import com.pockethub.launcher.platform.SystemPanel
 import com.pockethub.launcher.platform.UiSound
 import kotlin.math.abs
 
@@ -36,6 +39,12 @@ class MainActivity : ComponentActivity() {
     private val axisHandler = Handler(Looper.getMainLooper())
     private var axisKey = 0
     private val shelfTriggers = mutableMapOf<Int, ShelfTriggers>()
+    // The quick panel combo inside PocketHub when PocketHub controls is off (with it on, the service handles it everywhere).
+    private val combo = ComboDetector(emptySet())
+    private val swallow = HashSet<Int>()
+    private val comboHeld = Runnable {
+        if (combo.held) { swallow += combo.keys; combo.reset(); model.sound(UiSound.SELECT); model.requestPanel(SystemPanel.QUICK) }
+    }
     private val repeatAxis = object : Runnable {
         override fun run() {
             if (axisKey != 0 && hasWindowFocus()) {
@@ -62,10 +71,24 @@ class MainActivity : ComponentActivity() {
             // Saveable navigation and selection are restored when returning home.
             if (state.isAtLeast(Lifecycle.State.STARTED)) savedScreens.SaveableStateProvider("hub") { HubApp(model) }
         }
+        openPanel(intent)
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openPanel(intent) }
+    /** PocketHub controls opens the switcher, notifications and other panels here. */
+    private fun openPanel(intent: Intent?) {
+        val request = intent ?: return
+        val name = request.getStringExtra(EXTRA_PANEL) ?: return
+        val panel = SystemPanel.entries.firstOrNull { it.name == name } ?: return
+        request.removeExtra(EXTRA_PANEL)
+        model.requestPanel(panel)
     }
     override fun onResume() { super.onResume(); com.pockethub.launcher.platform.PlayStats.get(this).returned(); model.onForeground() }
     override fun onDestroy() { unregisterReceiver(packageChanges); super.onDestroy() }
-    override fun onPause() { model.onBackground(); stopAxis(); shelfTriggers.clear(); super.onPause() }
+    override fun onPause() {
+        model.onBackground(); stopAxis(); shelfTriggers.clear()
+        axisHandler.removeCallbacks(comboHeld); combo.reset(); swallow.clear()
+        super.onPause()
+    }
     override fun onStop() {
         if (!isChangingConfigurations) { com.pockethub.launcher.platform.PlayStats.get(this).left(); model.wake.cancel(); model.releaseArtwork() }
         super.onStop()
@@ -76,6 +99,9 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) model.onInput()
+        // A release Android cancelled (another window took focus while the button was held) is not a press.
+        if (event.action == KeyEvent.ACTION_UP && event.isCanceled) { combo.up(event.keyCode); return true }
+        if (quickCombo(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             if (event.repeatCount == 0) {
                 val direction = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
@@ -139,9 +165,10 @@ class MainActivity : ComponentActivity() {
         }
         return true
     }
-    private companion object {
-        val shortcutKeys = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
-        val focusKeys = shortcutKeys + setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)
+    companion object {
+        const val EXTRA_PANEL = "com.pockethub.launcher.PANEL"
+        private val shortcutKeys = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
+        private val focusKeys = shortcutKeys + setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)
     }
     private fun sendDirection(key: Int) {
         // Generated stick navigation belongs only to this Activity's own view tree.
@@ -151,4 +178,17 @@ class MainActivity : ComponentActivity() {
         window.decorView.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
     }
     private fun stopAxis() { axisKey = 0; axisHandler.removeCallbacks(repeatAxis) }
+    /** Spots the held quick panel combo; true when the event belonged to a combo that already acted. */
+    private fun quickCombo(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP) {
+            combo.up(code)
+            if (!combo.held) axisHandler.removeCallbacks(comboHeld)
+            return swallow.remove(code)
+        }
+        if (SystemControlsService.running) return false
+        combo.keys = model.settings.value.systemCombo.keys
+        if (event.repeatCount == 0 && combo.down(code)) { axisHandler.removeCallbacks(comboHeld); axisHandler.postDelayed(comboHeld, SystemControlsService.HOLD_MS) }
+        return code in swallow
+    }
 }

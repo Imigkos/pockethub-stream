@@ -7,6 +7,12 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ## PocketHub Stream 0.16
 
 ### Added
+- **PocketHub as the system.** Settings > Device now handles the handheld itself: auto brightness, screen timeout, Wi-Fi and internet (in Android's small pop-up panel, the only way Android allows), Bluetooth with paired devices, battery details, notifications and date and time, plus a Permissions list that shows each one-time Android grant and opens it.
+- **Notifications.** A bell in the status bar opens PocketHub's notification panel (A opens, X clears, Clear all), and app tiles show unread badges. Needs Notification access once.
+- **Recent apps switcher.** Big cards, newest first; A switches, X closes. Opens from the quick menu, and from the recent apps key with PocketHub controls. Usage access adds apps opened outside PocketHub.
+- **Quick panel over any app.** With PocketHub controls on (Android's accessibility settings, once), hold Select + Start for half a second in any app or game to open a themed side panel: volume, brightness, Wi-Fi, Bluetooth, notifications, recent apps, sleep, screenshot and battery. The combo can be changed or turned off; inside PocketHub it opens the quick menu even without PocketHub controls.
+- **Lock screen and Sleep.** PocketHub's own lock screen (time, date, battery, newest notifications; A or a swipe up unlocks) appears when the screen turns off, and Sleep turns the screen off from the quick menu, the quick panel or Settings.
+- The launcher's quick menu (Y) gains the same system tiles.
 - **App management.** An app's actions (Select or hold) now also rename it in PocketHub, give it artwork from any screenshot or picture, and uninstall it. Search still finds an app by Android's name; names are in backups.
 - **Storage.** Settings > Device > Storage shows free space on the internal storage and SD card, your ROMs by console with their sizes (play or delete), and the APKs in a folder you choose (install or delete).
 - **Screenshots.** Settings > Device > Screenshots sorts your captures by game: PC streams, emulated games and Android apps started from PocketHub are recognised by when you played them, and RetroArch's and Android's file names fill in the rest. Browse full screen and delete.

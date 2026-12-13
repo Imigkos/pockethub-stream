@@ -51,5 +51,5 @@ fun HubSettings.withDefaultPreferences(): HubSettings {
     return d.copy(demo = demo, scenario = scenario, readinessUrl = readinessUrl, upsnapUrl = upsnapUrl, deviceId = deviceId, upsnapVersion = upsnapVersion,
         bridgeUrl = bridgeUrl, backend = backend, timeoutSeconds = timeoutSeconds, pollSeconds = pollSeconds, requestSeconds = requestSeconds,
         updateUrl = updateUrl, location = location, homeReadinessUrl = homeReadinessUrl, homeUpsnapUrl = homeUpsnapUrl, connectionMode = connectionMode,
-        checkUpdatesOnStart = checkUpdatesOnStart, startupPage = startupPage)
+        checkUpdatesOnStart = checkUpdatesOnStart, systemCombo = systemCombo, lockScreen = lockScreen, replaceRecents = replaceRecents, startupPage = startupPage)
 }

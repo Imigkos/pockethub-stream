@@ -166,14 +166,21 @@ internal object ConsoleIcons {
         icon("Picture", "M4.5 5.5h15a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1z", "M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5",
             "M15.5 8.2a1.3 1.3 0 1 0 0 2.6a1.3 1.3 0 1 0 0-2.6z")
     }
-    val Camera by lazy {
-        icon("Camera", "M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z",
-            "M12 9.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z")
-    }
     val Storage by lazy {
         icon("Storage", "M7 3.5h7.5l3.5 3.5v13.5H7a1 1 0 0 1-1-1v-15a1 1 0 0 1 1-1z", "M9.5 3.5v3.5", "M12 3.5v3.5", "M14.5 3.5v3.5", "M9 15h6")
     }
     val Wake by lazy { icon("Wake", "M4 18.5h16", "M7.5 18.5a4.5 4.5 0 0 1 9 0", "M12 5v4", "M5.6 9.6l2 2", "M18.4 9.6l-2 2") }
+    val Bell by lazy { icon("Bell", "M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z", "M10 20.2a2.2 2.2 0 0 0 4 0") }
+    val Wifi by lazy { icon("Wifi", "M3.5 9.5a12 12 0 0 1 17 0", "M6.5 12.8a7.8 7.8 0 0 1 11 0", "M9.4 16a3.6 3.6 0 0 1 5.2 0", "M12 19.2v.01") }
+    val Bluetooth by lazy { icon("Bluetooth", "M7 7.5l10 9-5 4.5V3l5 4.5-10 9") }
+    val Lock by lazy { icon("Lock", "M6 10.5h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z", "M8 10.5V8a4 4 0 0 1 8 0v2.5", "M12 14.5v2.5") }
+    val Camera by lazy {
+        icon("Camera", "M4.5 7.5h3l1.5-2.5h6l1.5 2.5h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z",
+            "M12 10a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0-6.4z")
+    }
+    val Battery by lazy { icon("Battery", "M4.5 7.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z", "M21 10.5v3", "M6.5 10v4", "M9.5 10v4") }
+    val Calendar by lazy { icon("Calendar", "M5 5.5h14a1 1 0 0 1 1 1v12.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z", "M4 10h16", "M8.5 3.5v4", "M15.5 3.5v4") }
+    val Shield by lazy { icon("Shield", "M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z", "M9 12l2.2 2.2L15.2 10") }
 }
 
 /** One of [ConsoleIcons], tinted. */
