@@ -62,8 +62,9 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
     val state by model.state.collectAsStateWithLifecycle()
     val server by model.server.collectAsStateWithLifecycle()
     val preferLocal by model.localView.collectAsStateWithLifecycle()
-    // Offline, the saved RomM catalogue stays browsable; only a server never synced falls back to local games.
-    val local = preferLocal || (!server.online && server.games.isEmpty())
+    // Offline, Emulation shows the games on the handheld; Server still opens the saved RomM catalogue to browse.
+    var offlineCatalogue by rememberSaveable { mutableStateOf(false) }
+    val local = preferLocal || (!server.online && (!offlineCatalogue || server.games.isEmpty()))
     val serverOffline = server.address.isNotBlank() && !server.online
     // Opening Emulation starts a probe that can take a few seconds: only say Offline once it has had time to answer.
     var offlineShown by remember { mutableStateOf(false) }
@@ -165,8 +166,8 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
             // Where games come from: the RomM server, or only what is already on the handheld.
             Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.55f)).padding(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ConsoleControl("Server", { model.localView(false) }, toolbar("source-server"), enabled = server.online || server.games.isNotEmpty(), selected = !local, icon = ConsoleIcons.Server)
-                ConsoleControl("Local", { model.localView(true) }, toolbar("source-local"), selected = local, icon = ConsoleIcons.Handheld)
+                ConsoleControl("Server", { model.localView(false); offlineCatalogue = true }, toolbar("source-server"), enabled = server.online || server.games.isNotEmpty(), selected = !local, icon = ConsoleIcons.Server)
+                ConsoleControl("Local", { model.localView(true); offlineCatalogue = false }, toolbar("source-local"), selected = local, icon = ConsoleIcons.Handheld)
             }
             Spacer(Modifier.weight(1f))
             chrome()
@@ -178,6 +179,7 @@ internal fun EmulationLibraryPane(modifier: Modifier = Modifier, onSettings: () 
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("gba-error"))
         }
         if (offlineShown && !state.busy) OfflineBanner(if (server.games.isEmpty()) "RomM can't be reached. Showing the games on this handheld."
+            else if (local) "RomM can't be reached. Showing the games on this handheld; choose Server to browse your saved catalogue."
             else "RomM can't be reached. Showing your saved catalogue; downloads work again once it's back.", { model.refreshLibrary() },
             Modifier.onFocusChanged { if (it.hasFocus) { browsing = false; restoreConsole = false } })
         // Opening a console slides its games in; B slides the console rail back; L2 / R2 slide between consoles.
