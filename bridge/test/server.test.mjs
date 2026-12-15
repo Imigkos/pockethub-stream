@@ -154,12 +154,19 @@ function fakeGitHub(calls, overrides = {}) {
 }
 const updateConfig = { pcUpdateRepo: 'Imigkos/pockethub-pc', pcUpdateGithubToken: 'github_pat_test' };
 
-test('pc update: needs the read token and a configured GitHub token', async t => {
-  const off = await fixture(t);
-  assert.equal((await fetch(`${off.url}/v1/pc-update/latest`)).status, 401);
-  assert.equal((await fetch(`${off.url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) })).status, 503);
-  const on = await fixture(t, { config: updateConfig, githubGet: fakeGitHub([]) });
-  assert.equal((await fetch(`${on.url}/v1/pc-update/latest`, { headers: auth(tokens.wakeToken) })).status, 401);
+test('pc update: needs the read token', async t => {
+  const { url } = await fixture(t, { config: updateConfig, githubGet: fakeGitHub([]) });
+  assert.equal((await fetch(`${url}/v1/pc-update/latest`)).status, 401);
+  assert.equal((await fetch(`${url}/v1/pc-update/latest`, { headers: auth(tokens.wakeToken) })).status, 401);
+});
+
+test('pc update: works without a GitHub token for the public repository', async t => {
+  const calls = [];
+  const { url } = await fixture(t, { githubGet: fakeGitHub(calls) });
+  const response = await fetch(`${url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).version, '0.1.9');
+  assert.ok(calls.every(c => c.options.token === ''));
 });
 
 test('pc update: latest describes the release, and the GitHub token stays on hserver', async t => {
