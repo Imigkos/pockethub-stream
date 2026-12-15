@@ -37,7 +37,7 @@ private fun rememberRomTitles(gba: GbaViewModel): Map<String, String> {
 
 /** Reads again each time the page comes back to the front, such as after Android's photos prompt or a deletion. */
 @Composable
-private fun OnResumed(key: Any, block: () -> Unit) {
+internal fun OnResumed(key: Any, block: () -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val action by rememberUpdatedState(block)
     LaunchedEffect(lifecycle, key) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { action() } }
