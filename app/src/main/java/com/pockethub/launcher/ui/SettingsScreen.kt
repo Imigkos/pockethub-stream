@@ -157,6 +157,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
             when (section) {
                 "Storage" -> StorageScreen(model, back, startPresses)
                 "Screenshots" -> ScreenshotsScreen(model, back, startPresses)
+                "Transfer" -> TransferScreen(model, back, startPresses)
                 else -> AdvancedSettingsScreen(model, config, game, section, back, onImport, startPresses)
             }
         }
@@ -278,6 +279,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null, icon = ConsoleIcons.Wrench)
                             SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } }, icon = ConsoleIcons.Home)
                             SettingsHeading("Backup")
+                            val moved by model.transfer.state.collectAsStateWithLifecycle()
+                            SettingsAction("Move to a new handheld", "Copy everything, sign-ins and pairing included, from this handheld to another over Wi-Fi or Tailscale, or by file.",
+                                { advanced = "Transfer" }, value = if (moved.done != null) "Finish setup" else null, icon = ConsoleIcons.Handheld)
                             SettingsAction("Back up settings", "Save settings, pins, hidden apps, stream values and play history to a file. Sign-ins and tokens aren't included.",
                                 { model.action { backupFile.launch("pockethub-stream-backup.json") } }, icon = ConsoleIcons.Download)
                             SettingsAction("Restore from backup", "Replace these settings with a backup file's", { model.action { restoreFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } },

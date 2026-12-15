@@ -163,6 +163,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO)
     val pcLibrary = pcGames.state
     private val plays = com.pockethub.launcher.platform.PlayStats.get(application)
+    /** Moving PocketHub to a new handheld, in Settings > Advanced > Transfer. */
+    val transfer = com.pockethub.launcher.platform.DeviceTransferLink(application,
+        com.pockethub.launcher.platform.DeviceTransfer(application, vault), viewModelScope)
+    init {
+        transfer.state.value.done?.let { inform("Copied from ${it.from}. Settings > Advanced > Transfer lists what Android needs you to allow again.") }
+    }
+    override fun onCleared() { transfer.close(); super.onCleared() }
     /** Playtime and last played per game, from this handheld. */
     val playRecords = plays.records
     /** Decoded box art, shared by the Home card and the game list. Apollo's covers are large, so the budget is too. */

@@ -1,8 +1,14 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.17`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.18`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
+
+## PocketHub Stream 0.18
+
+### Added
+- **Move to a new handheld.** Settings > Advanced > Move to a new handheld copies this PocketHub to another handheld 1:1: settings, home and remote addresses, UpSnap, RomM, the Apollo pairing, PocketHub PC, themes, artwork, app names, hidden and pinned apps, libraries, downloads and history. On the old one press Send everything and it shows a code; on the new one pick it (found automatically on the same Wi-Fi, or type its address, Tailscale works too), type the code and Copy everything. Save as a file works when the two can't reach each other.
+- The copy is encrypted with the code, which never crosses the network. Sign-ins are re-encrypted with the new handheld's own keystore key. PocketHub restarts as the copy, then lists what Android won't let an app carry over (home app, PocketHub controls, notification and usage access, system settings, installs, ROM and APK folders), each one press away.
 
 ## PocketHub Stream 0.17
 

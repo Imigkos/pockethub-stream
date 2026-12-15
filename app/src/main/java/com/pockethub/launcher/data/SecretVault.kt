@@ -54,4 +54,13 @@ class SecretVault(context: Context) : Credentials {
         put(PC_APP_TOKEN, pairing?.token.orEmpty()); put(PC_APP_NAME, pairing?.pcName.orEmpty())
     }
     fun putUpSnapToken(baseUrl: String, token: String) = put(upSnapKey(baseUrl), token)
+
+    /** Every secret by name, readable here, for a transfer to a new handheld; the new one encrypts them again with its own key. */
+    fun exportAll(): Map<String, String> = preferences.all.keys.associateWith(::get).filterValues { it.isNotBlank() }
+
+    /** Replaces every secret with [secrets], encrypted with this handheld's keystore key. */
+    fun replaceAll(secrets: Map<String, String>) {
+        check(preferences.edit().clear().commit()) { "Couldn't clear the old sign-ins" }
+        secrets.forEach { (name, value) -> put(name, value) }
+    }
 }
