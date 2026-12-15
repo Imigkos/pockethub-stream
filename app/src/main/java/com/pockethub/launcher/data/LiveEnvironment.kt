@@ -86,13 +86,26 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
     }
 }
 
-class LivePcStatus(private val settings: HubSettings, private val token: String, private val expectedUuid: String?) {
+/**
+ * One route's status: the PocketHub PC app when this handheld is paired with it ([pcAppToken] not blank), then Apollo,
+ * then UpSnap. [onUnpaired] runs when the PC app no longer accepts the token.
+ */
+class LivePcStatus(private val settings: HubSettings, private val token: String, private val expectedUuid: String?,
+    private val pcApp: PocketHubPcLink? = null, private val pcAppToken: () -> String = { "" }, private val onUnpaired: () -> Unit = {}) {
     private val environment = LiveEnvironment(settings, "", expectedUuid)
     private val upsnap = UpSnapApi(settings.upsnapUrl, token, settings.requestSeconds)
+    private suspend fun appStatus(): PocketHubPcStatus? {
+        val key = pcAppToken().takeIf { it.isNotBlank() } ?: return null
+        return try { pcApp?.status(key) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: PocketHubPc.Unpaired) { onUnpaired(); null }
+        catch (_: Exception) { null }
+    }
     suspend fun observe(): PcStatus {
         if (settings.readinessUrl.isBlank()) return PcStatus(PcPower.NOT_CONFIGURED, detail = "Set this play location's Apollo address in Settings")
+        val app = appStatus()
         val probe = environment.probe()
-        if (probe.ready) return PcStatus(PcPower.ON, true, "Apollo is ready to stream")
+        PocketHubPc.pcStatus(probe.ready, app)?.let { return it }
         // A failed stream probe alone cannot distinguish sleep from a network/service failure.
         val power = try { upsnap.status(settings.deviceId) }
         catch (cancelled: CancellationException) { throw cancelled }

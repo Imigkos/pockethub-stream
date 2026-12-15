@@ -257,7 +257,7 @@ fun HubApp(model: HubViewModel) {
                                 val running = pcRunning?.takeIf { !wake.busy && status.streamReady }
                                 val runningHero = running?.let { now ->
                                     val known = library?.games?.firstOrNull { now.appUuid != null && it.apolloUuid.equals(now.appUuid, ignoreCase = true) }
-                                    PcHero(known?.name ?: now.name, "Running on your PC", library?.count ?: 0,
+                                    PcHero(known?.name ?: now.name, if (now.paused) "Paused on your PC" else "Running on your PC", library?.count ?: 0,
                                         known?.let { model.pcImage(it.cover) })
                                 }
                                 HomeScreen(gba, status, config, route, if (running != null) HeroAction.RESUME else action, homeFocus, { homeFocus = it }, onHero = {

@@ -8,4 +8,8 @@ interface Credentials {
     fun bridgeToken(): String
     /** hserver's token for stream stats and the connection check. */
     fun updateToken(): String
+    /** The PocketHub PC app's pairing, or null when this handheld isn't paired with it. */
+    fun pocketHubPc(): PcAppPairing?
+    /** Keeps a new pairing, or forgets it when [pairing] is null. */
+    fun savePocketHubPc(pairing: PcAppPairing?)
 }

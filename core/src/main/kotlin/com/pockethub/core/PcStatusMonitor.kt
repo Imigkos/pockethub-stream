@@ -12,7 +12,15 @@ import kotlinx.coroutines.launch
 
 enum class PcPower { CHECKING, ON, OFF, WAKING, UNKNOWN, DEMO, NOT_CONFIGURED }
 data class PcStatus(val power: PcPower = PcPower.CHECKING, val streamReady: Boolean = false,
-    val detail: String = "Checking Apollo")
+    val detail: String = "Checking Apollo", val pcApp: PcAppReport? = null)
+
+/**
+ * What the paired PocketHub PC app reported at the last check: the game Apollo is streaming (kept while paused, when
+ * nobody watches but the game still runs) and when the PC will put itself to sleep. Null when the app isn't paired or
+ * didn't answer.
+ */
+data class PcAppReport(val pcName: String, val gameUuid: String? = null, val gameName: String? = null, val streamActive: Boolean = false,
+    val sleepAt: String? = null)
 
 /** Read-only foreground polling, independent of the wake/launch state machine. */
 class PcStatusMonitor(private val scope: CoroutineScope) {

@@ -4,6 +4,8 @@ package com.pockethub.launcher.controller
 
 import com.pockethub.core.ArtEntry
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcAppPairing
+import com.pockethub.launcher.data.PocketHubPc
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.platform.NetworkState
@@ -20,8 +22,11 @@ class PcPowerControllerTest {
     private val remoteUpSnap = liveSettings.upsnapUrl
     private val homeUpSnap = liveSettings.homeUpsnapUrl
 
-    private class Fixture(scope: TestScope, config: HubSettings = liveSettings, tokens: Map<String, String> = emptyMap(), val busy: Boolean = false) {
+    private class Fixture(scope: TestScope, config: HubSettings = liveSettings, tokens: Map<String, String> = emptyMap(), val busy: Boolean = false,
+        pairing: PcAppPairing? = null) {
         val notices = UserNotices()
+        val credentials = FakeCredentials(tokens, pcApp = pairing)
+        val access = PcAppAccess(credentials, notices)
         val links = FakeLinks()
         val route = ActiveRoute()
         val settings = MutableStateFlow(config)
@@ -29,8 +34,8 @@ class PcPowerControllerTest {
         val sleeps = mutableListOf<Triple<String, String, String>>()
         val failures = mutableMapOf<String, Exception>()
         var asleep = 0
-        val controller = PcPowerController(scope.backgroundScope, notices, FakeCredentials(tokens), links, route, settings,
-            MutableStateFlow<ArtEntry?>(null), network, wakeBusy = { busy },
+        val controller = PcPowerController(scope.backgroundScope, notices, credentials, links, route, settings,
+            MutableStateFlow<ArtEntry?>(null), network, wakeBusy = { busy }, pcApp = access,
             sleeper = { url, token, device -> sleeps += Triple(url, token, device); failures[url]?.let { throw it } })
     }
 
@@ -125,5 +130,48 @@ class PcPowerControllerTest {
         unreachable.links.routeFailure = java.net.UnknownHostException("hserver")
         unreachable.controller.wake(); runCurrent()
         assertEquals("Couldn't wake your PC: the server's address couldn't be found. Check Wi-Fi or Tailscale.", unreachable.notices.message.value)
+    }
+
+    private val paired = PcAppPairing("f".repeat(64), "GAMING-PC")
+
+    @Test fun pairedSleepGoesThroughThePcAppOnTheRouteInUseFirst() = runTest {
+        val fixture = Fixture(this, tokens = mapOf(remoteUpSnap to "remote-token"), pairing = paired)
+        fixture.route.set(PlayLocation.HOME)
+        fixture.controller.sleep { fixture.asleep++ }; runCurrent()
+        assertEquals(listOf("sleep ${paired.token}"), fixture.links.pcApps.getValue(PlayLocation.HOME).calls)
+        assertNull(fixture.links.pcApps[PlayLocation.REMOTE])
+        assertTrue(fixture.sleeps.isEmpty())
+        assertEquals(1, fixture.asleep)
+        assertEquals("Putting your PC to sleep", fixture.notices.toast.value?.text)
+    }
+
+    @Test fun anUnreachablePcAppTriesTheOtherRouteThenUpSnap() = runTest {
+        val fixture = Fixture(this, tokens = mapOf(remoteUpSnap to "remote-token"), pairing = paired)
+        fixture.route.set(PlayLocation.HOME)
+        for (target in PlayLocation.entries) fixture.links.pcApps[target] = FakePcApp(target.name).apply { failure = ConnectException("Failed to connect") }
+        fixture.controller.sleep { fixture.asleep++ }; runCurrent()
+        assertEquals(1, fixture.links.pcApps.getValue(PlayLocation.HOME).calls.size)
+        assertEquals(1, fixture.links.pcApps.getValue(PlayLocation.REMOTE).calls.size)
+        assertEquals(remoteUpSnap, fixture.sleeps.single().first)
+        assertEquals(1, fixture.asleep)
+    }
+
+    @Test fun aPcThatForgotThisHandheldUnpairsItAndFallsBackToUpSnap() = runTest {
+        val fixture = Fixture(this, tokens = mapOf(remoteUpSnap to "remote-token"), pairing = paired)
+        fixture.links.pcApps[PlayLocation.REMOTE] = FakePcApp("remote").apply { failure = PocketHubPc.Unpaired() }
+        fixture.controller.sleep { fixture.asleep++ }; runCurrent()
+        assertNull(fixture.credentials.pcApp)
+        assertNull(fixture.access.pairedPc.value)
+        assertNull(fixture.links.pcApps[PlayLocation.HOME]) // same token: the other route isn't asked
+        assertEquals(remoteUpSnap, fixture.sleeps.single().first)
+        assertEquals(PocketHubPc.Unpaired().message, fixture.notices.message.value)
+    }
+
+    @Test fun withoutUpSnapThePcAppsOwnFailureIsShown() = runTest {
+        val fixture = Fixture(this, pairing = paired)
+        for (target in PlayLocation.entries) fixture.links.pcApps[target] = FakePcApp(target.name).apply { failure = ConnectException("Failed to connect") }
+        fixture.controller.sleep { fixture.asleep++ }; runCurrent()
+        assertEquals(0, fixture.asleep)
+        assertEquals("Couldn't put your PC to sleep: the server didn't answer. Check Wi-Fi or Tailscale, and that the server is running.", fixture.notices.message.value)
     }
 }

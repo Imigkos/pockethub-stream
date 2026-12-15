@@ -24,6 +24,8 @@ class PcStatusController(
     private val scope: CoroutineScope,
     private val links: PcLinks,
     private val route: ActiveRoute,
+    /** True while paired with the PocketHub PC app, whose status is cheap: steady checks then run every 15 s, not 30. */
+    private val pcAppPaired: () -> Boolean = { false },
     private val wakeBusy: () -> Boolean,
 ) {
     private val monitor = PcStatusMonitor(scope)
@@ -69,7 +71,7 @@ class PcStatusController(
                 if (!keep) route.set(null)
                 val resolve = links.route(config, inputs.hostUuid)
                 val sources = PlayLocation.entries.associateWith { target -> links.status(config.activeProfile(target), inputs.hostUuid) }
-                monitor.start(keepLast = keep) {
+                monitor.start(keepLast = keep, stableIntervalMs = if (pcAppPaired()) PAIRED_STABLE_MS else STABLE_MS) {
                     // A running wake keeps the route it chose; otherwise every check may switch home and remote.
                     val target = if (wakeBusy()) route.location.value ?: resolve() else resolve()
                     if (!wakeBusy() || route.location.value == null) route.set(target)
@@ -81,5 +83,7 @@ class PcStatusController(
 
     private companion object {
         val DEMO = PcStatus(PcPower.DEMO, detail = "Demo · no live PC checks")
+        const val STABLE_MS = 30_000L
+        const val PAIRED_STABLE_MS = 15_000L
     }
 }

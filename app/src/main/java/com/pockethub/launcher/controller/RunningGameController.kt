@@ -1,5 +1,6 @@
 package com.pockethub.launcher.controller
 
+import com.pockethub.core.PcAppReport
 import com.pockethub.core.PcStatus
 import com.pockethub.core.catching
 import com.pockethub.launcher.data.ApolloApp
@@ -15,8 +16,15 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** A game Apollo is running on the PC right now. */
-data class RunningApp(val appId: Int, val appUuid: String?, val name: String)
+/** A game Apollo is running on the PC right now. [paused]: it runs but nobody is streaming it (PocketHub PC knows). */
+data class RunningApp(val appId: Int, val appUuid: String?, val name: String, val paused: Boolean = false)
+
+private fun RunningApp.sameGame(other: RunningApp) =
+    if (appUuid != null && other.appUuid != null) appUuid.equals(other.appUuid, ignoreCase = true) else name == other.name
+
+/** The game the PocketHub PC app reports, active or paused; null when none. Its Apollo app id isn't known (0). */
+fun PcAppReport.running(): RunningApp? =
+    if (gameUuid == null && gameName == null) null else RunningApp(0, gameUuid, gameName ?: "A game", paused = !streamActive)
 
 /**
  * The paired PC as the built-in stream client sees it. [com.pockethub.launcher.stream.BuiltInStream] is the real one.
@@ -33,7 +41,11 @@ interface PcHost {
     fun dropWarm()
 }
 
-/** Home's "Running on your PC" card: what Apollo is running, with Resume and Quit. */
+/**
+ * Home's "Running on your PC" card, with Resume and Quit. When paired with the PocketHub PC app, the game comes from
+ * its status (which also knows a paused game); otherwise from asking Apollo. Apollo is still asked either way, since
+ * that keeps an instant Play warm.
+ */
 class RunningGameController(
     private val scope: CoroutineScope,
     private val host: PcHost,
@@ -45,14 +57,25 @@ class RunningGameController(
     private val mutable = MutableStateFlow<RunningApp?>(null)
     val state: StateFlow<RunningApp?> = mutable.asStateFlow()
     private var job: Job? = null
+    /** The game just closed from here; the PC app may report it for a few more seconds. */
+    private var closed: RunningApp? = null
 
     /** Asks the paired PC what it is running. Quiet: a failed check keeps the last answer. */
     fun refresh() {
         val config = settings.value
-        if (!status.value.streamReady) { mutable.value = null; return }
-        if (config.demo || job?.isActive == true) return
+        val now = status.value
+        if (!now.streamReady) { mutable.value = null; return }
+        if (config.demo) return
+        now.pcApp?.let { fromPcApp(it) }
+        if (job?.isActive == true) return
         val profile = route.profile(config)
-        job = scope.launch { catching { host.running(profile) }.onSuccess { mutable.value = it } }
+        job = scope.launch { catching { host.running(profile) }.onSuccess { if (status.value.pcApp == null) mutable.value = it } }
+    }
+
+    private fun fromPcApp(report: PcAppReport) {
+        val game = report.running()
+        if (game == null || closed?.let { !it.sameGame(game) } == true) closed = null
+        mutable.value = game.takeIf { closed == null }
     }
 
     /** Closes the game running on the PC. */
@@ -61,7 +84,7 @@ class RunningGameController(
         val profile = route.profile(settings.value)
         scope.launch {
             catching { host.quitRunning(profile) }
-                .onSuccess { mutable.value = null; notices.inform("Closed ${running.name} on your PC") }
+                .onSuccess { mutable.value = null; closed = running.copy(appId = 0, paused = false); notices.inform("Closed ${running.name} on your PC") }
                 .onFailure { notices.fail(it, "Couldn't close ${running.name} on your PC") }
         }
     }
@@ -77,6 +100,8 @@ class RunningGameController(
      * watching starts, to warm what an instant start needs; Apollo's kept answers are dropped when it stops.
      */
     fun watch(watching: Flow<Boolean>, onWatching: () -> Unit): Job = scope.launch {
+        // The PC app's report arrives with every status check: show its game at once, not at the next 15 s check.
+        launch { status.collect { now -> if (now.streamReady && !settings.value.demo) now.pcApp?.let { fromPcApp(it) } } }
         watching.distinctUntilChanged().collectLatest { active ->
             if (!status.value.streamReady) mutable.value = null
             if (!active) host.dropWarm() else onWatching()

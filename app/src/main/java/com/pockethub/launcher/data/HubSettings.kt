@@ -66,7 +66,9 @@ data class HubSettings(
     val lockScreen: Boolean = true,
     /** The recent apps key opens PocketHub's switcher instead of Android's. */
     val replaceRecents: Boolean = true,
-    val startupPage: StartupPage = StartupPage.HOME
+    val startupPage: StartupPage = StartupPage.HOME,
+    /** The PocketHub PC app's port; its address is each route's PC address on this port. */
+    val pcAppPort: Int = PocketHubPc.DEFAULT_PORT
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps) else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps)
@@ -82,6 +84,8 @@ data class HubSettings(
     fun activeProfile(target: PlayLocation = location): HubSettings = copy(location = target,
         readinessUrl = if (target == PlayLocation.HOME) homeReadinessUrl else readinessUrl,
         upsnapUrl = if (target == PlayLocation.HOME) homeUpsnapUrl.ifBlank { upsnapUrl } else upsnapUrl)
+    /** The PocketHub PC app's address on this route (use on an [activeProfile]); blank without a PC address. */
+    fun pcAppUrl(): String = PocketHubPc.baseUrl(readinessUrl, pcAppPort)
     fun validate() {
         listOf(readinessUrl, upsnapUrl, homeReadinessUrl, homeUpsnapUrl, bridgeUrl, updateUrl).filter { it.isNotBlank() }.forEach { PrivateEndpoints.parse(it) }
         require(timeoutSeconds in 5..300) { "Timeout must be 5–300 seconds" }
@@ -92,6 +96,7 @@ data class HubSettings(
         require(streamFps in StreamQuality.FRAME_RATES) { "Unsupported stream frame rate" }
         require(StreamQuality.validBitrate(streamBitrateMbps)) { "Unsupported stream bitrate" }
         require(preset(PlayLocation.REMOTE).valid()) { "Unsupported remote stream preset" }
+        require(pcAppPort in 1..65535) { "PC app port must be 1–65535" }
         require(deviceId.isBlank() || Regex("[a-zA-Z0-9_-]{1,80}").matches(deviceId)) { "Invalid UpSnap device ID" }
     }
     fun json() = JSONObject().apply {
@@ -111,6 +116,7 @@ data class HubSettings(
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
         put("streamPresetMode", streamPresetMode.name)
         put("startupPage", startupPage.name)
+        put("pcAppPort", pcAppPort)
         put("systemCombo", systemCombo.name); put("lockScreen", lockScreen); put("replaceRecents", replaceRecents)
     }.toString()
     companion object {
@@ -152,6 +158,7 @@ data class HubSettings(
                 .copy(startupPage = StartupPage.entries.firstOrNull { it.name == j.optString("startupPage") } ?: StartupPage.HOME)
                 .copy(systemCombo = runCatching { SystemCombo.valueOf(j.optString("systemCombo", "SELECT_START")) }.getOrDefault(SystemCombo.SELECT_START),
                     lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
+                .copy(pcAppPort = j.optInt("pcAppPort", PocketHubPc.DEFAULT_PORT).takeIf { it in 1..65535 } ?: PocketHubPc.DEFAULT_PORT)
         }.getOrDefault(HubSettings())
     }
 }

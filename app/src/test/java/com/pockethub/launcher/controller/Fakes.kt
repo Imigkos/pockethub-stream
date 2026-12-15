@@ -7,6 +7,9 @@ import com.pockethub.core.WakeEnvironment
 import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.Credentials
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcAppPairing
+import com.pockethub.launcher.data.PocketHubPcLink
+import com.pockethub.launcher.data.PocketHubPcStatus
 import com.pockethub.launcher.data.PlayLocation
 import kotlinx.coroutines.CompletableDeferred
 
@@ -14,10 +17,24 @@ import kotlinx.coroutines.CompletableDeferred
 val liveSettings = HubSettings(demo = false, readinessUrl = "http://100.83.184.83:47989/serverinfo", upsnapUrl = "http://100.96.25.125:8091",
     homeReadinessUrl = "http://192.168.1.100:47989/serverinfo", homeUpsnapUrl = "http://192.168.1.104:8091", deviceId = "apollo1")
 
-class FakeCredentials(private val upsnap: Map<String, String> = emptyMap(), private val bridge: String = "", private val update: String = "") : Credentials {
+class FakeCredentials(private val upsnap: Map<String, String> = emptyMap(), private val bridge: String = "", private val update: String = "",
+    var pcApp: PcAppPairing? = null) : Credentials {
     override fun upSnapToken(baseUrl: String): String = upsnap[baseUrl].orEmpty()
     override fun bridgeToken(): String = bridge
     override fun updateToken(): String = update
+    override fun pocketHubPc(): PcAppPairing? = pcApp
+    override fun savePocketHubPc(pairing: PcAppPairing?) { pcApp = pairing }
+}
+
+/** The PocketHub PC app on one route. [failure] fails every call; [pairing] answers a pair request. */
+class FakePcApp(val url: String) : PocketHubPcLink {
+    var failure: Exception? = null
+    var pairing = PcAppPairing("f".repeat(64), "GAMING-PC")
+    val calls = mutableListOf<String>()
+    override suspend fun health(): Boolean { calls += "health"; failure?.let { throw it }; return true }
+    override suspend fun pair(code: String, deviceName: String): PcAppPairing { calls += "pair $code"; failure?.let { throw it }; return pairing }
+    override suspend fun status(token: String): PocketHubPcStatus = throw UnsupportedOperationException()
+    override suspend fun sleep(token: String) { calls += "sleep $token"; failure?.let { throw it } }
 }
 
 /** Apollo on one route: answers [ready], and becomes ready once woken when [wakes] is true. */
@@ -46,6 +63,9 @@ class FakeLinks(var location: PlayLocation = PlayLocation.REMOTE) : PcLinks {
         activeProfiles += active
         return environments.getOrPut(active.location) { FakeEnvironment() }
     }
+    /** The PC app by route; each answers until given a failure. */
+    val pcApps = mutableMapOf<PlayLocation, FakePcApp>()
+    override fun pcApp(active: HubSettings): PocketHubPcLink = pcApps.getOrPut(active.location) { FakePcApp(active.pcAppUrl()) }
     override fun status(active: HubSettings, hostUuid: String?): suspend () -> PcStatus = {
         statusReads += active.location
         statuses[active.location] ?: PcStatus(PcPower.OFF, detail = "Off or asleep · reported by UpSnap")

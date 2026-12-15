@@ -1,8 +1,15 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.16`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.17`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
+
+## PocketHub Stream 0.17
+
+### Added
+- **PocketHub PC.** Settings > Advanced > PocketHub PC pairs the handheld with the companion app on your gaming PC (port 47880 by default): click Pair a handheld on the PC and type the 6-digit code. Forget unpairs; if the PC removes the handheld, PocketHub says so and goes back to Apollo and UpSnap.
+- Once paired, Home's PC status says why Apollo can't stream yet (restarting, stopped, not installed, going to sleep), shows "PC sleeps at hh:mm" while idle sleep counts down, and the running-game card comes from the PC app, including a game that is paused (still running, nobody streaming).
+- Sleep goes through PocketHub PC first (the route in use, then the other), and UpSnap's Sleep-On-LAN stays as the fallback. Wake still uses UpSnap or the bridge.
 
 ## PocketHub Stream 0.16
 
