@@ -36,6 +36,9 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
     var discardDialog by remember { mutableStateOf(false) }
     val devices by model.devices.collectAsStateWithLifecycle()
     val signingIn by model.signingIn.collectAsStateWithLifecycle()
+    val pairedPc by model.pcAppPaired.collectAsStateWithLifecycle()
+    val pairing by model.pcAppBusy.collectAsStateWithLifecycle()
+    var pairCode by remember { mutableStateOf("") }
     val first = remember { FocusRequester() }
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(Unit) { inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; first.requestFocus() }
@@ -51,6 +54,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
     val (title, summary) = when (section) {
         "PC" -> "PC & network" to "Where PocketHub finds your gaming PC at home and over Tailscale, and which service wakes it."
         "Account" -> "UpSnap account" to "Sign in once, then pick the PC that runs Apollo."
+        "PcApp" -> "PocketHub PC" to "The companion app on your gaming PC. Once paired, it reports why Apollo isn't ready and what's running, and puts the PC to sleep."
         "Playnite" -> "Playnite launcher" to "The Apollo .art export that opens your Playnite library."
         "Updates" -> "Home server" to "hserver's home service, which keeps your stream stats."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
@@ -58,6 +62,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
     val icon = when (section) {
         "PC" -> ConsoleIcons.Pc
         "Account" -> ConsoleIcons.User
+        "PcApp" -> ConsoleIcons.Handheld
         "Playnite" -> ConsoleIcons.Play
         "Updates" -> ConsoleIcons.Server
         else -> ConsoleIcons.Wrench
@@ -100,6 +105,24 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                         value = if (draft.deviceId == pc.id) "Selected" else "Select", selected = draft.deviceId == pc.id, icon = ConsoleIcons.Pc) }
                     TextSetting("Apollo device ID", draft.deviceId, { draft = draft.copy(deviceId = it.trim()) }, hint = "Select Apollo above; paste an ID only if needed",
                         icon = ConsoleIcons.Wrench)
+                }
+                "PcApp" -> {
+                    TextSetting("PC app port", draft.pcAppPort.toString(), { value -> model.action { draft = draft.copy(pcAppPort = value.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: error("Enter a port from 1 to 65535")) } },
+                        Modifier.focusRequester(first), hint = "PocketHub PC listens on 47880 unless you changed it", icon = ConsoleIcons.Signal)
+                    val paired = pairedPc
+                    if (paired != null) {
+                        SettingsAction(paired, "Paired. Status, the running game and Sleep go through PocketHub PC.", { model.testPcApp(draft) }, value = "Paired", selected = true, icon = ConsoleIcons.Pc)
+                        SettingsAction("Forget this PC", "Unpair here. Remove the handheld in PocketHub PC too.", model::forgetPcApp, icon = ConsoleIcons.Trash)
+                    } else {
+                        TextSetting("Pairing code", pairCode, { pairCode = it.trim() }, hint = "On the PC, click Pair a handheld in PocketHub PC and type the 6 digits it shows", icon = ConsoleIcons.Key)
+                        SettingsAction(if (pairing) "Pairing…" else "Pair", "Pair this handheld with PocketHub PC", { model.pairPcApp(draft, pairCode); pairCode = "" },
+                            enabled = !pairing && pairCode.isNotBlank(), icon = ConsoleIcons.Check)
+                    }
+                    SettingsAction(if (pairing) "Checking…" else "Test connection", "Check that PocketHub PC answers at home and remote", { model.testPcApp(draft) }, enabled = !pairing, icon = ConsoleIcons.Refresh)
+                    val home = draft.activeProfile(com.pockethub.launcher.data.PlayLocation.HOME).pcAppUrl()
+                    val remote = draft.activeProfile(com.pockethub.launcher.data.PlayLocation.REMOTE).pcAppUrl()
+                    SettingsNote("Home: ${home.ifBlank { "set the Home PC address first" }} · Remote: ${remote.ifBlank { "set the Remote PC address first" }}. " +
+                        "Wake still goes through UpSnap; without pairing, PocketHub asks Apollo and UpSnap as before.", Modifier.padding(top = 8.dp))
                 }
                 "Playnite" -> {
                     SettingsAction(if (game == null) "Import Playnite launcher" else "Replace Playnite launcher", game?.title ?: "Choose your real Apollo .art export", onImport, Modifier.focusRequester(first),

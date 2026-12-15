@@ -97,6 +97,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val pins by model.favorites.collectAsStateWithLifecycle()
     val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
     val hiddenApps by model.hiddenApps.collectAsStateWithLifecycle()
+    val pcAppPaired by model.pcAppPaired.collectAsStateWithLifecycle()
     val pinnedApps = remember(apps, pins, pinOrder, hiddenApps) { orderedPinnedApps(curatedApps(apps, hiddenApps), pins, pinOrder) }
     val diagnostics by model.diagnostics.collectAsStateWithLifecycle()
     val device by model.device.collectAsStateWithLifecycle()
@@ -270,6 +271,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         SettingsCategory.ADVANCED -> {
                             SettingsAction("PC & network addresses", "Home, Remote and wake service", { advanced = "PC" }, Modifier.focusRequester(contentFocus), icon = ConsoleIcons.Pc)
                             SettingsAction("UpSnap account", "Sign in and select the gaming PC", { advanced = "Account" }, icon = ConsoleIcons.Power)
+                            SettingsAction("PocketHub PC", "Pair with the PC app for status, the running game and Sleep", { advanced = "PcApp" },
+                                value = if (pcAppPaired != null) "Paired" else "Not paired", icon = ConsoleIcons.Handheld)
                             SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" }, value = if (game == null) "Not imported" else null, icon = ConsoleIcons.Play)
                             SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" }, icon = ConsoleIcons.Server)
                             SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null, icon = ConsoleIcons.Wrench)

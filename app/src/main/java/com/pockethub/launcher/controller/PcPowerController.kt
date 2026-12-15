@@ -4,6 +4,7 @@ import com.pockethub.core.ArtEntry
 import com.pockethub.core.catching
 import com.pockethub.launcher.data.Credentials
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PocketHubPc
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.platform.NetworkState
 import kotlinx.coroutines.CancellationException
@@ -16,7 +17,7 @@ fun interface Sleeper {
     suspend fun sleep(baseUrl: String, token: String, deviceId: String)
 }
 
-/** The quick menu's PC power actions: Wake PC (wake only, no stream) and Sleep (UpSnap's Sleep-On-LAN). */
+/** The quick menu's PC power actions: Wake PC (wake only, no stream) and Sleep (the PocketHub PC app, else UpSnap's Sleep-On-LAN). */
 class PcPowerController(
     private val scope: CoroutineScope,
     private val notices: UserNotices,
@@ -27,6 +28,7 @@ class PcPowerController(
     private val game: StateFlow<ArtEntry?>,
     private val network: StateFlow<NetworkState>,
     private val wakeBusy: () -> Boolean,
+    private val pcApp: PcAppAccess = PcAppAccess(credentials, notices),
     private val sleeper: Sleeper = Sleeper { url, token, device -> UpSnapApi(url, token, 15).sleep(device) },
 ) {
     /** Sends one wake request and stops there: no waiting for Apollo and no stream. Home's status shows the PC coming up. */
@@ -48,9 +50,9 @@ class PcPowerController(
     }
 
     /**
-     * Puts the PC to sleep through UpSnap's Sleep-On-LAN, like UpSnap's own Sleep button. The active route's UpSnap
-     * is tried first, then the other saved one, so a route without its own sign-in still works. [onAsleep] runs once
-     * the request was accepted.
+     * Puts the PC to sleep: through the PocketHub PC app when paired (the active route, then the other), else through
+     * UpSnap's Sleep-On-LAN like UpSnap's own Sleep button (the active route's UpSnap first, then the other saved one).
+     * [onAsleep] runs once the request was accepted.
      */
     fun sleep(onAsleep: () -> Unit) {
         val config = settings.value
@@ -58,9 +60,36 @@ class PcPowerController(
         if (!network.value.online) { notices.notify(Offline.ACTION); return }
         val profile = route.profile(config)
         scope.launch {
-            catching { sleepThrough(sleepRoutes(profile, config), profile.deviceId) }
+            catching { sleepPc(profile, config) }
                 .onSuccess { onAsleep(); notices.inform("Putting your PC to sleep") }
                 .onFailure { notices.fail(it, "Couldn't put your PC to sleep") }
+        }
+    }
+
+    /** The PocketHub PC app on each route first, when paired; then UpSnap. */
+    internal suspend fun sleepPc(profile: HubSettings, config: HubSettings) {
+        var appFailure: Exception? = null
+        val token = pcApp.token()
+        if (token.isNotBlank()) {
+            for (target in PocketHubPcController.routes(profile, config)) {
+                try {
+                    links.pcApp(target).sleep(token)
+                    return
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: PocketHubPc.Unpaired) {
+                    pcApp.revoked()
+                    break
+                } catch (error: Exception) {
+                    appFailure = error
+                }
+            }
+        }
+        try {
+            sleepThrough(sleepRoutes(profile, config), profile.deviceId)
+        } catch (noUpSnap: IllegalStateException) {
+            // No UpSnap sign-in to fall back on: the PC app's own failure says more.
+            throw appFailure ?: noUpSnap
         }
     }
 

@@ -19,7 +19,9 @@ import com.pockethub.launcher.controller.DiagnosticsController
 import com.pockethub.launcher.controller.LaunchController
 import com.pockethub.launcher.controller.LivePcLinks
 import com.pockethub.launcher.controller.PcLibraryController
+import com.pockethub.launcher.controller.PcAppAccess
 import com.pockethub.launcher.controller.PcPowerController
+import com.pockethub.launcher.controller.PocketHubPcController
 import com.pockethub.launcher.controller.PcStatusController
 import com.pockethub.launcher.controller.RunningGameController
 import com.pockethub.launcher.controller.StreamOpener
@@ -140,8 +142,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** The play location the PC was last found on, or null before the first check. */
     val resolvedLocation = route.location
     val wake = WakeCoordinator(viewModelScope)
-    private val links = LivePcLinks(vault)
-    private val status = PcStatusController(viewModelScope, links, route) { wake.state.value.busy }
+    private val pcAppAccess = PcAppAccess(vault, notices)
+    /** The PC's name while paired with the PocketHub PC app, else null. */
+    val pcAppPaired = pcAppAccess.pairedPc
+    private val links = LivePcLinks(vault, pcAppAccess)
+    private val status = PcStatusController(viewModelScope, links, route, wakeBusy = { wake.state.value.busy }, pcAppPaired = pcAppAccess::paired)
+    private val pcApp = PocketHubPcController(viewModelScope, links, pcAppAccess, notices, route) { authRevision.value++ }
+    val pcAppBusy = pcApp.busy
+    /** Pairs with PocketHub PC using the 6-digit code it shows; [config] is the PC page's unsaved draft (its port). */
+    fun pairPcApp(config: HubSettings, code: String) = action {
+        config.validate()
+        pcApp.pair(config, code, android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Handheld")
+    }
+    fun testPcApp(config: HubSettings) = action { config.validate(); pcApp.test(config) }
+    fun forgetPcApp() = pcApp.forget()
     val pcStatus = status.state
     private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus)
     /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
@@ -153,7 +167,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val playRecords = plays.records
     /** Decoded box art, shared by the Home card and the game list. Apollo's covers are large, so the budget is too. */
     val pcArtwork = ArtworkMemory(20 * 1024 * 1024)
-    private val power = PcPowerController(viewModelScope, notices, vault, links, route, settings, game, network, wakeBusy = { wake.state.value.busy })
+    private val power = PcPowerController(viewModelScope, notices, vault, links, route, settings, game, network, wakeBusy = { wake.state.value.busy }, pcApp = pcAppAccess)
     private val launcher = LaunchController(wake, notices, links, route, settings, game, network,
         StreamOpener { profile, config, entry, card, progress -> openStream(profile, config, entry, card, progress) })
     /** What the full-screen launch screen shows while a game starts. */
@@ -303,7 +317,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun quitRunning() = running.quit()
     /** Sends one wake request and stops there: no waiting for Apollo and no stream. */
     fun wakePc() = power.wake()
-    /** Puts the PC to sleep through UpSnap's Sleep-On-LAN. */
+    /** Puts the PC to sleep through the PocketHub PC app, else UpSnap's Sleep-On-LAN. */
     fun pcSleep() = power.sleep { running.clear() }
     fun pcImage(hash: String?): File? = pcGames.image(hash)
     /** Reads the game list and box art from Apollo; [quiet] skips explanations and box art that is already saved. */

@@ -15,6 +15,9 @@ class SecretVault(context: Context) : Credentials {
     companion object {
         const val BRIDGE = "bridge"
         const val UPDATES = "updates"
+        /** One PC: its home and remote addresses reach the same PocketHub PC app, so the token isn't per route. */
+        private const val PC_APP_TOKEN = "pockethub-pc-token"
+        private const val PC_APP_NAME = "pockethub-pc-name"
     }
     private val preferences = context.getSharedPreferences("encrypted_secrets", Context.MODE_PRIVATE)
     private val alias = "pockethub.secrets.v1"
@@ -45,6 +48,10 @@ class SecretVault(context: Context) : Credentials {
     override fun updateToken(): String = get(UPDATES)
     override fun upSnapToken(baseUrl: String): String = get(upSnapKey(baseUrl)).ifBlank {
         if (get("upsnap-origin") == baseUrl.trimEnd('/')) get("upsnap") else ""
+    }
+    override fun pocketHubPc(): PcAppPairing? = get(PC_APP_TOKEN).takeIf { it.isNotBlank() }?.let { PcAppPairing(it, get(PC_APP_NAME).ifBlank { "Your PC" }) }
+    override fun savePocketHubPc(pairing: PcAppPairing?) {
+        put(PC_APP_TOKEN, pairing?.token.orEmpty()); put(PC_APP_NAME, pairing?.pcName.orEmpty())
     }
     fun putUpSnapToken(baseUrl: String, token: String) = put(upSnapKey(baseUrl), token)
 }

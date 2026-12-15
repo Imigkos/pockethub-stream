@@ -2,6 +2,7 @@
 
 package com.pockethub.launcher.controller
 
+import com.pockethub.core.PcAppReport
 import com.pockethub.core.PcPower
 import com.pockethub.core.PcStatus
 import com.pockethub.launcher.data.HubSettings
@@ -98,5 +99,36 @@ class RunningGameControllerTest {
         assertEquals(2, fixture.host.runningChecks)
         watching.value = true; runCurrent()
         assertEquals(2, warmed)
+    }
+
+    @Test fun whenPairedThePcAppsReportNamesTheGameIncludingAPausedOne() = runTest {
+        val report = PcAppReport("GAMING-PC", hades.appUuid, "Hades", streamActive = false)
+        val fixture = Fixture(this, status = ready.copy(pcApp = report))
+        fixture.host.runningApp = null // Apollo says nothing runs; the PC app knows better
+        fixture.controller.refresh(); runCurrent()
+        assertEquals(RunningApp(0, hades.appUuid, "Hades", paused = true), fixture.controller.state.value)
+        assertEquals(1, fixture.host.runningChecks) // Apollo is still asked, to keep Play warm
+
+        fixture.status.value = ready.copy(pcApp = report.copy(gameUuid = null, gameName = null))
+        fixture.controller.refresh(); runCurrent()
+        assertNull(fixture.controller.state.value)
+    }
+
+    @Test fun theReportIsShownAsSoonAsItArrivesAndAQuitGameStaysHidden() = runTest {
+        val fixture = Fixture(this, status = ready)
+        fixture.controller.watch(MutableStateFlow(true)) { }
+        runCurrent()
+        val report = PcAppReport("GAMING-PC", hades.appUuid, "Hades", streamActive = true)
+        fixture.status.value = ready.copy(pcApp = report); runCurrent()
+        assertEquals(RunningApp(0, hades.appUuid, "Hades"), fixture.controller.state.value)
+
+        fixture.controller.quit(); runCurrent()
+        assertNull(fixture.controller.state.value)
+        // The PC app still reports it for a moment.
+        fixture.status.value = ready.copy(pcApp = report.copy(sleepAt = "2026-12-15T21:40:00+00:00")); runCurrent()
+        assertNull(fixture.controller.state.value)
+        // Another game starts.
+        fixture.status.value = ready.copy(pcApp = report.copy(gameUuid = "C5E1", gameName = "Celeste")); runCurrent()
+        assertEquals("Celeste", fixture.controller.state.value?.name)
     }
 }

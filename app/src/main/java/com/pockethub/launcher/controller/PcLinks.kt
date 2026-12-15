@@ -6,6 +6,8 @@ import com.pockethub.launcher.data.Credentials
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.LiveEnvironment
 import com.pockethub.launcher.data.LivePcStatus
+import com.pockethub.launcher.data.LivePocketHubPc
+import com.pockethub.launcher.data.PocketHubPcLink
 import com.pockethub.launcher.data.LiveRouteResolver
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.WakeBackend
@@ -21,9 +23,11 @@ interface PcLinks {
     fun environment(active: HubSettings, hostUuid: String?): WakeEnvironment
     /** Reads the PC's power and streaming status on one route without waking it. */
     fun status(active: HubSettings, hostUuid: String?): suspend () -> PcStatus
+    /** The PocketHub PC app on one route's [active] settings. */
+    fun pcApp(active: HubSettings): PocketHubPcLink
 }
 
-class LivePcLinks(private val credentials: Credentials) : PcLinks {
+class LivePcLinks(private val credentials: Credentials, private val access: PcAppAccess) : PcLinks {
     override fun route(config: HubSettings, hostUuid: String?): suspend () -> PlayLocation =
         LiveRouteResolver(config, credentials::upSnapToken, hostUuid)::resolve
 
@@ -31,5 +35,7 @@ class LivePcLinks(private val credentials: Credentials) : PcLinks {
         LiveEnvironment(active, if (active.backend == WakeBackend.UPSNAP) credentials.upSnapToken(active.upsnapUrl) else credentials.bridgeToken(), hostUuid)
 
     override fun status(active: HubSettings, hostUuid: String?): suspend () -> PcStatus =
-        LivePcStatus(active, credentials.upSnapToken(active.upsnapUrl), hostUuid)::observe
+        LivePcStatus(active, credentials.upSnapToken(active.upsnapUrl), hostUuid, pcApp(active), access::token, access::revoked)::observe
+
+    override fun pcApp(active: HubSettings): PocketHubPcLink = LivePocketHubPc(active.pcAppUrl(), active.requestSeconds)
 }
