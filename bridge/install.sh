@@ -20,7 +20,7 @@ sed -i '/^LIBRARY_TOKEN=/d' "$DEST/.env"
 chmod 600 "$DEST/.env"
 rm -f -- "$DEST/auto-publisher.mjs" "$DEST/artifact.mjs" "$DEST/library.mjs"
 rm -rf -- "$DEST/data/library"
-for file in server.mjs stats.mjs package.json Dockerfile compose.yaml; do cp -- "$SOURCE/$file" "$DEST/$file"; done
+for file in server.mjs stats.mjs pcupdate.mjs package.json Dockerfile compose.yaml; do cp -- "$SOURCE/$file" "$DEST/$file"; done
 [[ "$(stat -c %u "$DEST/data")" == 1000 ]] || sudo chown 1000:1000 "$DEST/data"
 
 cd "$DEST"

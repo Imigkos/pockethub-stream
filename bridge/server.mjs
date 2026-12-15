@@ -6,6 +6,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { statsRoutes } from './stats.mjs';
+import { pcUpdateConfig, pcUpdateRoutes } from './pcupdate.mjs';
 
 const privateAddresses = new net.BlockList();
 for (const [address, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16]]) privateAddresses.addSubnet(address, bits, 'ipv4');
@@ -33,6 +34,7 @@ export function configFromEnv(env = process.env) {
     upsnapPassword: env.UPSNAP_PASSWORD || '',
     targetId: env.UPSNAP_DEVICE_ID || '',
     configuredVersion: env.UPSNAP_VERSION || 'not recorded',
+    ...pcUpdateConfig(env),
   };
   if (config.readToken.length < 32) throw new Error('READ_TOKEN must contain at least 32 characters');
   if (config.wakeEnabled) {
@@ -87,14 +89,16 @@ function send(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   response.end(JSON.stringify(value));
 }
-export function createPocketServer(config, { requestUpstream = upstream } = {}) {
+export function createPocketServer(config, { requestUpstream = upstream, githubGet } = {}) {
   let waking = false;
   let lastWake = -Infinity;
   const stats = statsRoutes(config, { bearerMatches, send });
+  const pcUpdate = pcUpdateRoutes({ pcUpdateRepo: 'Imigkos/pockethub-pc', pcUpdateGithubToken: '', ...config }, { bearerMatches, send, ...(githubGet ? { get: githubGet } : {}) });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
     try {
       const route = request.url;
       if (await stats(request, response, route)) return;
+      if (await pcUpdate(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
       if (request.method === 'POST' && route === '/v1/wake') {
         if (!config.wakeEnabled) throw failure(503, 'Wake integration is disabled');
@@ -126,6 +130,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!isPrivateIp(host) && !(host === '0.0.0.0' && isPrivateIp(process.env.POCKET_BIND_IP || ''))) throw new Error('Bind privately, or use the supplied Compose file with POCKET_BIND_IP');
   if (!(port >= 1 && port <= 65535)) throw new Error('Invalid PORT');
   createPocketServer(config).listen(port, host, () => {
-    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}`);
+    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; PC updates ${config.pcUpdateGithubToken ? `from ${config.pcUpdateRepo}` : 'off'}`);
   });
 }

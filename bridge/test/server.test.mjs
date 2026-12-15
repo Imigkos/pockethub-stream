@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { createPocketServer, configFromEnv, isPrivateIp, upstream } from '../server.mjs';
+import { describeRelease } from '../pcupdate.mjs';
 
 const tokens = { readToken: 'r'.repeat(48), wakeToken: 'w'.repeat(48) };
 const handlers = new Map();
@@ -41,7 +42,7 @@ async function fixture(t, options = {}) {
     calls.push({ url, args });
     if (options.upstreamError) throw new Error('test failure');
     return url.includes('auth-with-password') ? { token: 'fake-jwt' } : { status: 'pending' };
-  } });
+  }, githubGet: options.githubGet });
   let url;
   if (process.env.POCKET_TEST_HTTP === 'true') {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -134,4 +135,71 @@ test('stream stats: malformed sessions are refused whole', async t => {
   assert.equal((await postStats(url, { sessions: [session({ game: 'bad\nname' })] })).status, 400);
   const read = await fetch(`${url}/v1/stream-stats`, { headers: auth(tokens.readToken) });
   assert.deepEqual(await read.json(), { sessions: [] });
+});
+
+// ---------- PocketHub PC updates ----------
+
+const exeBytes = Buffer.from('MZ fake PocketHub PC executable');
+const sha = 'a'.repeat(64);
+const release = { tag_name: 'pc-v0.1.9', body: 'Fixes', assets: [{ id: 11, name: 'PocketHubPc.exe', size: exeBytes.length }, { id: 12, name: 'release.json', size: 100 }] };
+const manifest = { schemaVersion: 1, product: 'pockethub-pc', version: '0.1.9', size: exeBytes.length, sha256: sha };
+function fakeGitHub(calls, overrides = {}) {
+  return async (url, options) => {
+    calls.push({ url, options });
+    if (url.endsWith('/releases/latest')) return new Response(JSON.stringify(overrides.release ?? release));
+    if (url.endsWith('/releases/assets/12')) return new Response(JSON.stringify(overrides.manifest ?? manifest));
+    if (url.endsWith('/releases/assets/11')) return new Response(exeBytes, { headers: { 'content-length': String(exeBytes.length) } });
+    throw new Error(`unexpected ${url}`);
+  };
+}
+const updateConfig = { pcUpdateRepo: 'Imigkos/pockethub-pc', pcUpdateGithubToken: 'github_pat_test' };
+
+test('pc update: needs the read token and a configured GitHub token', async t => {
+  const off = await fixture(t);
+  assert.equal((await fetch(`${off.url}/v1/pc-update/latest`)).status, 401);
+  assert.equal((await fetch(`${off.url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) })).status, 503);
+  const on = await fixture(t, { config: updateConfig, githubGet: fakeGitHub([]) });
+  assert.equal((await fetch(`${on.url}/v1/pc-update/latest`, { headers: auth(tokens.wakeToken) })).status, 401);
+});
+
+test('pc update: latest describes the release, and the GitHub token stays on hserver', async t => {
+  const calls = [];
+  const { url } = await fixture(t, { config: updateConfig, githubGet: fakeGitHub(calls) });
+  const response = await fetch(`${url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body, { version: '0.1.9', tag: 'pc-v0.1.9', notes: 'Fixes', size: exeBytes.length, sha256: sha });
+  assert.ok(!JSON.stringify(body).includes('github_pat'));
+  assert.ok(calls.every(c => c.url.startsWith('https://api.github.com/repos/Imigkos/pockethub-pc/')));
+  assert.ok(calls.every(c => c.options.token === 'github_pat_test'));
+  // Cached: a second check doesn't call GitHub again.
+  await fetch(`${url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) });
+  assert.equal(calls.length, 2);
+});
+
+test('pc update: download passes the exact file through', async t => {
+  const { url } = await fixture(t, { config: updateConfig, githubGet: fakeGitHub([]) });
+  const response = await fetch(`${url}/v1/pc-update/download`, { headers: auth(tokens.readToken) });
+  assert.equal(response.status, 200);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), exeBytes);
+});
+
+test('pc update: a manifest that does not match the release is refused', async t => {
+  const { url } = await fixture(t, { config: updateConfig, githubGet: fakeGitHub([], { manifest: { ...manifest, size: 5 } }) });
+  assert.equal((await fetch(`${url}/v1/pc-update/latest`, { headers: auth(tokens.readToken) })).status, 502);
+});
+
+test('pc update: release rules', () => {
+  assert.equal(describeRelease(release, manifest).assetId, 11);
+  assert.throws(() => describeRelease({ ...release, assets: [] }, manifest), /no PocketHubPc.exe/);
+  assert.throws(() => describeRelease(release, { ...manifest, product: 'other' }), /not a PocketHub PC/);
+  assert.throws(() => describeRelease(release, { ...manifest, sha256: 'xyz' }), /sha256/);
+  assert.throws(() => describeRelease(release, { ...manifest, version: '1.0' }), /version/);
+});
+
+test('pc update: configuration accepts only owner/name repositories', () => {
+  const base = { READ_TOKEN: 'r'.repeat(48) };
+  assert.equal(configFromEnv(base).pcUpdateRepo, 'Imigkos/pockethub-pc');
+  assert.equal(configFromEnv({ ...base, PC_UPDATE_GITHUB_TOKEN: 'x' }).pcUpdateGithubToken, 'x');
+  assert.throws(() => configFromEnv({ ...base, PC_UPDATE_REPO: 'https://evil.example/x' }), /owner\/name/);
 });
