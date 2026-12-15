@@ -38,13 +38,11 @@ Tokens over plain HTTP rely on the private network; over Tailscale the traffic i
 
 ## PocketHub PC updates
 
-The PocketHub PC repository is private, so the PC app checks for updates here and hserver fetches them from GitHub. To turn it on:
+PocketHub PC checks for updates here, and hserver reads the newest release of `Imigkos/pockethub-pc` from GitHub. The repository is public, so this works with no setup beyond running `install.sh` with this version. In PocketHub PC, open **Updates** and enter `http://SERVER-ADDRESS:8092` with the **read token**.
 
-1. On GitHub, create a fine-grained personal access token: **Settings > Developer settings > Fine-grained tokens > Generate new token**. Repository access: **Only select repositories**, `pockethub-pc`. Permissions: **Contents: Read-only**. Nothing else.
-2. On hserver, add it to `~/pockethub-updater/.env` as `PC_UPDATE_GITHUB_TOKEN=github_pat_...`, then run `install.sh` again.
-3. In PocketHub PC, open **Updates** and enter `http://SERVER-ADDRESS:8092` with the **read token**.
+`PC_UPDATE_GITHUB_TOKEN` is optional: set a fine-grained, read-only *Contents* token for the repository only if it becomes private again, or if GitHub's limit for anonymous requests (60 an hour per address) is ever reached. Answers are cached for 10 minutes, so normal use stays far below it.
 
-The token never leaves hserver; it goes only to `api.github.com`, and downloads follow GitHub's redirect only to GitHub's own download hosts. Only `PC_UPDATE_REPO` (default `Imigkos/pockethub-pc`) is read. A release must carry `PocketHubPc.exe` and a `release.json` whose size matches; the PC app checks the SHA-256 before it replaces itself. The release answer is cached for 10 minutes.
+GitHub is reached only at `api.github.com`, and downloads follow its redirect only to GitHub's own download hosts. Only `PC_UPDATE_REPO` (default `Imigkos/pockethub-pc`) is read. A release must carry `PocketHubPc.exe` and a `release.json` whose size matches; the PC app checks the SHA-256 before it replaces itself.
 
 ## Stream stats
 

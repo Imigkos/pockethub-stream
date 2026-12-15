@@ -130,6 +130,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (!isPrivateIp(host) && !(host === '0.0.0.0' && isPrivateIp(process.env.POCKET_BIND_IP || ''))) throw new Error('Bind privately, or use the supplied Compose file with POCKET_BIND_IP');
   if (!(port >= 1 && port <= 65535)) throw new Error('Invalid PORT');
   createPocketServer(config).listen(port, host, () => {
-    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; PC updates ${config.pcUpdateGithubToken ? `from ${config.pcUpdateRepo}` : 'off'}`);
+    console.log(`PocketHub home service listening on ${host}:${port}; wake ${config.wakeEnabled ? 'enabled' : 'disabled'}; PC updates from ${config.pcUpdateRepo}${config.pcUpdateGithubToken ? ' (with token)' : ''}`);
   });
 }

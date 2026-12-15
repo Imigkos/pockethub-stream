@@ -1,6 +1,7 @@
-// PocketHub PC updates. The PC app's repository is private, so the PC can't read its releases itself: hserver holds
-// a read-only GitHub token and passes the newest release through to the PC, which checks the SHA-256 before
-// installing. Only the configured repository is ever read, and GitHub is the only outside host this reaches.
+// PocketHub PC updates: hserver reads the newest release of the PocketHub PC repository from GitHub and passes it
+// through to the PC, which checks the SHA-256 before installing. The repository is public, so no token is needed;
+// PC_UPDATE_GITHUB_TOKEN (read-only) is only for a private repository or a higher rate limit. Only the configured
+// repository is ever read, and GitHub is the only outside host this reaches.
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
@@ -34,7 +35,7 @@ export async function githubGet(url, { token, accept, timeoutMs }) {
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
       headers: isApi
-        ? { Authorization: `Bearer ${token}`, Accept: accept, 'User-Agent': 'pockethub-bridge', 'X-GitHub-Api-Version': '2022-11-28' }
+        ? { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: accept, 'User-Agent': 'pockethub-bridge', 'X-GitHub-Api-Version': '2022-11-28' }
         : { Accept: accept, 'User-Agent': 'pockethub-bridge' },
     });
     if (response.status >= 300 && response.status < 400) {
@@ -47,8 +48,10 @@ export async function githubGet(url, { token, accept, timeoutMs }) {
     if (!response.ok) {
       await response.body?.cancel();
       throw failure(502, response.status === 404 || response.status === 401
-        ? 'GitHub refused: check PC_UPDATE_GITHUB_TOKEN and PC_UPDATE_REPO, and that a release exists'
-        : `GitHub returned HTTP ${response.status}`);
+        ? 'GitHub has no PocketHub PC release yet (or check PC_UPDATE_REPO, and PC_UPDATE_GITHUB_TOKEN for a private repository)'
+        : response.status === 403 || response.status === 429
+          ? 'GitHub rate limit reached; try again later, or set PC_UPDATE_GITHUB_TOKEN'
+          : `GitHub returned HTTP ${response.status}`);
     }
     return response;
   }
@@ -82,7 +85,6 @@ export function describeRelease(release, manifest) {
 
 export function pcUpdateRoutes(config, { bearerMatches, send, get = githubGet }) {
   let cached = null;
-  const enabled = () => config.pcUpdateGithubToken.length > 0;
   const requireRead = request => { if (!bearerMatches(request, config.readToken)) throw failure(401, 'Read token required'); };
   const repoApi = `${API}/repos/${config.pcUpdateRepo}`;
   const token = () => config.pcUpdateGithubToken;
@@ -107,7 +109,6 @@ export function pcUpdateRoutes(config, { bearerMatches, send, get = githubGet })
     if (path !== '/v1/pc-update/latest' && path !== '/v1/pc-update/download') return false;
     requireRead(request);
     if (request.method !== 'GET') throw failure(405, 'Use GET');
-    if (!enabled()) throw failure(503, 'PC updates are off: set PC_UPDATE_GITHUB_TOKEN on hserver');
     const release = await latest();
     if (path === '/v1/pc-update/latest') {
       const { assetId: _ignored, ...answer } = release;
