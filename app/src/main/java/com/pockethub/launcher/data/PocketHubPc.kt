@@ -132,6 +132,10 @@ interface PocketHubPcLink {
     suspend fun cover(token: String, sha256: String): ByteArray = throw IOException("This PC app can't serve box art")
     /** Listens to the PC's events until the connection ends or the caller is cancelled; throws when it can't connect. */
     suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit): Unit = throw IOException("This PC app can't send events")
+    /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
+    suspend fun cancelSleep(token: String): Boolean
+    /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
+    suspend fun unpair(token: String)
 }
 
 object PocketHubPc {
@@ -254,6 +258,8 @@ object PocketHubPc {
     /** No pairing code is showing on the PC, it expired, or it was used. */
     class PairingClosed : IOException("No pairing code is open on your PC. Click Pair a handheld in PocketHub PC, then enter the new code.")
     class WrongCode : IOException("That code is not right. Check the code on your PC and try again.")
+    /** The PC app predates `POST /v1/sleep/cancel`. */
+    class TooOld : IOException("Update PocketHub PC on your PC to stop its sleep from here. Until then, click Keep awake on the PC.")
 }
 
 class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, private val client: OkHttpClient = PrivateHttp.client(timeoutSeconds)) : PocketHubPcLink {
@@ -351,6 +357,20 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
         }
     }
 
+    override suspend fun cancelSleep(token: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/sleep/cancel")).header("Authorization", "Bearer $token")
+            .post(ByteArray(0).toRequestBody()).build()
+        PrivateHttp.response(client, request).use { response ->
+            when {
+                response.code == 401 -> throw PocketHubPc.Unpaired()
+                response.code == 404 || response.code == 405 -> throw PocketHubPc.TooOld()
+                !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
+            }
+            val raw = response.body?.byteStream()?.use { String(it.readBytesBounded(4_096), Charsets.UTF_8) }.orEmpty()
+            runCatching { JSONObject(raw).optBoolean("cancelled", true) }.getOrDefault(true)
+        }
+    }
+
     override suspend fun sleep(token: String): Unit = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(endpoint("/v1/sleep")).header("Authorization", "Bearer $token")
             .post(ByteArray(0).toRequestBody()).build()
@@ -363,6 +383,14 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             // The PC sleeps about 2 s after it answers, and may drop the line first: once the request went out, it was
             // probably carried out, like UpSnap's sleep.
             if (!PocketHubPc.probablySent(error)) throw error
+        }
+    }
+
+    override suspend fun unpair(token: String): Unit = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/pair")).header("Authorization", "Bearer $token").delete().build()
+        PrivateHttp.response(client, request).use { response ->
+            // 401: the PC had already removed this handheld, which is what we wanted.
+            if (!response.isSuccessful && response.code != 401) throw IOException("PocketHub PC answered HTTP ${response.code}")
         }
     }
 }
