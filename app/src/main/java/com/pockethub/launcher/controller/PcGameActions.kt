@@ -1,0 +1,99 @@
+package com.pockethub.launcher.controller
+
+import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcLaunchRequest
+import com.pockethub.launcher.data.PocketHubPc
+import com.pockethub.launcher.data.PocketHubPcLink
+import com.pockethub.launcher.data.PocketHubPcStatus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+/**
+ * What PocketHub PC does with games for the handheld: start a game on the PC before its stream opens (one-tap launch),
+ * and force close a frozen game. Both need the handheld paired with the PC app; launch falls back quietly to the
+ * normal stream start, which has Apollo start the game itself.
+ */
+class PcGameActions(
+    private val links: PcLinks,
+    private val access: PcAppAccess,
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    /** How a start-first attempt ended. Only [READY] and [ALREADY_RUNNING] mean the game is up on the PC. */
+    enum class Started { SKIPPED, READY, ALREADY_RUNNING, FELL_BACK }
+
+    /** The stream's size, which the game starts at on Apollo's virtual display. */
+    data class StreamSize(val width: Int, val height: Int, val fps: Int)
+
+    /**
+     * Starts the game [uuid] on the PC and waits until its window is up (PocketHub PC says so, at most [WAIT_MS]),
+     * updating [progress]. Never fails: when anything goes wrong it says so on [progress] and returns [Started.FELL_BACK],
+     * and the stream starts the game as before.
+     */
+    suspend fun startFirst(profile: HubSettings, config: HubSettings, uuid: String?, title: String, size: StreamSize, progress: (String) -> Unit): Started {
+        if (!config.pcStartFirst || !access.paired() || uuid.isNullOrBlank() || config.demo) return Started.SKIPPED
+        val token = access.token()
+        val link = links.pcApp(profile)
+        try {
+            progress("Starting $title on your PC…")
+            if (link.launch(token, PcLaunchRequest(uuid, size.width, size.height, size.fps))) return Started.ALREADY_RUNNING
+            val until = clock() + WAIT_MS
+            var misses = 0
+            while (clock() < until) {
+                pause(POLL_MS)
+                val launch = try { link.status(token).launch.also { misses = 0 } }
+                    catch (cancelled: CancellationException) { throw cancelled }
+                    catch (unpaired: PocketHubPc.Unpaired) { throw unpaired }
+                    catch (ignored: Exception) { if (++misses >= 3) return fellBack(progress, "Your PC stopped answering") else null }
+                if (launch == null || !launch.uuid.equals(uuid, ignoreCase = true)) continue
+                when (launch.state) {
+                    PocketHubPcStatus.LaunchState.READY -> { progress("$title is up on your PC · opening the stream"); return Started.READY }
+                    PocketHubPcStatus.LaunchState.FAILED -> return fellBack(progress, launch.message ?: "Your PC couldn't start it")
+                    else -> Unit
+                }
+            }
+            // The game is starting but slow to show a window: the stream opens on whatever is there, as it would anyway.
+            return Started.READY
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (expected: PocketHubPc.Unpaired) {
+            access.revoked()
+            return fellBack(progress, null)
+        } catch (error: Exception) {
+            return fellBack(progress, error.message)
+        }
+    }
+
+    private fun fellBack(progress: (String) -> Unit, why: String?): Started {
+        progress(listOfNotNull(why, "Starting through the stream instead…").joinToString(". "))
+        return Started.FELL_BACK
+    }
+
+    /**
+     * Force closes the game on the PC: PocketHub PC ends its process and closes it in Apollo. Tries the route in use,
+     * then the other. Returns what to tell the user.
+     */
+    suspend fun forceClose(config: HubSettings, profile: HubSettings, name: String): String {
+        check(access.paired()) { "Pair with PocketHub PC in Settings > Advanced to force close games" }
+        val token = access.token()
+        var failure: Exception? = null
+        for (route in PocketHubPcController.routes(profile, config)) {
+            val link: PocketHubPcLink = links.pcApp(route)
+            try {
+                link.kill(token)
+                return "Force closed $name on your PC"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (unpaired: PocketHubPc.Unpaired) { access.revoked(); throw unpaired }
+            catch (expected: PocketHubPc.NothingRunning) { return "$name already closed on your PC" }
+            catch (answered: PocketHubPc.NeedsApolloLogin) { throw answered }
+            catch (answered: PocketHubPc.Refused) { throw answered }
+            catch (error: Exception) { failure = error }
+        }
+        throw failure ?: IllegalStateException("Set your PC's Home or Remote address in PC & network first")
+    }
+
+    companion object {
+        const val WAIT_MS = 75_000L
+        const val POLL_MS = 1_000L
+    }
+}

@@ -17,15 +17,19 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
-/** A game Apollo is running on the PC right now. [paused]: it runs but nobody is streaming it (PocketHub PC knows). */
-data class RunningApp(val appId: Int, val appUuid: String?, val name: String, val paused: Boolean = false)
+/**
+ * A game Apollo is running on the PC right now. [paused]: it runs but nobody is streaming it (PocketHub PC knows).
+ * [responding] is false while Windows shows the game as "Not responding" (PocketHub PC knows that too).
+ */
+data class RunningApp(val appId: Int, val appUuid: String?, val name: String, val paused: Boolean = false, val responding: Boolean = true)
 
 private fun RunningApp.sameGame(other: RunningApp) =
     if (appUuid != null && other.appUuid != null) appUuid.equals(other.appUuid, ignoreCase = true) else name == other.name
 
 /** The game the PocketHub PC app reports, active or paused; null when none. Its Apollo app id isn't known (0). */
 fun PcAppReport.running(): RunningApp? =
-    if (gameUuid == null && gameName == null) null else RunningApp(0, gameUuid, gameName ?: "A game", paused = !streamActive)
+    if (gameUuid == null && gameName == null) null
+    else RunningApp(0, gameUuid, gameName ?: "A game", paused = !streamActive, responding = gameResponding != false)
 
 /**
  * The paired PC as the built-in stream client sees it. [com.pockethub.launcher.stream.BuiltInStream] is the real one.
@@ -54,6 +58,8 @@ class RunningGameController(
     private val route: ActiveRoute,
     private val settings: StateFlow<HubSettings>,
     private val status: StateFlow<PcStatus>,
+    private val actions: PcGameActions? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val mutable = MutableStateFlow<RunningApp?>(null)
     val state: StateFlow<RunningApp?> = mutable.asStateFlow()
@@ -97,6 +103,33 @@ class RunningGameController(
         }
     }
 
+    /** When force close was first pressed for the game shown; a second press within [CONFIRM_MS] closes it. */
+    private var armed: Pair<RunningApp, Long>? = null
+
+    /**
+     * Force closes a frozen game through PocketHub PC: it ends the game's process and closes it in Apollo. The first
+     * press only asks for a second one, since unsaved progress is lost.
+     */
+    fun forceClose() {
+        val running = mutable.value ?: return
+        val actions = actions ?: return
+        val now = clock()
+        val confirmed = armed?.let { (game, at) -> game.sameGame(running) && now - at <= CONFIRM_MS } == true
+        if (!confirmed) {
+            armed = running to now
+            notices.inform("Press Y again to force close ${running.name}. Unsaved progress is lost.")
+            return
+        }
+        armed = null
+        val config = settings.value
+        val profile = route.profile(config)
+        scope.launch {
+            catching { actions.forceClose(config, profile, running.name) }
+                .onSuccess { mutable.value = null; closed = running.copy(appId = 0, paused = false); notices.inform(it) }
+                .onFailure { notices.fail(it, "Couldn't force close ${running.name}") }
+        }
+    }
+
     /** The PC went to sleep: nothing runs there any more, and Apollo's kept answers are stale. */
     fun clear() {
         mutable.value = null
@@ -122,5 +155,6 @@ class RunningGameController(
 
     private companion object {
         const val POLL_MS = 15_000L
+        const val CONFIRM_MS = 4_000L
     }
 }

@@ -92,6 +92,7 @@ fun HubApp(model: HubViewModel) {
         val libraryApps = remember(apps, hiddenApps) { curatedApps(apps, hiddenApps) }
         val pins by model.favorites.collectAsStateWithLifecycle()
         val pcRunning by model.pcRunning.collectAsStateWithLifecycle()
+        val pcAppPaired by model.pcAppPaired.collectAsStateWithLifecycle()
         val pinOrder by model.favoriteOrder.collectAsStateWithLifecycle()
         val recentApps by model.recentApps.collectAsStateWithLifecycle()
         val game by model.game.collectAsStateWithLifecycle()
@@ -257,7 +258,11 @@ fun HubApp(model: HubViewModel) {
                                 val running = pcRunning?.takeIf { !wake.busy && status.streamReady }
                                 val runningHero = running?.let { now ->
                                     val known = library?.games?.firstOrNull { now.appUuid != null && it.apolloUuid.equals(now.appUuid, ignoreCase = true) }
-                                    PcHero(known?.name ?: now.name, if (now.paused) "Paused on your PC" else "Running on your PC", library?.count ?: 0,
+                                    PcHero(known?.name ?: now.name, when {
+                                        !now.responding -> "Not responding on your PC · Y force closes it"
+                                        now.paused -> "Paused on your PC"
+                                        else -> "Running on your PC"
+                                    }, library?.count ?: 0,
                                         known?.let { model.pcImage(it.cover) })
                                 }
                                 HomeScreen(gba, status, config, route, if (running != null) HeroAction.RESUME else action, homeFocus, { homeFocus = it }, onHero = {
@@ -270,7 +275,8 @@ fun HubApp(model: HubViewModel) {
                                 }, onContinue = { played ->
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
                                 }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = runningHero ?: hero, artwork = model.pcArtwork,
-                                    onQuit = if (running != null) model::quitRunning else null, apps = appsBay, onStayAwake = model::pcStayAwake)
+                                    onQuit = if (running != null) model::quitRunning else null, apps = appsBay,
+                                    onForceClose = if (running != null && pcAppPaired != null) model::forceCloseRunning else null, onStayAwake = model::pcStayAwake)
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)

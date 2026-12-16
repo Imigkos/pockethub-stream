@@ -68,7 +68,9 @@ data class HubSettings(
     val replaceRecents: Boolean = true,
     val startupPage: StartupPage = StartupPage.HOME,
     /** The PocketHub PC app's port; its address is each route's PC address on this port. */
-    val pcAppPort: Int = PocketHubPc.DEFAULT_PORT
+    val pcAppPort: Int = PocketHubPc.DEFAULT_PORT,
+    /** With PocketHub PC paired: start the game on the PC first, at the stream's size, and open the stream once it is up. */
+    val pcStartFirst: Boolean = true,
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps) else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps)
@@ -116,7 +118,7 @@ data class HubSettings(
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
         put("streamPresetMode", streamPresetMode.name)
         put("startupPage", startupPage.name)
-        put("pcAppPort", pcAppPort)
+        put("pcAppPort", pcAppPort); put("pcStartFirst", pcStartFirst)
         put("systemCombo", systemCombo.name); put("lockScreen", lockScreen); put("replaceRecents", replaceRecents)
     }.toString()
     companion object {
@@ -158,7 +160,8 @@ data class HubSettings(
                 .copy(startupPage = StartupPage.entries.firstOrNull { it.name == j.optString("startupPage") } ?: StartupPage.HOME)
                 .copy(systemCombo = runCatching { SystemCombo.valueOf(j.optString("systemCombo", "SELECT_START")) }.getOrDefault(SystemCombo.SELECT_START),
                     lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
-                .copy(pcAppPort = j.optInt("pcAppPort", PocketHubPc.DEFAULT_PORT).takeIf { it in 1..65535 } ?: PocketHubPc.DEFAULT_PORT)
+                .copy(pcAppPort = j.optInt("pcAppPort", PocketHubPc.DEFAULT_PORT).takeIf { it in 1..65535 } ?: PocketHubPc.DEFAULT_PORT,
+                    pcStartFirst = j.optBoolean("pcStartFirst", true))
         }.getOrDefault(HubSettings())
     }
 }

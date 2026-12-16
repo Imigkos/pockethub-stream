@@ -24,7 +24,32 @@ class RunningGameControllerTest {
         val notices = UserNotices()
         val status = MutableStateFlow(status)
         val settings = MutableStateFlow(config)
-        val controller = RunningGameController(scope.backgroundScope, host, notices, ActiveRoute(), settings, this.status)
+        val links = FakeLinks()
+        val credentials = FakeCredentials(pcApp = com.pockethub.launcher.data.PcAppPairing("a".repeat(64), "GAMING-PC"))
+        var now = 0L
+        val controller = RunningGameController(scope.backgroundScope, host, notices, ActiveRoute(), settings, this.status,
+            PcGameActions(links, PcAppAccess(credentials, notices)), clock = { now })
+    }
+
+    @Test fun forceCloseAsksForASecondPressThenEndsTheGame() = runTest {
+        val fixture = Fixture(this, status = ready.copy(pcApp = PcAppReport("GAMING-PC", hades.appUuid, "Hades", false, gameResponding = false)))
+        fixture.controller.refresh(); runCurrent()
+        assertEquals(false, fixture.controller.state.value?.responding)
+        val app = fixture.links.pcApp(liveSettings.activeProfile()) as FakePcApp
+
+        fixture.controller.forceClose(); runCurrent()
+        assertTrue(app.calls.none { it.startsWith("kill") })
+        assertTrue(fixture.notices.toast.value!!.text.startsWith("Press Y again"))
+
+        fixture.now += 5_000
+        fixture.controller.forceClose(); runCurrent()
+        assertTrue(app.calls.none { it.startsWith("kill") }, "a second press after the window only asks again")
+
+        fixture.now += 1_000
+        fixture.controller.forceClose(); runCurrent()
+        assertEquals(1, app.calls.count { it.startsWith("kill") })
+        assertNull(fixture.controller.state.value)
+        assertEquals("Force closed Hades on your PC", fixture.notices.toast.value?.text)
     }
 
     @Test fun onlyAReadyPcIsAskedWhatItRuns() = runTest {

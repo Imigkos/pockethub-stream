@@ -64,6 +64,56 @@ class PocketHubPcTest {
         }
     }
 
+    @Test fun launchSendsTheGameAndTheStreamSize() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(202).setBody("""{"accepted":true,"state":"starting"}"""))
+            server.enqueue(MockResponse().setBody("""{"accepted":true,"state":"ready","alreadyRunning":true}"""))
+            assertFalse(link(server).launch(token, PcLaunchRequest("UUID-1", 1920, 1080, 120)))
+            assertTrue(link(server).launch(token, PcLaunchRequest("UUID-1", 1920, 1080, 120)))
+            val request = server.takeRequest()
+            assertEquals("/v1/games/launch", request.path)
+            assertEquals("Bearer $token", request.getHeader("Authorization"))
+            val body = JSONObject(request.body.readUtf8())
+            assertEquals("UUID-1", body.getString("uuid"))
+            assertEquals(1920, body.getInt("width")); assertEquals(1080, body.getInt("height")); assertEquals(120, body.getInt("fps"))
+            assertTrue(body.getBoolean("replace"))
+        }
+    }
+
+    @Test fun launchAndKillErrorsSayWhatToDo() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"apollo_login_missing","message":"Save Apollo's web login in PocketHub PC first."}"""))
+            server.enqueue(MockResponse().setResponseCode(404))
+            server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"nothing_running","message":"Nothing is running on the PC."}"""))
+            server.enqueue(MockResponse().setResponseCode(502).setBody("""{"error":"kill_failed","message":"Windows didn't let PocketHub end Hades."}"""))
+            val login = assertFailsWith<PocketHubPc.NeedsApolloLogin> { link(server).launch(token, PcLaunchRequest("U", 1280, 720, 60)) }
+            assertEquals("Save Apollo's web login in PocketHub PC first.", login.message)
+            assertTrue(assertFailsWith<PocketHubPc.Refused> { link(server).launch(token, PcLaunchRequest("U", 1280, 720, 60)) }.message!!.contains("Update PocketHub PC"))
+            assertFailsWith<PocketHubPc.NothingRunning> { link(server).kill(token) }
+            assertEquals("Windows didn't let PocketHub end Hades.", assertFailsWith<PocketHubPc.Refused> { link(server).kill(token) }.message)
+        }
+    }
+
+    @Test fun killSaysWhichProcessItEnded() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"killed":true,"apolloClosed":true,"process":{"name":"Hades","pid":42}}"""))
+            server.enqueue(MockResponse().setBody("""{"killed":false,"apolloClosed":true,"process":null}"""))
+            assertEquals("Hades", link(server).kill(token))
+            assertNull(link(server).kill(token))
+            assertEquals("/v1/games/kill", server.takeRequest().path)
+        }
+    }
+
+    @Test fun statusReadsTheLaunchAndTheGameProcess() {
+        val status = PocketHubPcStatus.parse(example.trim().dropLast(1) + ""","launch":{"state":"starting","uuid":"C5E1","name":null,"message":null,"since":"x"},
+            "gameProcess":{"name":"Hades","pid":42,"responding":false}}""")
+        assertEquals(PocketHubPcStatus.Launch(PocketHubPcStatus.LaunchState.STARTING, "C5E1", null, null), status.launch)
+        assertEquals(PocketHubPcStatus.GameProcess("Hades", false), status.gameProcess)
+        assertEquals(false, status.report().gameResponding)
+        val older = PocketHubPcStatus.parse(example)
+        assertNull(older.launch); assertNull(older.gameProcess); assertNull(older.report().gameResponding)
+    }
+
     @Test fun unpairDeletesThePairingAndA401MeansAlreadyGone() = runTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(204))

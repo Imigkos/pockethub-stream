@@ -20,7 +20,9 @@ data class PcStatus(val power: PcPower = PcPower.CHECKING, val streamReady: Bool
  * didn't answer.
  */
 data class PcAppReport(val pcName: String, val gameUuid: String? = null, val gameName: String? = null, val streamActive: Boolean = false,
-    val sleepAt: String? = null)
+    val sleepAt: String? = null,
+    /** False while Windows shows the game as "Not responding"; null when the PC app doesn't know its process. */
+    val gameResponding: Boolean? = null)
 
 /** Read-only foreground polling, independent of the wake/launch state machine. */
 class PcStatusMonitor(private val scope: CoroutineScope) {

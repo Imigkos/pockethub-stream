@@ -45,13 +45,20 @@ data class PocketHubPcStatus(
     val client: String?,
     val autoSleepEnabled: Boolean,
     val sleepAt: String?,
+    /** The last launch from a handheld, null when none in the last couple of minutes. */
+    val launch: Launch? = null,
+    /** The game's process on the PC, which force close ends; null when the PC app doesn't know it. */
+    val gameProcess: GameProcess? = null,
     /** The PC game library's revision (`library.revision`), or null from a PC app too old to serve the library. */
     val libraryRevision: String? = null,
 ) {
     enum class ApolloService { MISSING, STOPPED, STARTING, RUNNING, STOPPING, OTHER }
     enum class Watchdog { OK, WAITING, RECOVERING, GAVE_UP, MISSING, DISABLED, OTHER }
+    enum class LaunchState { STARTING, READY, FAILED, OTHER }
+    data class Launch(val state: LaunchState, val uuid: String, val name: String?, val message: String?)
+    data class GameProcess(val name: String, val responding: Boolean)
 
-    fun report() = PcAppReport(pcName, gameUuid, gameName, streamActive, sleepAt)
+    fun report() = PcAppReport(pcName, gameUuid, gameName, streamActive, sleepAt, gameResponding = gameProcess?.responding)
 
     /** Why Apollo can't stream, when the PC app answers but Apollo doesn't. */
     fun apolloProblem(): String = when {
@@ -75,6 +82,8 @@ data class PocketHubPcStatus(
             val stream = json.optJSONObject("stream")
             val game = stream?.optJSONObject("game")
             val autoSleep = json.optJSONObject("autoSleep")
+            val launch = json.optJSONObject("launch")
+            val process = json.optJSONObject("gameProcess")
             val library = json.optJSONObject("library")
             return PocketHubPcStatus(
                 pcName = json.text("pcName") ?: "Your PC",
@@ -89,6 +98,10 @@ data class PocketHubPcStatus(
                 client = stream?.text("client"),
                 autoSleepEnabled = autoSleep?.optBoolean("enabled", false) ?: false,
                 sleepAt = autoSleep?.text("sleepAt"),
+                launch = launch?.text("uuid")?.let { uuid ->
+                    Launch(enumOf(launch.text("state"), LaunchState.OTHER), uuid, launch.text("name"), launch.text("message"))
+                },
+                gameProcess = process?.text("name")?.let { GameProcess(it, process.optBoolean("responding", true)) },
                 libraryRevision = library?.text("revision"),
             )
         }
@@ -126,6 +139,10 @@ interface PocketHubPcLink {
     suspend fun status(token: String): PocketHubPcStatus
     /** Asks the PC to sleep. Returns normally when it accepted, or when the line dropped after the request went out. */
     suspend fun sleep(token: String)
+    /** Asks the PC to start a game now, before the stream opens. True when that game was already running. */
+    suspend fun launch(token: String, request: PcLaunchRequest): Boolean = throw IOException("This PC app can't start games")
+    /** Force closes the game running on the PC. Returns the name of the process it ended, or null when Apollo closed it. */
+    suspend fun kill(token: String): String? = throw IOException("This PC app can't close games")
     /** The PC game library; null when it still has [revision] (nothing changed). */
     suspend fun library(token: String, revision: String?): PcAppLibrary? = throw IOException("This PC app can't serve the library")
     /** The box art whose SHA-256 is [sha256], checked against it. */
@@ -137,6 +154,9 @@ interface PocketHubPcLink {
     /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
     suspend fun unpair(token: String)
 }
+
+/** What to start on the PC, and the stream's size so the game starts at it. [replace] closes another running game first. */
+data class PcLaunchRequest(val uuid: String, val width: Int, val height: Int, val fps: Int, val hdr: Boolean = false, val replace: Boolean = true)
 
 object PocketHubPc {
     const val DEFAULT_PORT = 47880
@@ -258,6 +278,11 @@ object PocketHubPc {
     /** No pairing code is showing on the PC, it expired, or it was used. */
     class PairingClosed : IOException("No pairing code is open on your PC. Click Pair a handheld in PocketHub PC, then enter the new code.")
     class WrongCode : IOException("That code is not right. Check the code on your PC and try again.")
+    /** The PC app can't start or close games until Apollo's web login is saved in it, or that login stopped working. */
+    class NeedsApolloLogin(message: String?) : IOException(message ?: "Click Apollo web login in PocketHub PC and save Apollo's login first.")
+    class NothingRunning : IOException("Nothing is running on your PC.")
+    /** The PC app answered with an error; [code] is its error code, [message] its own words. */
+    class Refused(val code: String, message: String) : IOException(message)
     /** The PC app predates `POST /v1/sleep/cancel`. */
     class TooOld : IOException("Update PocketHub PC on your PC to stop its sleep from here. Until then, click Keep awake on the PC.")
 }
@@ -307,6 +332,21 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
         }
     }
 
+    override suspend fun launch(token: String, request: PcLaunchRequest): Boolean = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("uuid", request.uuid).put("width", request.width).put("height", request.height)
+            .put("fps", request.fps).put("hdr", request.hdr).put("replace", request.replace).toString()
+        val call = Request.Builder().url(endpoint("/v1/games/launch")).header("Authorization", "Bearer $token")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        PrivateHttp.response(client, call).use { response ->
+            val json = response.json()
+            when {
+                response.code == 202 -> false
+                response.code == 200 -> json.optBoolean("alreadyRunning", false)
+                else -> throw failure(response.code, json)
+            }
+        }
+    }
+
     override suspend fun library(token: String, revision: String?): PcAppLibrary? = withContext(Dispatchers.IO) {
         val request = Request.Builder().url(endpoint("/v1/library")).header("Authorization", "Bearer $token")
             .apply { if (revision != null) header("If-None-Match", "\"$revision\"") }.build()
@@ -318,6 +358,31 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
                 !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
                 else -> PocketHubPc.library(response.body?.byteStream()?.use { String(it.readBytesBounded(8 * 1024 * 1024), Charsets.UTF_8) }.orEmpty())
             }
+        }
+    }
+
+    override suspend fun kill(token: String): String? = withContext(Dispatchers.IO) {
+        val call = Request.Builder().url(endpoint("/v1/games/kill")).header("Authorization", "Bearer $token")
+            .post(ByteArray(0).toRequestBody()).build()
+        PrivateHttp.response(client, call).use { response ->
+            val json = response.json()
+            if (response.code != 200) throw failure(response.code, json)
+            if (json.optBoolean("killed", false)) json.optJSONObject("process")?.optString("name")?.takeIf { it.isNotBlank() } ?: "the game" else null
+        }
+    }
+
+    private fun okhttp3.Response.json(): JSONObject =
+        runCatching { JSONObject(body?.byteStream()?.use { String(it.readBytesBounded(16_384), Charsets.UTF_8) }.orEmpty()) }.getOrDefault(JSONObject())
+
+    private fun failure(status: Int, json: JSONObject): IOException {
+        val code = json.optString("error")
+        val message = json.optString("message").takeIf { it.isNotBlank() }
+        return when {
+            status == 401 && code == "unauthorized" -> PocketHubPc.Unpaired()
+            code == "apollo_login_missing" || code == "apollo_login_rejected" -> PocketHubPc.NeedsApolloLogin(message)
+            code == "nothing_running" -> PocketHubPc.NothingRunning()
+            status == 404 -> PocketHubPc.Refused("not_supported", "Update PocketHub PC on your PC to start and close games from here.")
+            else -> PocketHubPc.Refused(code.ifBlank { "http_$status" }, message ?: "PocketHub PC answered HTTP $status")
         }
     }
 

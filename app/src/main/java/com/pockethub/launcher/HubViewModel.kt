@@ -20,6 +20,7 @@ import com.pockethub.launcher.controller.LaunchController
 import com.pockethub.launcher.controller.LivePcLinks
 import com.pockethub.launcher.controller.PcLibraryController
 import com.pockethub.launcher.controller.PcAppAccess
+import com.pockethub.launcher.controller.PcGameActions
 import com.pockethub.launcher.controller.PcPowerController
 import com.pockethub.launcher.controller.PocketHubPcController
 import com.pockethub.launcher.controller.PcStatusController
@@ -157,7 +158,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun testPcApp(config: HubSettings) = action { config.validate(); pcApp.test(config) }
     fun forgetPcApp(config: HubSettings) = pcApp.forget(config)
     val pcStatus = status.state
-    private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus)
+    private val gameActions = PcGameActions(links, pcAppAccess)
+    private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus, gameActions)
     /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
     val pcRunning = running.state
     private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO) { profile ->
@@ -331,6 +333,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
     /** Closes the game running on the PC. */
     fun quitRunning() = running.quit()
+    /** Force closes a frozen game through PocketHub PC; the first press asks for a second. */
+    fun forceCloseRunning() = running.forceClose()
     /** Sends one wake request and stops there: no waiting for Apollo and no stream. */
     fun wakePc() = power.wake()
     /** Puts the PC to sleep through the PocketHub PC app, else UpSnap's Sleep-On-LAN. */
@@ -652,7 +656,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
         val found = route.location.value ?: profile.location
-        BuiltInStream.applyQuality(app, config, streamFor(config, streamProfiles.value, found, target.appUuid, target.appName).first)
+        val preset = streamFor(config, streamProfiles.value, found, target.appUuid, target.appName).first
+        BuiltInStream.applyQuality(app, config, preset)
+        // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
+        val shownTitle = card?.title ?: entry.title
+        if (!target.appName.equals("Desktop", ignoreCase = true)) BuiltInStream.streamSize(app, preset)?.let { size ->
+            if (gameActions.startFirst(profile, config, target.appUuid, shownTitle, size, progress) != PcGameActions.Started.SKIPPED) builtInStream.dropWarm()
+        }
         val intent = builtInStream.prepare(profile, target, progress)
         intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)

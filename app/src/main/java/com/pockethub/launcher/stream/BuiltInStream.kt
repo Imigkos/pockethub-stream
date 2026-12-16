@@ -201,9 +201,7 @@ class BuiltInStream(private val context: Context) : PcHost {
          * resolution, frame rate and bitrate (the route's preset, or the game's own values).
          */
         fun applyQuality(context: Context, settings: HubSettings, preset: StreamPreset) {
-            val screen = nativeMode(context)
-            val resolution = if (preset.resolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else preset.resolution
-            val fps = if (preset.fps == 0) screen.refreshRate else preset.fps
+            val (resolution, fps) = resolutionAndFps(context, preset)
             streamPreferences(context).edit()
                 .putString("list_resolution", resolution)
                 .putString("list_fps", fps.toString())
@@ -227,6 +225,20 @@ class BuiltInStream(private val context: Context) : PcHost {
                 .putBoolean("checkbox_gamepad_motion_sensors", true)
                 .putBoolean("checkbox_flip_face_buttons", settings.streamFlipButtons)
                 .apply()
+        }
+
+        /** [preset]'s resolution ("WIDTHxHEIGHT") and frame rate, with Native and 0 fps read from this screen. */
+        private fun resolutionAndFps(context: Context, preset: StreamPreset): Pair<String, Int> {
+            val screen by lazy { nativeMode(context) }
+            val resolution = if (preset.resolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else preset.resolution
+            return resolution to if (preset.fps == 0) screen.refreshRate else preset.fps
+        }
+
+        /** The size and frame rate the stream asks for with [preset]; null when the resolution can't be read. */
+        fun streamSize(context: Context, preset: StreamPreset): com.pockethub.launcher.controller.PcGameActions.StreamSize? {
+            val (resolution, fps) = resolutionAndFps(context, preset)
+            val parts = resolution.lowercase().split('x').mapNotNull { it.trim().toIntOrNull() }
+            return if (parts.size == 2) com.pockethub.launcher.controller.PcGameActions.StreamSize(parts[0], parts[1], fps) else null
         }
 
         data class ScreenMode(val width: Int, val height: Int, val refreshRate: Int)
