@@ -78,7 +78,7 @@ private val HomeFocus.bay: Bay get() = when (this) {
 
 @Composable
 internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, continueArt: (@Composable (Modifier) -> Unit)?, apps: AppsBay,
-    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onContinue: () -> Unit,
+    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onForceClose: (() -> Unit)?, onContinue: () -> Unit,
     onEmulation: () -> Unit, onApps: () -> Unit, modifier: Modifier = Modifier) {
     val open = focus.bay
     val reduced = Console.reducedMotion
@@ -89,7 +89,7 @@ internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, co
     val appsOpen by expansion(Bay.APPS)
     // Room below and around for the cursor's glow: the bays fill the page otherwise.
     Row(modifier.padding(start = 2.dp, end = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit,
+        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit, onForceClose,
             Modifier.weight(1f + 1.35f * pcOpen).fillMaxHeight().zIndex(if (open == Bay.PC) 1f else 0f))
         EmulationBayCard(emulation, continueArt, emulationOpen, focus, onFocus, onContinue, onEmulation,
             Modifier.weight(1f + 1.35f * emulationOpen).fillMaxHeight().zIndex(if (open == Bay.EMULATION) 1f else 0f))
@@ -130,7 +130,7 @@ private fun powerLabel(power: PcPower) = when (power) {
 
 @Composable
 private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Boolean, onFocus: () -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?,
-    modifier: Modifier) {
+    onForceClose: (() -> Unit)?, modifier: Modifier) {
     val p = Console.palette
     val type = Console.type
     val shape = Console.shapes.large
@@ -138,7 +138,7 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
     val tone = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
     TileFocus(selected, onFocus, modifier) { base, focused ->
         Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f))
-            .tileShortcuts(onX = onQuit)
+            .tileShortcuts(onX = onQuit, onY = onForceClose.takeIf { bay.running })
             .clickable(enabled = bay.action != HeroAction.PREPARING, role = Role.Button, onClick = onHero)) {
             if (art != null) {
                 FadeInImage(art, null, Modifier.fillMaxSize())
@@ -182,6 +182,13 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
                             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             ButtonGlyph("X")
                             Text("Quit on PC", style = type.label, color = p.warning, maxLines = 1)
+                        }
+                        // Paired with PocketHub PC: Y ends a frozen game's process (asks for a second press first).
+                        if (bay.running && onForceClose != null && open > 0.5f) Row(Modifier.clip(Console.shapes.small).background(p.warning.copy(alpha = 0.16f))
+                            .clickable(role = Role.Button, onClick = onForceClose).padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ButtonGlyph("Y")
+                            Text("Force close", style = type.label, color = p.warning, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(4.dp))

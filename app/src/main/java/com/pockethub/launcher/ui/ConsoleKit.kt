@@ -370,9 +370,10 @@ internal fun TileFocus(restore: Boolean, onFocus: () -> Unit, modifier: Modifier
 }
 
 /** Handles the shortcut buttons a tile offers: X and Select / Menu, acting when the button is released. */
-internal fun Modifier.tileShortcuts(onX: (() -> Unit)? = null, onSelect: (() -> Unit)? = null): Modifier = onPreviewKeyEvent { key ->
+internal fun Modifier.tileShortcuts(onX: (() -> Unit)? = null, onSelect: (() -> Unit)? = null, onY: (() -> Unit)? = null): Modifier = onPreviewKeyEvent { key ->
     val action = when (key.key) {
         Key.ButtonX -> onX
+        Key.ButtonY -> onY
         Key.ButtonSelect, Key.Menu -> onSelect
         else -> null
     }

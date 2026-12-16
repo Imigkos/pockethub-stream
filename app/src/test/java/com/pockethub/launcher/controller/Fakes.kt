@@ -33,8 +33,23 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     val calls = mutableListOf<String>()
     override suspend fun health(): Boolean { calls += "health"; failure?.let { throw it }; return true }
     override suspend fun pair(code: String, deviceName: String): PcAppPairing { calls += "pair $code"; failure?.let { throw it }; return pairing }
-    override suspend fun status(token: String): PocketHubPcStatus = throw UnsupportedOperationException()
+    /** Answers to status, one per call; the last one repeats. Empty: status isn't expected. */
+    val statuses = ArrayDeque<Result<PocketHubPcStatus>>()
+    var alreadyRunning = false
+    var killed: String? = "Hades"
+    var launchFailure: Exception? = null
+    var killFailure: Exception? = null
+    val launches = mutableListOf<com.pockethub.launcher.data.PcLaunchRequest>()
+    override suspend fun status(token: String): PocketHubPcStatus {
+        calls += "status"
+        val next = if (statuses.size > 1) statuses.removeFirst() else statuses.firstOrNull() ?: throw UnsupportedOperationException()
+        return next.getOrThrow()
+    }
     override suspend fun sleep(token: String) { calls += "sleep $token"; failure?.let { throw it } }
+    override suspend fun launch(token: String, request: com.pockethub.launcher.data.PcLaunchRequest): Boolean {
+        calls += "launch ${request.uuid}"; launches += request; (failure ?: launchFailure)?.let { throw it }; return alreadyRunning
+    }
+    override suspend fun kill(token: String): String? { calls += "kill $token"; (failure ?: killFailure)?.let { throw it }; return killed }
 }
 
 /** Apollo on one route: answers [ready], and becomes ready once woken when [wakes] is true. */
