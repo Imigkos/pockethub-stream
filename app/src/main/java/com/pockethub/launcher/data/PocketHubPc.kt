@@ -104,6 +104,8 @@ interface PocketHubPcLink {
     suspend fun sleep(token: String)
     /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
     suspend fun cancelSleep(token: String): Boolean
+    /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
+    suspend fun unpair(token: String)
 }
 
 object PocketHubPc {
@@ -231,6 +233,14 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             // The PC sleeps about 2 s after it answers, and may drop the line first: once the request went out, it was
             // probably carried out, like UpSnap's sleep.
             if (!PocketHubPc.probablySent(error)) throw error
+        }
+    }
+
+    override suspend fun unpair(token: String): Unit = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/pair")).header("Authorization", "Bearer $token").delete().build()
+        PrivateHttp.response(client, request).use { response ->
+            // 401: the PC had already removed this handheld, which is what we wanted.
+            if (!response.isSuccessful && response.code != 401) throw IOException("PocketHub PC answered HTTP ${response.code}")
         }
     }
 }
