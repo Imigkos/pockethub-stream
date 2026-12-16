@@ -44,7 +44,7 @@ class PcGameActions(
                 val launch = try { link.status(token).launch.also { misses = 0 } }
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (unpaired: PocketHubPc.Unpaired) { throw unpaired }
-                    catch (missed: Exception) { if (++misses >= 3) return fellBack(progress, "Your PC stopped answering") else null }
+                    catch (ignored: Exception) { if (++misses >= 3) return fellBack(progress, "Your PC stopped answering") else null }
                 if (launch == null || !launch.uuid.equals(uuid, ignoreCase = true)) continue
                 when (launch.state) {
                     PocketHubPcStatus.LaunchState.READY -> { progress("$title is up on your PC · opening the stream"); return Started.READY }
@@ -56,7 +56,7 @@ class PcGameActions(
             return Started.READY
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (unpaired: PocketHubPc.Unpaired) {
+        } catch (expected: PocketHubPc.Unpaired) {
             access.revoked()
             return fellBack(progress, null)
         } catch (error: Exception) {
@@ -84,7 +84,7 @@ class PcGameActions(
                 return "Force closed $name on your PC"
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (unpaired: PocketHubPc.Unpaired) { access.revoked(); throw unpaired }
-            catch (answered: PocketHubPc.NothingRunning) { return "$name already closed on your PC" }
+            catch (expected: PocketHubPc.NothingRunning) { return "$name already closed on your PC" }
             catch (answered: PocketHubPc.NeedsApolloLogin) { throw answered }
             catch (answered: PocketHubPc.Refused) { throw answered }
             catch (error: Exception) { failure = error }
