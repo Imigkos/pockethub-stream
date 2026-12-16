@@ -11,6 +11,10 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - The copy is encrypted with the code, which never crosses the network. Sign-ins are re-encrypted with the new handheld's own keystore key. PocketHub restarts as the copy, then lists what Android won't let an app carry over (home app, PocketHub controls, notification and usage access, system settings, installs, ROM and APK folders), each one press away.
 - **One-tap launch with PocketHub PC.** Pick a game and PocketHub PC starts it on your PC first, at your stream's resolution and frame rate on Apollo's virtual display; the launch screen says "Starting Hades on your PC…" and the stream opens once the game's window is up, resuming the game instead of starting it. Needs PocketHub PC with Apollo's web login saved (Apollo web login in its window). If anything goes wrong it falls back to the usual start. Settings > Advanced > PocketHub PC > Start games on the PC first turns it off.
 - **Force close a frozen game.** With PocketHub PC paired, the running-game card on Home gains Y Force close: press Y twice within 4 seconds and PocketHub PC ends the game's process and closes it in Apollo. The card says "Not responding on your PC" when Windows does.
+- **Stop the PC's sleep from Home.** While PocketHub PC counts down to sleep after a stream, the PC card shows Stop sleep at hh:mm (X, or tap it). The PC then stays awake until after the next stream. Needs PocketHub PC with `POST /v1/sleep/cancel`; an older one says to update it.
+
+### Changed
+- PocketHub PC: Test connection now checks the pairing too ("Remote: paired with GAMING-PC"), and ends it with the usual "pair again" message if the PC removed this handheld. Forget this PC unpairs on the PC as well (needs PocketHub PC 0.1.x with `DELETE /v1/pair`); if the PC can't be reached it still forgets here and says to remove the handheld on the PC.
 
 ## PocketHub Stream 0.17
 

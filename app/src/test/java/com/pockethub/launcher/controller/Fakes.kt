@@ -33,8 +33,10 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     val calls = mutableListOf<String>()
     override suspend fun health(): Boolean { calls += "health"; failure?.let { throw it }; return true }
     override suspend fun pair(code: String, deviceName: String): PcAppPairing { calls += "pair $code"; failure?.let { throw it }; return pairing }
-    /** Answers to status, one per call; the last one repeats. Empty: status isn't expected. */
+    /** Answers to status, one per call; the last one repeats. Empty: [status] answers instead. */
     val statuses = ArrayDeque<Result<PocketHubPcStatus>>()
+    /** Answers a status request when [statuses] is empty; null throws. */
+    var status: (() -> PocketHubPcStatus)? = null
     var alreadyRunning = false
     var killed: String? = "Hades"
     var launchFailure: Exception? = null
@@ -42,14 +44,18 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     val launches = mutableListOf<com.pockethub.launcher.data.PcLaunchRequest>()
     override suspend fun status(token: String): PocketHubPcStatus {
         calls += "status"
-        val next = if (statuses.size > 1) statuses.removeFirst() else statuses.firstOrNull() ?: throw UnsupportedOperationException()
-        return next.getOrThrow()
+        failure?.let { throw it }
+        if (statuses.isNotEmpty()) return (if (statuses.size > 1) statuses.removeFirst() else statuses.first()).getOrThrow()
+        return status?.invoke() ?: throw UnsupportedOperationException()
     }
     override suspend fun sleep(token: String) { calls += "sleep $token"; failure?.let { throw it } }
     override suspend fun launch(token: String, request: com.pockethub.launcher.data.PcLaunchRequest): Boolean {
         calls += "launch ${request.uuid}"; launches += request; (failure ?: launchFailure)?.let { throw it }; return alreadyRunning
     }
     override suspend fun kill(token: String): String? { calls += "kill $token"; (failure ?: killFailure)?.let { throw it }; return killed }
+    var sleepWasComing = true
+    override suspend fun cancelSleep(token: String): Boolean { calls += "cancel-sleep $token"; failure?.let { throw it }; return sleepWasComing }
+    override suspend fun unpair(token: String) { calls += "unpair $token"; failure?.let { throw it } }
 }
 
 /** Apollo on one route: answers [ready], and becomes ready once woken when [wakes] is true. */

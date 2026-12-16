@@ -5,7 +5,11 @@ import com.pockethub.core.catching
 import com.pockethub.launcher.PcLibraryState
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
+import com.pockethub.launcher.data.PcLibrary
 import com.pockethub.launcher.data.PcLibraryStore
+import com.pockethub.launcher.data.PocketHubPc
+import com.pockethub.launcher.data.PocketHubPcLink
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,15 +20,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** The paired PocketHub PC app on the route in use, with this handheld's token. */
+class PcAppSource(val link: PocketHubPcLink, val token: String, val onUnpaired: () -> Unit = {})
+
 /**
- * PC Games: Apollo's app list and box art, read from the PC and kept on the handheld so the games show while the PC
- * sleeps or the handheld is offline. File work runs on [io].
+ * PC Games: the PC's game list and box art, kept on the handheld so the games show while the PC sleeps or the
+ * handheld is offline. When paired with the PocketHub PC app the list comes from it (no Apollo pairing needed, and only
+ * new box art is fetched); otherwise from Apollo's app list through the stream client. File work runs on [io].
  */
 class PcLibraryController(
     private val scope: CoroutineScope,
     private val store: PcLibraryStore,
     private val host: PcHost,
     private val io: CoroutineDispatcher,
+    /** The PocketHub PC app for a route's settings, or null when not paired. */
+    private val pcApp: (HubSettings) -> PcAppSource? = { null },
 ) {
     private val mutable = MutableStateFlow(PcLibraryState())
     val state: StateFlow<PcLibraryState> = mutable.asStateFlow()
@@ -41,28 +51,69 @@ class PcLibraryController(
     fun image(hash: String?): File? = store.image(hash)
 
     /**
-     * Reads the game list and box art from Apollo on the PC at [profile]. [quiet] fetches art only for new apps and
+     * Reads the game list and box art from the PC at [profile] (the PocketHub PC app when [pcAppUp] or Apollo [ready], else
+     * Apollo). [quiet] fetches art only for new apps and
      * says nothing when the PC can't be asked; a manual refresh fetches all art again and explains why it couldn't.
      */
-    fun refresh(profile: HubSettings, ready: Boolean, online: Boolean, quiet: Boolean) {
+    fun refresh(profile: HubSettings, ready: Boolean, online: Boolean, quiet: Boolean, pcAppUp: Boolean = false) {
         if (job?.isActive == true) return
-        if (!ready) {
+        val app = pcApp(profile)?.takeIf { pcAppUp || ready }
+        if (!ready && app == null) {
             if (!quiet) mutable.value = mutable.value.copy(error = if (online) ASLEEP else Offline.PC_LIST)
             return
         }
         mutable.value = mutable.value.copy(syncing = true)
         job = scope.launch {
             catching {
-                val needsArt = withContext(io) { store.artNeeded(allArt = !quiet) }
-                // Desktop has no box art: it streams the whole Windows desktop.
-                host.library(profile) { uuid, name -> !name.equals("Desktop", ignoreCase = true) && needsArt(uuid, name) }
-                    ?.let { apps -> withContext(io) { store.save(apps) } }
+                if (app == null) fromApollo(profile, quiet)
+                else try { fromPcApp(app, quiet) }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (unpaired: PocketHubPc.Unpaired) { app.onUnpaired(); if (ready) fromApollo(profile, quiet) else throw unpaired }
+                // An older PC app, or one that stopped answering: Apollo's list still works while Apollo answers.
+                catch (error: Exception) { if (ready) fromApollo(profile, quiet) else throw error }
             }.onSuccess { library ->
                 mutable.value = if (library == null) mutable.value.copy(syncing = false, error = NOT_PAIRED) else PcLibraryState(library)
             }.onFailure { error ->
                 mutable.value = mutable.value.copy(syncing = false, error = Failures.describe(error, "Couldn't read your PC's game list"))
             }
         }
+    }
+
+    /**
+     * The PC app said its library is now at [revision]: fetches it when the saved copy is older. Quiet, like the check
+     * Home makes on its own.
+     */
+    fun changed(revision: String?, profile: HubSettings, online: Boolean) {
+        if (revision == null || revision == mutable.value.library?.revision) return
+        refresh(profile, ready = false, online = online, quiet = true, pcAppUp = true)
+    }
+
+    private suspend fun fromApollo(profile: HubSettings, quiet: Boolean): PcLibrary? {
+        val needsArt = withContext(io) { store.artNeeded(allArt = !quiet) }
+        // Desktop has no box art: it streams the whole Windows desktop.
+        return host.library(profile) { uuid, name -> !name.equals("Desktop", ignoreCase = true) && needsArt(uuid, name) }
+            ?.let { apps -> withContext(io) { store.save(apps) } }
+    }
+
+    /**
+     * Reads the list from the PocketHub PC app. Box art is named by its hash, so only images not saved yet are fetched.
+     * A quiet check sends the saved revision and keeps the saved copy when the PC says nothing changed.
+     */
+    private suspend fun fromPcApp(app: PcAppSource, quiet: Boolean): PcLibrary {
+        val saved = mutable.value.library
+        val fresh = app.link.library(app.token, saved?.revision?.takeIf { quiet })
+            ?: return saved ?: throw java.io.IOException("Your PC sent no game list")
+        var complete = true
+        for (hash in fresh.games.filter { !it.desktop }.mapNotNull { it.cover }.distinct()) {
+            if (withContext(io) { store.image(hash) } != null) continue
+            try {
+                val bytes = app.link.cover(app.token, hash)
+                withContext(io) { store.saveImage(hash, bytes) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (unpaired: PocketHubPc.Unpaired) { throw unpaired }
+            catch (_: Exception) { complete = false }
+        }
+        return withContext(io) { store.savePcApp(fresh, complete) }
     }
 
     /** Remembers that [game] was started now, so Home can offer it again. A failed save only loses that order. */

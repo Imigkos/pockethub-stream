@@ -112,7 +112,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     val paired = pairedPc
                     if (paired != null) {
                         SettingsAction(paired, "Paired. Status, the running game and Sleep go through PocketHub PC.", { model.testPcApp(draft) }, value = "Paired", selected = true, icon = ConsoleIcons.Pc)
-                        SettingsAction("Forget this PC", "Unpair here. Remove the handheld in PocketHub PC too.", model::forgetPcApp, icon = ConsoleIcons.Trash)
+                        SettingsAction("Forget this PC", "Unpair here and on the PC", { model.forgetPcApp(draft) }, enabled = !pairing, icon = ConsoleIcons.Trash)
                         ToggleSetting("Start games on the PC first", "PocketHub PC starts the game at the stream's size, then the stream opens on it. Needs Apollo's web login saved in PocketHub PC.",
                             draft.pcStartFirst, icon = ConsoleIcons.Play) { on -> draft = draft.copy(pcStartFirst = on) }
                     } else {

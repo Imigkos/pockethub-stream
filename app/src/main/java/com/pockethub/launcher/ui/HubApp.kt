@@ -276,7 +276,7 @@ fun HubApp(model: HubViewModel) {
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
                                 }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = runningHero ?: hero, artwork = model.pcArtwork,
                                     onQuit = if (running != null) model::quitRunning else null, apps = appsBay,
-                                    onForceClose = if (running != null && pcAppPaired != null) model::forceCloseRunning else null)
+                                    onForceClose = if (running != null && pcAppPaired != null) model::forceCloseRunning else null, onStayAwake = model::pcStayAwake)
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)

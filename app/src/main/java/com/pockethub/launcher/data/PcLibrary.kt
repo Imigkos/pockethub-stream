@@ -12,7 +12,8 @@ data class PcGame(val id: String, val name: String, val apolloUuid: String?, val
 /** Apollo's built-in Desktop app: streams the whole Windows desktop. Shown on its own until the PC's list has been read once. */
 val DesktopApp = PcGame("desktop", "Desktop", null, null, desktop = true)
 
-data class PcLibrary(val games: List<PcGame>) {
+/** [revision] is the PocketHub PC app's library revision this copy matches; null when it came from Apollo or is incomplete. */
+data class PcLibrary(val games: List<PcGame>, val revision: String? = null) {
     val images: Set<String> get() = games.mapNotNull { it.cover }.toSet()
     val lastPlayed: PcGame? get() = games.filter { !it.desktop && it.lastPlayed != null }.maxByOrNull { it.lastPlayed!! }
     /** Games only: Apollo's Desktop app isn't counted. */
@@ -56,7 +57,8 @@ object PcLibraryContract {
     /** A stable id for an Apollo app: its UUID, or its name for apps without one. */
     fun id(uuid: String?, name: String): String = uuid?.uppercase() ?: "name:${name.lowercase()}"
 
-    fun encode(library: PcLibrary): String = JSONObject().put("schema", 2).put("games", JSONArray(library.games.map { g ->
+    fun encode(library: PcLibrary): String = JSONObject().put("schema", 2).put("revision", library.revision ?: JSONObject.NULL)
+        .put("games", JSONArray(library.games.map { g ->
         JSONObject().put("id", g.id).put("name", g.name).put("uuid", g.apolloUuid ?: JSONObject.NULL).put("cover", g.cover ?: JSONObject.NULL)
             .put("lastPlayed", g.lastPlayed ?: JSONObject.NULL).put("desktop", g.desktop)
     })).toString()
@@ -72,7 +74,7 @@ object PcLibraryContract {
                 g.optString("cover").takeIf { !g.isNull("cover") && sha.matches(it) }, if (g.isNull("lastPlayed")) null else g.optLong("lastPlayed"),
                 g.optBoolean("desktop"))
         }
-        return PcLibrary(sort(games))
+        return PcLibrary(sort(games), json.optString("revision").takeIf { !json.isNull("revision") && it.isNotBlank() })
     }
 }
 
@@ -112,10 +114,35 @@ class PcLibraryStore(private val folder: File) {
         return write(PcLibrary(PcLibraryContract.sort(games)))
     }
 
+    /** Saves box art fetched from the PocketHub PC app under its hash, once it matches that hash. */
+    fun saveImage(hash: String, bytes: ByteArray) {
+        if (bytes.isEmpty() || bytes.size > PcLibraryContract.MAX_IMAGE || PcLibraryContract.sha256(bytes) != hash) throw java.io.IOException("Box art didn't match its hash")
+        images.mkdirs()
+        val file = File(images, hash)
+        if (file.isFile) return
+        val part = File(images, "$hash.part")
+        part.writeBytes(bytes)
+        if (!part.renameTo(file)) { part.delete(); throw java.io.IOException("Could not save box art") }
+    }
+
+    /**
+     * Saves the PocketHub PC app's list. A cover shows once its image is saved here; [complete] is false when some
+     * box art couldn't be fetched, so the revision isn't kept and the next refresh tries again. Play times carry over.
+     */
+    fun savePcApp(library: PcAppLibrary, complete: Boolean): PcLibrary {
+        val previous = cached()?.games.orEmpty().associateBy { it.id }
+        val games = library.games.map { game ->
+            // Desktop streams the whole Windows desktop and is drawn without box art, as with Apollo's list.
+            val cover = game.cover?.takeIf { !game.desktop && image(it) != null }
+            PcGame(game.id, game.name, game.uuid?.uppercase(), cover, previous[game.id]?.lastPlayed, game.desktop)
+        }
+        return write(PcLibrary(PcLibraryContract.sort(games), library.revision.takeIf { complete }))
+    }
+
     /** Remembers that [game] was started now, so Home can offer it again. */
     fun played(game: PcGame, at: Long = System.currentTimeMillis()): PcLibrary? {
         val library = cached() ?: return null
-        return write(PcLibrary(PcLibraryContract.sort(library.games.map { if (it.id == game.id) it.copy(lastPlayed = at) else it })))
+        return write(library.copy(games = PcLibraryContract.sort(library.games.map { if (it.id == game.id) it.copy(lastPlayed = at) else it })))
     }
 
     private fun write(library: PcLibrary): PcLibrary {
