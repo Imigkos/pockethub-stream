@@ -5,6 +5,7 @@ import com.pockethub.core.PcStatus
 import com.pockethub.core.catching
 import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcAppEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -76,6 +77,13 @@ class RunningGameController(
         val game = report.running()
         if (game == null || closed?.let { !it.sameGame(game) } == true) closed = null
         mutable.value = game.takeIf { closed == null }
+    }
+
+    /** The PocketHub PC app pushed a stream change: show it now rather than at the next status check. */
+    fun pushed(event: PcAppEvent.Stream) {
+        val now = status.value
+        if (!now.streamReady || settings.value.demo) return
+        fromPcApp(PcAppReport(now.pcApp?.pcName ?: "Your PC", event.gameUuid, event.gameName, event.active, now.pcApp?.sleepAt))
     }
 
     /** Closes the game running on the PC. */

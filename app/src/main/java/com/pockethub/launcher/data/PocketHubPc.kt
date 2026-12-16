@@ -5,6 +5,9 @@ import com.pockethub.core.PcPower
 import com.pockethub.core.PcStatus
 import com.pockethub.core.PrivateEndpoints
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -23,6 +26,7 @@ import java.net.UnknownHostException
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
 
 /** The PocketHub PC app's pairing, kept encrypted on the handheld. One PC: home and remote reach the same app. */
 data class PcAppPairing(val token: String, val pcName: String)
@@ -41,6 +45,8 @@ data class PocketHubPcStatus(
     val client: String?,
     val autoSleepEnabled: Boolean,
     val sleepAt: String?,
+    /** The PC game library's revision (`library.revision`), or null from a PC app too old to serve the library. */
+    val libraryRevision: String? = null,
 ) {
     enum class ApolloService { MISSING, STOPPED, STARTING, RUNNING, STOPPING, OTHER }
     enum class Watchdog { OK, WAITING, RECOVERING, GAVE_UP, MISSING, DISABLED, OTHER }
@@ -69,6 +75,7 @@ data class PocketHubPcStatus(
             val stream = json.optJSONObject("stream")
             val game = stream?.optJSONObject("game")
             val autoSleep = json.optJSONObject("autoSleep")
+            val library = json.optJSONObject("library")
             return PocketHubPcStatus(
                 pcName = json.text("pcName") ?: "Your PC",
                 sleeping = power?.text("state") == "sleeping",
@@ -82,6 +89,7 @@ data class PocketHubPcStatus(
                 client = stream?.text("client"),
                 autoSleepEnabled = autoSleep?.optBoolean("enabled", false) ?: false,
                 sleepAt = autoSleep?.text("sleepAt"),
+                libraryRevision = library?.text("revision"),
             )
         }
 
@@ -93,6 +101,22 @@ data class PocketHubPcStatus(
     }
 }
 
+/** One game of the PC library as `GET /v1/library` serves it. [cover] is the SHA-256 of its box art. */
+data class PcAppGame(val id: String, val name: String, val uuid: String?, val playniteId: String?, val cover: String?, val desktop: Boolean)
+
+/** The PC game library from the PocketHub PC app. [revision] changes whenever the list or a cover does. */
+data class PcAppLibrary(val revision: String, val games: List<PcAppGame>)
+
+/** What `GET /v1/events` pushes. */
+sealed interface PcAppEvent {
+    /** First event on every connection: the full status, so nothing missed while disconnected stays missed. */
+    data class Hello(val status: PocketHubPcStatus) : PcAppEvent
+    /** Apollo started, paused, resumed or stopped a game. [gameUuid] and [gameName] stay set while paused. */
+    data class Stream(val active: Boolean, val gameUuid: String?, val gameName: String?) : PcAppEvent
+    /** The PC's game library changed; fetch it again if [revision] isn't the one saved. */
+    data class Library(val revision: String) : PcAppEvent
+}
+
 /** The PocketHub PC app on one route. [LivePocketHubPc] is the real one; tests use a fake. */
 interface PocketHubPcLink {
     /** True when the app answers `GET /v1/health`. Needs no pairing. */
@@ -102,6 +126,12 @@ interface PocketHubPcLink {
     suspend fun status(token: String): PocketHubPcStatus
     /** Asks the PC to sleep. Returns normally when it accepted, or when the line dropped after the request went out. */
     suspend fun sleep(token: String)
+    /** The PC game library; null when it still has [revision] (nothing changed). */
+    suspend fun library(token: String, revision: String?): PcAppLibrary? = throw IOException("This PC app can't serve the library")
+    /** The box art whose SHA-256 is [sha256], checked against it. */
+    suspend fun cover(token: String, sha256: String): ByteArray = throw IOException("This PC app can't serve box art")
+    /** Listens to the PC's events until the connection ends or the caller is cancelled; throws when it can't connect. */
+    suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit): Unit = throw IOException("This PC app can't send events")
     /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
     suspend fun cancelSleep(token: String): Boolean
     /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
@@ -158,6 +188,71 @@ object PocketHubPc {
         else -> error.message.orEmpty().contains("unexpected end of stream", ignoreCase = true)
     }
 
+    private val sha256 = Regex("[a-f0-9]{64}")
+
+    /** Reads `GET /v1/library` leniently: entries without an id or a name are skipped, a malformed cover is none. */
+    fun library(raw: String): PcAppLibrary {
+        val json = JSONObject(raw)
+        val revision = json.optString("revision").takeIf { !json.isNull("revision") && it.isNotBlank() && it.length <= 128 }
+            ?: throw IOException("Your PC sent a game list without a revision")
+        val list = json.optJSONArray("games") ?: throw IOException("Your PC sent no game list")
+        val seen = HashSet<String>()
+        val games = (0 until minOf(list.length(), MAX_GAMES)).mapNotNull { index ->
+            val g = list.optJSONObject(index) ?: return@mapNotNull null
+            val id = g.optString("id").takeIf { !g.isNull("id") && it.isNotBlank() && it.length <= 300 } ?: return@mapNotNull null
+            val name = g.optString("name").takeIf { !g.isNull("name") && it.isNotBlank() && it.length <= 200 } ?: return@mapNotNull null
+            if (!seen.add(id)) return@mapNotNull null
+            fun text(key: String) = g.optString(key).takeIf { !g.isNull(key) && it.isNotBlank() }
+            PcAppGame(id, name, text("uuid"), text("playniteId"), text("cover")?.lowercase()?.takeIf { sha256.matches(it) }, g.optBoolean("desktop"))
+        }
+        return PcAppLibrary(revision, games)
+    }
+
+    /** One server-sent event as a [PcAppEvent]; null for events this handheld doesn't know or can't read. */
+    fun event(name: String, data: String): PcAppEvent? = runCatching {
+        when (name) {
+            "hello" -> PcAppEvent.Hello(PocketHubPcStatus.parse(data))
+            "stream" -> JSONObject(data).let { json ->
+                val game = json.optJSONObject("game")
+                fun text(key: String) = game?.takeIf { !it.isNull(key) }?.optString(key)?.takeIf { it.isNotBlank() }
+                PcAppEvent.Stream(json.optBoolean("active", false), text("uuid"), text("name"))
+            }
+            "library" -> JSONObject(data).optString("revision").takeIf { it.isNotBlank() }?.let { PcAppEvent.Library(it) }
+            else -> null
+        }
+    }.getOrNull()
+
+    /** Reads a server-sent event stream line by line: [line] returns an event once a blank line ends it. */
+    class EventReader {
+        private var name = "message"
+        private val data = StringBuilder()
+
+        fun line(text: String): PcAppEvent? {
+            when {
+                text.isEmpty() -> {
+                    val event = if (data.isEmpty()) null else event(name, data.toString())
+                    name = "message"
+                    data.setLength(0)
+                    return event
+                }
+                text.startsWith(':') -> Unit
+                else -> {
+                    val colon = text.indexOf(':')
+                    val field = if (colon < 0) text else text.substring(0, colon)
+                    val value = if (colon < 0) "" else text.substring(colon + 1).removePrefix(" ")
+                    when (field) {
+                        "event" -> name = value
+                        "data" -> { if (data.isNotEmpty()) data.append('\n'); if (data.length + value.length <= MAX_EVENT) data.append(value) }
+                    }
+                }
+            }
+            return null
+        }
+    }
+
+    const val MAX_GAMES = 5000
+    private const val MAX_EVENT = 256 * 1024
+
     /** The PC removed this handheld, or it was never paired: pair again. */
     class Unpaired : IOException("Your PC doesn't know this handheld any more. Pair again in Settings > Advanced > PocketHub PC.")
     /** No pairing code is showing on the PC, it expired, or it was used. */
@@ -168,6 +263,11 @@ object PocketHubPc {
 }
 
 class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, private val client: OkHttpClient = PrivateHttp.client(timeoutSeconds)) : PocketHubPcLink {
+    /** The game list and box art can be large: same connect timeout, longer to read. */
+    private val bulk = client.newBuilder().readTimeout(20, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
+    /** Events keep the line open: the PC sends a ping every 20 s, so 45 s of silence means it is gone. */
+    private val listening = client.newBuilder().readTimeout(45, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build()
+
     private fun endpoint(path: String): String {
         require(baseUrl.isNotBlank()) { "Set this play location's PC address in Settings first" }
         PrivateEndpoints.parse(baseUrl)
@@ -204,6 +304,56 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             if (response.code == 401) throw PocketHubPc.Unpaired()
             if (!response.isSuccessful) throw IOException("PocketHub PC answered HTTP ${response.code}")
             PocketHubPcStatus.parse(response.body?.byteStream()?.use { String(it.readBytesBounded(65_536), Charsets.UTF_8) }.orEmpty())
+        }
+    }
+
+    override suspend fun library(token: String, revision: String?): PcAppLibrary? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/library")).header("Authorization", "Bearer $token")
+            .apply { if (revision != null) header("If-None-Match", "\"$revision\"") }.build()
+        PrivateHttp.response(bulk, request).use { response ->
+            when {
+                response.code == 304 -> null
+                response.code == 401 -> throw PocketHubPc.Unpaired()
+                response.code == 404 -> throw IOException("Update PocketHub PC on your PC to serve the game list")
+                !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
+                else -> PocketHubPc.library(response.body?.byteStream()?.use { String(it.readBytesBounded(8 * 1024 * 1024), Charsets.UTF_8) }.orEmpty())
+            }
+        }
+    }
+
+    override suspend fun cover(token: String, sha256: String): ByteArray = withContext(Dispatchers.IO) {
+        require(Regex("[a-f0-9]{64}").matches(sha256)) { "Not a box art hash" }
+        val request = Request.Builder().url(endpoint("/v1/library/covers/$sha256")).header("Authorization", "Bearer $token").build()
+        PrivateHttp.response(bulk, request).use { response ->
+            if (response.code == 401) throw PocketHubPc.Unpaired()
+            if (!response.isSuccessful) throw IOException("PocketHub PC answered HTTP ${response.code}")
+            val bytes = response.body?.byteStream()?.use { it.readBytesBounded(PcLibraryContract.MAX_IMAGE) } ?: throw IOException("Empty box art")
+            if (PcLibraryContract.sha256(bytes) != sha256) throw IOException("Box art didn't match its hash")
+            bytes
+        }
+    }
+
+    override suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit): Unit = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/events")).header("Authorization", "Bearer $token")
+            .header("Accept", "text/event-stream").header("Cache-Control", "no-store").build()
+        val call = listening.newCall(request)
+        coroutineScope {
+            // Reading blocks: cancelling the call is what ends it when the caller is cancelled.
+            val closer = launch { try { awaitCancellation() } finally { call.cancel() } }
+            try {
+                call.execute().use { response ->
+                    if (response.code == 401) throw PocketHubPc.Unpaired()
+                    if (!response.isSuccessful) throw IOException("PocketHub PC answered HTTP ${response.code}")
+                    val source = response.body?.source() ?: throw IOException("Empty event stream")
+                    val reader = PocketHubPc.EventReader()
+                    while (true) {
+                        val line = try { source.readUtf8LineStrict(256L * 1024) } catch (_: EOFException) { break }
+                        reader.line(line)?.let { onEvent(it) }
+                    }
+                }
+            } finally {
+                closer.cancel()
+            }
         }
     }
 
