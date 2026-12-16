@@ -36,6 +36,8 @@ class PcLibraryControllerTest {
         override suspend fun pair(code: String, deviceName: String) = PcAppPairing("t", "PC")
         override suspend fun status(token: String): PocketHubPcStatus = throw UnsupportedOperationException()
         override suspend fun sleep(token: String) = Unit
+        override suspend fun cancelSleep(token: String) = false
+        override suspend fun unpair(token: String) = Unit
         override suspend fun library(token: String, revision: String?): PcAppLibrary? {
             asked += revision
             failure?.let { throw it }
