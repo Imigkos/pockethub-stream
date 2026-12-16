@@ -140,9 +140,9 @@ interface PocketHubPcLink {
     /** Asks the PC to sleep. Returns normally when it accepted, or when the line dropped after the request went out. */
     suspend fun sleep(token: String)
     /** Asks the PC to start a game now, before the stream opens. True when that game was already running. */
-    suspend fun launch(token: String, request: PcLaunchRequest): Boolean
+    suspend fun launch(token: String, request: PcLaunchRequest): Boolean = throw IOException("This PC app can't start games")
     /** Force closes the game running on the PC. Returns the name of the process it ended, or null when Apollo closed it. */
-    suspend fun kill(token: String): String?
+    suspend fun kill(token: String): String? = throw IOException("This PC app can't close games")
     /** The PC game library; null when it still has [revision] (nothing changed). */
     suspend fun library(token: String, revision: String?): PcAppLibrary? = throw IOException("This PC app can't serve the library")
     /** The box art whose SHA-256 is [sha256], checked against it. */
