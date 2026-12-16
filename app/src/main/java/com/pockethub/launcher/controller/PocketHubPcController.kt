@@ -70,10 +70,10 @@ class PocketHubPcController(
             val answer = when {
                 !catching { link.health() }.getOrDefault(false) -> "no answer"
                 token.isBlank() -> "answers, not paired"
-                else -> try { "paired with ${link.status(token).pcName}" }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (removed: PocketHubPc.Unpaired) { access.revoked(); changed(); return@work }
-                catch (error: Exception) { "answers, status failed" }
+                else -> catching { link.status(token) }.fold({ "paired with ${it.pcName}" }) { error ->
+                    if (error is PocketHubPc.Unpaired) { access.revoked(); changed(); return@work }
+                    "answers, status failed"
+                }
             }
             answers += "${if (profile.location == PlayLocation.HOME) "Home" else "Remote"}: $answer"
         }
