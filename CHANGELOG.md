@@ -10,6 +10,9 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Move to a new handheld.** Settings > Advanced > Move to a new handheld copies this PocketHub to another handheld 1:1: settings, home and remote addresses, UpSnap, RomM, the Apollo pairing, PocketHub PC, themes, artwork, app names, hidden and pinned apps, libraries, downloads and history. On the old one press Send everything and it shows a code; on the new one pick it (found automatically on the same Wi-Fi, or type its address, Tailscale works too), type the code and Copy everything. Save as a file works when the two can't reach each other.
 - The copy is encrypted with the code, which never crosses the network. Sign-ins are re-encrypted with the new handheld's own keystore key. PocketHub restarts as the copy, then lists what Android won't let an app carry over (home app, PocketHub controls, notification and usage access, system settings, installs, ROM and APK folders), each one press away.
 
+### Changed
+- PocketHub PC: Test connection now checks the pairing too ("Remote: paired with GAMING-PC"), and ends it with the usual "pair again" message if the PC removed this handheld. Forget this PC unpairs on the PC as well (needs PocketHub PC 0.1.x with `DELETE /v1/pair`); if the PC can't be reached it still forgets here and says to remove the handheld on the PC.
+
 ## PocketHub Stream 0.17
 
 ### Added

@@ -56,21 +56,39 @@ class PocketHubPcController(
         notices.inform("Paired with ${pairing.pcName}")
     }
 
-    /** Checks that the PC app answers on each route that has a PC address. */
+    /**
+     * Checks that the PC app answers on each route that has a PC address and, when paired, that it still knows this
+     * handheld. A PC that removed it ends the pairing here, with the usual "pair again" message.
+     */
     fun test(config: HubSettings) = work("Couldn't check PocketHub PC") {
-        val answers = PlayLocation.entries.mapNotNull { target ->
-            val profile = config.activeProfile(target)
-            if (profile.pcAppUrl().isBlank()) null
-            else target to catching { links.pcApp(profile).health() }.getOrDefault(false)
+        val profiles = PlayLocation.entries.map { config.activeProfile(it) }.filter { it.pcAppUrl().isNotBlank() }
+        require(profiles.isNotEmpty()) { "Set your PC's Home or Remote address in PC & network first" }
+        val answers = mutableListOf<String>()
+        for (profile in profiles) {
+            val link = links.pcApp(profile)
+            val token = access.token()
+            val answer = when {
+                !catching { link.health() }.getOrDefault(false) -> "no answer"
+                token.isBlank() -> "answers, not paired"
+                else -> try { "paired with ${link.status(token).pcName}" }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (removed: PocketHubPc.Unpaired) { access.revoked(); changed(); return@work }
+                catch (error: Exception) { "answers, status failed" }
+            }
+            answers += "${if (profile.location == PlayLocation.HOME) "Home" else "Remote"}: $answer"
         }
-        require(answers.isNotEmpty()) { "Set your PC's Home or Remote address in PC & network first" }
-        notices.inform(answers.joinToString(" · ") { (target, ok) -> "${if (target == PlayLocation.HOME) "Home" else "Remote"}: ${if (ok) "answers" else "no answer"}" })
+        notices.inform(answers.joinToString(" · "))
     }
 
-    fun forget() {
+    /** Asks the PC to forget this handheld too (the route in use, then the other), then forgets it here either way. */
+    fun forget(config: HubSettings) = work("Couldn't forget your PC") {
+        val token = access.token()
+        val pcName = access.pairedPc.value ?: "your PC"
+        val removed = token.isNotBlank() && catching { firstAnswer(config) { link -> link.unpair(token) } }.isSuccess
         access.forget()
         changed()
-        notices.inform("Forgot your PC. Remove this handheld in PocketHub PC too.")
+        notices.inform(if (removed) "Forgot $pcName. It no longer lists this handheld."
+            else "Forgot $pcName here. It couldn't be reached, so remove this handheld in PocketHub PC too.")
     }
 
     private suspend fun <T> firstAnswer(config: HubSettings, call: suspend (com.pockethub.launcher.data.PocketHubPcLink) -> T): T {
