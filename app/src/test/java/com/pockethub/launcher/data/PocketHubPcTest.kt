@@ -64,6 +64,21 @@ class PocketHubPcTest {
         }
     }
 
+    @Test fun unpairDeletesThePairingAndA401MeansAlreadyGone() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(204))
+            server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"unauthorized"}"""))
+            server.enqueue(MockResponse().setResponseCode(404))
+            link(server).unpair(token)
+            val request = server.takeRequest()
+            assertEquals("DELETE", request.method); assertEquals("/v1/pair", request.path)
+            assertEquals("Bearer $token", request.getHeader("Authorization"))
+            link(server).unpair(token)
+            // An older PocketHub PC without the route.
+            assertFailsWith<IOException> { link(server).unpair(token) }
+        }
+    }
+
     @Test fun sleepIsAcceptedOrProbablySentWhenTheLineDropsAfterSending() = runTest {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(202).setBody("""{"accepted":true,"delayMs":2000}"""))

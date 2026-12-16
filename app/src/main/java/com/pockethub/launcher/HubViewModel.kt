@@ -155,7 +155,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         pcApp.pair(config, code, android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Handheld")
     }
     fun testPcApp(config: HubSettings) = action { config.validate(); pcApp.test(config) }
-    fun forgetPcApp() = pcApp.forget()
+    fun forgetPcApp(config: HubSettings) = pcApp.forget(config)
     val pcStatus = status.state
     private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus)
     /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
