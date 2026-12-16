@@ -15,6 +15,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - PocketHub PC: Test connection now checks the pairing too ("Remote: paired with GAMING-PC"), and ends it with the usual "pair again" message if the PC removed this handheld. Forget this PC unpairs on the PC as well (needs PocketHub PC 0.1.x with `DELETE /v1/pair`); if the PC can't be reached it still forgets here and says to remove the handheld on the PC.
 
 ### Fixed
+- **Long game titles no longer push the stream preset off the game page.** A title now takes at most two lines and shrinks to fit, so Play, Back and the Stream preset line always show.
 - **HEVC on the Mangmi and other newer handhelds.** Streaming no longer says "No HEVC decoder found" when the chip has one: PocketHub now reads the GPU name itself and trusts any hardware HEVC decoder. If HEVC fails to start, or crashes twice in a row, later streams use H.264 automatically (with a notice) until the next update.
 
 ## PocketHub Stream 0.18
