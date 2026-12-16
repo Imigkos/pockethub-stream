@@ -59,8 +59,12 @@ internal data class PcHero(val title: String, val detail: String, val count: Int
 /** Home destinations that can hold focus; restored when returning to Home. */
 internal enum class HomeFocus { PLAYNITE, CONTINUE, APPS, EMULATION }
 
-/** The PC bay: the PC's status, where you are playing from, the main action and the game it would start. */
-internal data class PcBay(val status: PcStatus, val where: String, val action: HeroAction, val hero: PcHero?, val running: Boolean)
+/**
+ * The PC bay: the PC's status, where you are playing from, the main action and the game it would start. [sleepsAt] is
+ * the time the PocketHub PC app will put the PC to sleep after the last stream ("21:40"), which the bay offers to stop.
+ */
+internal data class PcBay(val status: PcStatus, val where: String, val action: HeroAction, val hero: PcHero?, val running: Boolean,
+    val sleepsAt: String? = null)
 
 /** The last emulated game, or none yet. [title] is null until a game has been played from Emulation. */
 internal data class ContinueBay(val slug: String, val title: String?, val console: String?, val note: String?, val failed: Boolean)
@@ -78,7 +82,7 @@ private val HomeFocus.bay: Bay get() = when (this) {
 
 @Composable
 internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, continueArt: (@Composable (Modifier) -> Unit)?, apps: AppsBay,
-    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onContinue: () -> Unit,
+    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onStayAwake: (() -> Unit)?, onContinue: () -> Unit,
     onEmulation: () -> Unit, onApps: () -> Unit, modifier: Modifier = Modifier) {
     val open = focus.bay
     val reduced = Console.reducedMotion
@@ -89,7 +93,7 @@ internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, co
     val appsOpen by expansion(Bay.APPS)
     // Room below and around for the cursor's glow: the bays fill the page otherwise.
     Row(modifier.padding(start = 2.dp, end = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit,
+        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit, onStayAwake,
             Modifier.weight(1f + 1.35f * pcOpen).fillMaxHeight().zIndex(if (open == Bay.PC) 1f else 0f))
         EmulationBayCard(emulation, continueArt, emulationOpen, focus, onFocus, onContinue, onEmulation,
             Modifier.weight(1f + 1.35f * emulationOpen).fillMaxHeight().zIndex(if (open == Bay.EMULATION) 1f else 0f))
@@ -130,15 +134,18 @@ private fun powerLabel(power: PcPower) = when (power) {
 
 @Composable
 private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Boolean, onFocus: () -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?,
-    modifier: Modifier) {
+    onStayAwake: (() -> Unit)?, modifier: Modifier) {
     val p = Console.palette
     val type = Console.type
+    // X quits a running game; with none running, X stops the PC's coming sleep. Touch reaches both pills.
+    val stayAwake = onStayAwake?.takeIf { bay.sleepsAt != null }
+    val onX = if (bay.running && onQuit != null) onQuit else stayAwake
     val shape = Console.shapes.large
     val status = bay.status
     val tone = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
     TileFocus(selected, onFocus, modifier) { base, focused ->
         Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f))
-            .tileShortcuts(onX = onQuit)
+            .tileShortcuts(onX = onX)
             .clickable(enabled = bay.action != HeroAction.PREPARING, role = Role.Button, onClick = onHero)) {
             if (art != null) {
                 FadeInImage(art, null, Modifier.fillMaxSize())
@@ -182,6 +189,14 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
                             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             ButtonGlyph("X")
                             Text("Quit on PC", style = type.label, color = p.warning, maxLines = 1)
+                        }
+                        if (stayAwake != null && open > 0.5f) Row(Modifier.clip(Console.shapes.small).background(p.secondary.copy(alpha = 0.16f))
+                            .clickable(role = Role.Button, onClickLabel = "Stop the PC's sleep at ${bay.sleepsAt}", onClick = stayAwake)
+                            .padding(start = if (onX == stayAwake) 8.dp else 14.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)
+                            .testTag("home-stay-awake"),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (onX == stayAwake) ButtonGlyph("X")
+                            Text("Stop sleep at ${bay.sleepsAt}", style = type.label, color = p.secondary, maxLines = 1)
                         }
                     }
                     Spacer(Modifier.height(4.dp))

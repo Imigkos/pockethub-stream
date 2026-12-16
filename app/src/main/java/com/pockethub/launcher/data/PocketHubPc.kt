@@ -102,6 +102,8 @@ interface PocketHubPcLink {
     suspend fun status(token: String): PocketHubPcStatus
     /** Asks the PC to sleep. Returns normally when it accepted, or when the line dropped after the request went out. */
     suspend fun sleep(token: String)
+    /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
+    suspend fun cancelSleep(token: String): Boolean
 }
 
 object PocketHubPc {
@@ -159,6 +161,8 @@ object PocketHubPc {
     /** No pairing code is showing on the PC, it expired, or it was used. */
     class PairingClosed : IOException("No pairing code is open on your PC. Click Pair a handheld in PocketHub PC, then enter the new code.")
     class WrongCode : IOException("That code is not right. Check the code on your PC and try again.")
+    /** The PC app predates `POST /v1/sleep/cancel`. */
+    class TooOld : IOException("Update PocketHub PC on your PC to stop its sleep from here. Until then, click Keep awake on the PC.")
 }
 
 class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, private val client: OkHttpClient = PrivateHttp.client(timeoutSeconds)) : PocketHubPcLink {
@@ -198,6 +202,20 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             if (response.code == 401) throw PocketHubPc.Unpaired()
             if (!response.isSuccessful) throw IOException("PocketHub PC answered HTTP ${response.code}")
             PocketHubPcStatus.parse(response.body?.byteStream()?.use { String(it.readBytesBounded(65_536), Charsets.UTF_8) }.orEmpty())
+        }
+    }
+
+    override suspend fun cancelSleep(token: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(endpoint("/v1/sleep/cancel")).header("Authorization", "Bearer $token")
+            .post(ByteArray(0).toRequestBody()).build()
+        PrivateHttp.response(client, request).use { response ->
+            when {
+                response.code == 401 -> throw PocketHubPc.Unpaired()
+                response.code == 404 || response.code == 405 -> throw PocketHubPc.TooOld()
+                !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
+            }
+            val raw = response.body?.byteStream()?.use { String(it.readBytesBounded(4_096), Charsets.UTF_8) }.orEmpty()
+            runCatching { JSONObject(raw).optBoolean("cancelled", true) }.getOrDefault(true)
         }
     }
 

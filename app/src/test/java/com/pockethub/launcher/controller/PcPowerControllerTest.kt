@@ -174,4 +174,45 @@ class PcPowerControllerTest {
         assertEquals(0, fixture.asleep)
         assertEquals("Couldn't put your PC to sleep: the server didn't answer. Check Wi-Fi or Tailscale, and that the server is running.", fixture.notices.message.value)
     }
+
+    @Test fun stayAwakeAsksThePcAppOnTheActiveRouteThenRefreshes() = runTest {
+        val fixture = Fixture(this, pairing = paired)
+        fixture.route.set(PlayLocation.HOME)
+        var refreshed = 0
+        fixture.controller.stayAwake { refreshed++ }; runCurrent()
+        assertEquals(listOf("cancel-sleep ${paired.token}"), fixture.links.pcApps.getValue(PlayLocation.HOME).calls)
+        assertNull(fixture.links.pcApps[PlayLocation.REMOTE])
+        assertEquals(1, refreshed)
+        assertEquals("Your PC will stay awake until after your next stream", fixture.notices.toast.value?.text)
+    }
+
+    @Test fun stayAwakeTriesTheOtherRouteWhenTheFirstIsUnreachable() = runTest {
+        val fixture = Fixture(this, pairing = paired)
+        fixture.route.set(PlayLocation.HOME)
+        fixture.links.pcApps[PlayLocation.HOME] = FakePcApp("home").apply { failure = ConnectException("Failed to connect") }
+        fixture.links.pcApps[PlayLocation.REMOTE] = FakePcApp("remote").apply { sleepWasComing = false }
+        var refreshed = 0
+        fixture.controller.stayAwake { refreshed++ }; runCurrent()
+        assertEquals(1, fixture.links.pcApps.getValue(PlayLocation.REMOTE).calls.size)
+        assertEquals(1, refreshed)
+        assertEquals("Your PC wasn't about to sleep", fixture.notices.toast.value?.text)
+    }
+
+    @Test fun stayAwakeNeedsThePcAppAndNeverFallsBackToUpSnap() = runTest {
+        val fixture = Fixture(this, tokens = mapOf(remoteUpSnap to "remote-token"))
+        var refreshed = 0
+        fixture.controller.stayAwake { refreshed++ }; runCurrent()
+        assertEquals(0, refreshed)
+        assertTrue(fixture.sleeps.isEmpty())
+        assertTrue(fixture.links.pcApps.isEmpty())
+        assertEquals("Pair with PocketHub PC in Settings > Advanced first", fixture.notices.message.value)
+    }
+
+    @Test fun anOldPcAppSaysToUpdateIt() = runTest {
+        val fixture = Fixture(this, pairing = paired)
+        for (target in PlayLocation.entries) fixture.links.pcApps[target] = FakePcApp(target.name).apply { failure = PocketHubPc.TooOld() }
+        fixture.controller.stayAwake { }; runCurrent()
+        assertEquals(1, fixture.links.pcApps.values.sumOf { it.calls.size })
+        assertTrue(fixture.notices.message.value.orEmpty().contains("Update PocketHub PC"))
+    }
 }
