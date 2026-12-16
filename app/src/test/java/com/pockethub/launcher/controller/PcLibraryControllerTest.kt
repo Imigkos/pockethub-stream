@@ -3,7 +3,14 @@
 package com.pockethub.launcher.controller
 
 import com.pockethub.launcher.data.ApolloApp
+import com.pockethub.launcher.data.PcAppGame
+import com.pockethub.launcher.data.PcAppLibrary
+import com.pockethub.launcher.data.PcAppPairing
+import com.pockethub.launcher.data.PcLibraryContract
 import com.pockethub.launcher.data.PcLibraryStore
+import com.pockethub.launcher.data.PocketHubPc
+import com.pockethub.launcher.data.PocketHubPcLink
+import com.pockethub.launcher.data.PocketHubPcStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -18,10 +25,102 @@ class PcLibraryControllerTest {
     private val hades = "0F8FAD5B-D9CB-469F-A165-70867728950E"
     private val apollo = listOf(ApolloApp("D1", "Desktop"), ApolloApp(hades, "Hades"), ApolloApp(null, "Celeste"))
 
-    private class Fixture(scope: TestScope, val store: PcLibraryStore = PcLibraryStore(Files.createTempDirectory("pc-library").toFile())) {
+    /** The PocketHub PC app's library side: a list with a revision, and box art by hash. */
+    private class LibraryPcApp : PocketHubPcLink {
+        var library: PcAppLibrary? = null
+        val art = mutableMapOf<String, ByteArray>()
+        val asked = mutableListOf<String?>()
+        val covers = mutableListOf<String>()
+        var failure: Exception? = null
+        override suspend fun health() = true
+        override suspend fun pair(code: String, deviceName: String) = PcAppPairing("t", "PC")
+        override suspend fun status(token: String): PocketHubPcStatus = throw UnsupportedOperationException()
+        override suspend fun sleep(token: String) = Unit
+        override suspend fun library(token: String, revision: String?): PcAppLibrary? {
+            asked += revision
+            failure?.let { throw it }
+            val now = library!!
+            return if (revision == now.revision) null else now
+        }
+        override suspend fun cover(token: String, sha256: String): ByteArray { covers += sha256; return art[sha256] ?: throw java.io.IOException("404") }
+    }
+
+    private class Fixture(scope: TestScope, val store: PcLibraryStore = PcLibraryStore(Files.createTempDirectory("pc-library").toFile()),
+        val app: LibraryPcApp? = null) {
         val host = FakeHost()
-        val controller = PcLibraryController(scope.backgroundScope, store, host, StandardTestDispatcher(scope.testScheduler))
+        var unpaired = 0
+        val controller = PcLibraryController(scope.backgroundScope, store, host, StandardTestDispatcher(scope.testScheduler)) {
+            app?.let { PcAppSource(it, "token") { unpaired++ } }
+        }
         val profile = liveSettings
+    }
+
+    private fun art(n: Int) = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, n.toByte())
+    private fun pcAppLibrary(revision: String, vararg games: Pair<String, ByteArray?>) = PcAppLibrary(revision,
+        listOf(PcAppGame("D1", "Desktop", "D1", null, PcLibraryContract.sha256(art(0)), true)) +
+            games.map { (name, bytes) -> PcAppGame(name.uppercase(), name, name.uppercase(), null, bytes?.let { PcLibraryContract.sha256(it) }, false) })
+
+    @Test fun thePcAppServesTheListWithoutApolloAndFetchesOnlyNewArt() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        listOf(art(0), art(1), art(2)).forEach { app.art[PcLibraryContract.sha256(it)] = it }
+        app.library = pcAppLibrary("r1", "Hades" to art(1), "Celeste" to null)
+        runCurrent()
+
+        // Apollo isn't answering, but the PC app is.
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        var state = fixture.controller.state.value
+        assertNull(state.error)
+        assertEquals("r1", state.library?.revision)
+        assertEquals(listOf("Desktop", "Celeste", "Hades"), state.library?.games?.map { it.name })
+        assertNotNull(fixture.controller.image(state.library!!.games.first { it.name == "Hades" }.cover))
+        assertNull(state.library!!.games.first { it.desktop }.cover)
+        assertEquals(listOf(PcLibraryContract.sha256(art(1))), app.covers)
+        assertEquals(0, fixture.host.libraryReads)
+
+        // Nothing changed: the saved revision is sent and nothing else is fetched.
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        assertEquals(listOf(null, "r1"), app.asked)
+        assertEquals(1, app.covers.size)
+
+        // A new game: only its art is fetched.
+        app.library = pcAppLibrary("r2", "Hades" to art(1), "Celeste" to null, "Hollow Knight" to art(2))
+        fixture.controller.changed("r2", fixture.profile, online = true); runCurrent()
+        state = fixture.controller.state.value
+        assertEquals("r2", state.library?.revision)
+        assertEquals(listOf(PcLibraryContract.sha256(art(1)), PcLibraryContract.sha256(art(2))), app.covers)
+        fixture.controller.changed("r2", fixture.profile, online = true); runCurrent()
+        assertEquals(3, app.asked.size)
+    }
+
+    @Test fun missingArtLeavesTheRevisionUnsavedSoTheNextCheckTriesAgain() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        app.library = pcAppLibrary("r1", "Hades" to art(1))
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        val state = fixture.controller.state.value
+        assertNull(state.library?.revision)
+        assertNull(state.library!!.games.first { it.name == "Hades" }.cover)
+        app.art[PcLibraryContract.sha256(art(1))] = art(1)
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        assertEquals(listOf(null, null), app.asked)
+        assertEquals("r1", fixture.controller.state.value.library?.revision)
+        assertNotNull(fixture.controller.state.value.library!!.games.first { it.name == "Hades" }.cover)
+    }
+
+    @Test fun anOlderPcAppFallsBackToApolloAndAForgottenHandheldUnpairs() = runTest {
+        val app = LibraryPcApp().apply { failure = java.io.IOException("Update PocketHub PC") }
+        val fixture = Fixture(this, app = app)
+        fixture.host.apps = apollo
+        fixture.controller.refresh(fixture.profile, ready = true, online = true, quiet = true, pcAppUp = true); runCurrent()
+        assertEquals(1, fixture.host.libraryReads)
+        assertEquals(2, fixture.controller.state.value.library?.count)
+
+        app.failure = PocketHubPc.Unpaired()
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = false, pcAppUp = true); runCurrent()
+        assertEquals(1, fixture.unpaired)
+        assertNotNull(fixture.controller.state.value.error)
+        assertEquals(2, fixture.controller.state.value.library?.count)
     }
 
     @Test fun theSavedListShowsBeforeThePcIsAsked() = runTest {

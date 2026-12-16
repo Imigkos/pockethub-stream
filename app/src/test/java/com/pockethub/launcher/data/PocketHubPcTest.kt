@@ -152,4 +152,80 @@ class PocketHubPcTest {
         assertEquals(47881, HubSettings.fromJson(settings.json()).pcAppPort)
         assertEquals(PocketHubPc.DEFAULT_PORT, HubSettings.fromJson("""{"pcAppPort":0}""").pcAppPort)
     }
+
+    private val hadesArt = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3)
+    private val hadesSha = PcLibraryContract.sha256(hadesArt)
+
+    @Test fun theLibraryIsReadLenientlyAndARevisionAsksForChangesOnly() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"schema":1,"revision":"r1","source":"apollo","problem":null,"games":[
+                {"id":"D1","name":"Desktop","uuid":"D1","playniteId":null,"cover":"$hadesSha","desktop":true},
+                {"id":"C5E1","name":"Hades","uuid":"C5E1","playniteId":"0f6c2f1e-1111-2222-3333-444455556666","cover":"$hadesSha","desktop":false},
+                {"id":"name:celeste","name":"Celeste","uuid":null,"cover":"not-a-hash"},
+                {"id":"","name":"No id"}, {"id":"C5E1","name":"Duplicate"}, 7, {"id":"X","name":"Future","extra":{"a":1}}]}"""))
+            server.enqueue(MockResponse().setResponseCode(304))
+            val library = link(server).library(token, null)!!
+            assertEquals("r1", library.revision)
+            assertEquals(listOf("Desktop", "Hades", "Celeste", "Future"), library.games.map { it.name })
+            assertTrue(library.games[0].desktop)
+            assertEquals("0f6c2f1e-1111-2222-3333-444455556666", library.games[1].playniteId)
+            assertEquals(hadesSha, library.games[1].cover)
+            assertNull(library.games[2].cover)
+            assertNull(library.games[2].uuid)
+            assertEquals("Bearer $token", server.takeRequest().getHeader("Authorization"))
+
+            assertNull(link(server).library(token, "r1"))
+            val again = server.takeRequest()
+            assertEquals("/v1/library", again.path)
+            assertEquals("\"r1\"", again.getHeader("If-None-Match"))
+        }
+    }
+
+    @Test fun boxArtMustMatchItsHash() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(hadesArt)))
+            server.enqueue(MockResponse().setBody("something else"))
+            server.enqueue(MockResponse().setResponseCode(401))
+            assertContentEquals(hadesArt, link(server).cover(token, hadesSha))
+            assertEquals("/v1/library/covers/$hadesSha", server.takeRequest().path)
+            assertFailsWith<IOException> { link(server).cover(token, hadesSha) }
+            assertFailsWith<PocketHubPc.Unpaired> { link(server).cover(token, hadesSha) }
+            assertFailsWith<IllegalArgumentException> { link(server).cover(token, "../secret") }
+        }
+    }
+
+    @Test fun eventsArriveInOrderUntilTheLineCloses() = runTest {
+        MockWebServer().use { server ->
+            val status = example.replace("\n", " ").replace("\"autoSleep\"", "\"library\":{\"revision\":\"r7\",\"games\":2},\"autoSleep\"")
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                "retry: 5000\nevent: hello\ndata: $status\n\n" +
+                ": ping\n\n" +
+                "event: stream\ndata: {\"active\":false,\"game\":{\"uuid\":\"C5E1\",\"name\":\"Hades\"},\"client\":null,\"since\":null}\n\n" +
+                "event: future\ndata: {}\n\n" +
+                "event: library\ndata: {\"revision\":\"r8\",\"games\":3}\n\n"))
+            server.enqueue(MockResponse().setResponseCode(401))
+            val events = mutableListOf<PcAppEvent>()
+            link(server).events(token) { events += it }
+            assertEquals(3, events.size)
+            val hello = events[0] as PcAppEvent.Hello
+            assertEquals("r7", hello.status.libraryRevision)
+            assertEquals("GAMING-PC", hello.status.pcName)
+            assertEquals(PcAppEvent.Stream(false, "C5E1", "Hades"), events[1])
+            assertEquals(PcAppEvent.Library("r8"), events[2])
+            assertEquals("text/event-stream", server.takeRequest().getHeader("Accept"))
+            assertFailsWith<PocketHubPc.Unpaired> { link(server).events(token) { } }
+        }
+    }
+
+    @Test fun eventReaderJoinsDataLinesAndSkipsComments() {
+        val reader = PocketHubPc.EventReader()
+        assertNull(reader.line(": hello"))
+        assertNull(reader.line("event: library"))
+        assertNull(reader.line("data: {\"revision\":"))
+        assertNull(reader.line("data: \"r9\"}"))
+        assertEquals(PcAppEvent.Library("r9"), reader.line(""))
+        assertNull(reader.line(""))
+        assertNull(reader.line("data: not json"))
+        assertNull(reader.line(""))
+    }
 }

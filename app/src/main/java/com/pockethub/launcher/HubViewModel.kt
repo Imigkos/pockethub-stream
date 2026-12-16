@@ -160,8 +160,14 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val running = RunningGameController(viewModelScope, builtInStream, notices, route, settings, pcStatus)
     /** The game Apollo is running on the PC, shown on Home with Resume and Quit. */
     val pcRunning = running.state
-    private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO)
+    private val pcGames = PcLibraryController(viewModelScope, PcLibraryStore(File(application.filesDir, "pc-library")), builtInStream, Dispatchers.IO) { profile ->
+        pcAppAccess.token().takeIf { it.isNotBlank() }?.let { com.pockethub.launcher.controller.PcAppSource(links.pcApp(profile), it, pcAppAccess::revoked) }
+    }
     val pcLibrary = pcGames.state
+    /** Game start/stop and library changes pushed by the PocketHub PC app, so Home doesn't wait for the next check. */
+    private val pcEvents = com.pockethub.launcher.controller.PcEventsController(viewModelScope, links, pcAppAccess, route, settings,
+        onStream = { event -> running.pushed(event); authRevision.value++ },
+        onLibrary = { revision -> pcGames.changed(revision, route.profile(settings.value), network.value.online) })
     private val plays = com.pockethub.launcher.platform.PlayStats.get(application)
     /** Moving PocketHub to a new handheld, in Settings > Advanced > Transfer. */
     val transfer = com.pockethub.launcher.platform.DeviceTransferLink(application,
@@ -249,6 +255,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         // Play needs: the video decoders and Apollo's game list.
         val watching = combine(pcStatus.map { it.streamReady }.distinctUntilChanged(), foreground, statusShown) { ready, visible, shown -> ready && visible && shown }
         running.watch(watching) { BuiltInStream.warmDecoders(); refreshPcLibrary(quiet = true) }
+        pcEvents.watch(combine(pcStatus.map { it.pcApp != null }.distinctUntilChanged(), foreground, pcAppPaired) { up, visible, paired ->
+            up && visible && paired != null && !settings.value.demo
+        })
         status.watch(settings, game.map { it?.hostUuid }, combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision, network)
         updates.watch(settings, foreground, network.map { it.online })
         artwork { mutableWallpaper.value = wallpaperStore.load() }
@@ -331,7 +340,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshPcLibrary(quiet: Boolean = false) {
         val config = settings.value
         if (config.demo) return
-        pcGames.refresh(route.profile(config), pcStatus.value.streamReady, network.value.online, quiet)
+        pcGames.refresh(route.profile(config), pcStatus.value.streamReady, network.value.online, quiet, pcAppUp = pcStatus.value.pcApp != null)
     }
 
     fun runConnectionCheck() {
