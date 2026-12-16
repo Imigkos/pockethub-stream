@@ -103,7 +103,7 @@ class PcLibraryControllerTest {
         assertNull(state.library!!.games.first { it.name == "Hades" }.cover)
         app.art[PcLibraryContract.sha256(art(1))] = art(1)
         fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
-        assertEquals(listOf(null, null), app.asked)
+        assertEquals(listOf<String?>(null, null), app.asked)
         assertEquals("r1", fixture.controller.state.value.library?.revision)
         assertNotNull(fixture.controller.state.value.library!!.games.first { it.name == "Hades" }.cover)
     }
