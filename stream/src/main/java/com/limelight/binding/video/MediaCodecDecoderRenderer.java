@@ -284,42 +284,67 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
     }
 
+    private static final String HEVC_FAIL_PREFS = "DecoderTombstone";
+    private static final String HEVC_FAIL_KEY = "HevcFailedInstall";
+
+    private boolean hevcDisabledAfterFailure;
+
+    private long currentInstallStamp() {
+        try {
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    // PocketHub: remember (until the app is next updated) that HEVC failed on this device.
+    private void markHevcFailed(String why) {
+        LimeLog.warning("Disabling HEVC for future streams: " + why);
+        try {
+            context.getSharedPreferences(HEVC_FAIL_PREFS, 0).edit()
+                    .putLong(HEVC_FAIL_KEY, currentInstallStamp()).commit();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private boolean hevcPreviouslyFailed() {
+        long stamp = context.getSharedPreferences(HEVC_FAIL_PREFS, 0).getLong(HEVC_FAIL_KEY, -1);
+        return stamp != -1 && stamp == currentInstallStamp();
+    }
+
+    public boolean isHevcDisabledAfterFailure() {
+        return hevcDisabledAfterFailure;
+    }
+
     private MediaCodecInfo findHevcDecoder(PreferenceConfiguration prefs, boolean meteredNetwork, boolean requestedHdr) {
         // Don't return anything if H.264 is forced
         if (prefs.videoFormat == PreferenceConfiguration.FormatOption.FORCE_H264) {
             return null;
         }
 
-        // We don't try the first HEVC decoder. We'd rather fall back to hardware accelerated AVC instead
-        //
+        // PocketHub: HEVC already failed on this device with this build, so stick to H.264.
+        if (hevcPreviouslyFailed()) {
+            LimeLog.warning("HEVC failed on this device before; using H.264");
+            hevcDisabledAfterFailure = true;
+            return null;
+        }
+
         // We need HEVC Main profile, so we could pass that constant to findProbableSafeDecoder, however
         // some decoders (at least Qualcomm's Snapdragon 805) don't properly report support
         // for even required levels of HEVC.
         MediaCodecInfo hevcDecoderInfo = MediaCodecHelper.findProbableSafeDecoder("video/hevc", -1);
-        if (hevcDecoderInfo != null) {
-            if (!MediaCodecHelper.decoderIsWhitelistedForHevc(hevcDecoderInfo)) {
-                LimeLog.info("Found HEVC decoder, but it's not whitelisted - "+hevcDecoderInfo.getName());
-
-                // Force HEVC enabled if the user asked for it
-                if (prefs.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC) {
-                    LimeLog.info("Forcing HEVC enabled despite non-whitelisted decoder");
-                }
-                // HDR implies HEVC forced on, since HEVCMain10HDR10 is required for HDR.
-                else if (requestedHdr) {
-                    LimeLog.info("Forcing HEVC enabled for HDR streaming");
-                }
-                // > 4K streaming also requires HEVC, so force it on there too.
-                else if (initialWidth > 4096 || initialHeight > 4096) {
-                    LimeLog.info("Forcing HEVC enabled for over 4K streaming");
-                }
-                // Use HEVC if the H.264 decoder is unable to meet the performance point
-                else if (avcDecoder != null && decoderCanMeetPerformancePointWithHevcAndNotAvc(hevcDecoderInfo, avcDecoder, prefs)) {
-                    LimeLog.info("Using non-whitelisted HEVC decoder to meet performance point");
-                }
-                else {
-                    return null;
-                }
+        if (hevcDecoderInfo == null) {
+            // PocketHub: the stock lists block some decoders by name (e.g. Qualcomm HEVC when the GPU
+            // isn't recognised). Trust any hardware HEVC decoder the device exposes instead.
+            hevcDecoderInfo = MediaCodecHelper.findAnyHardwareDecoder("video/hevc");
+            if (hevcDecoderInfo != null) {
+                LimeLog.info("Using block-listed hardware HEVC decoder - " + hevcDecoderInfo.getName());
             }
+        }
+        else if (!MediaCodecHelper.decoderIsWhitelistedForHevc(hevcDecoderInfo)) {
+            // PocketHub: stock Moonlight would fall back to H.264 here for chips it doesn't know.
+            // We trust the hardware decoder; if it really fails we switch to H.264 next stream.
+            LimeLog.info("Trusting non-whitelisted HEVC decoder - " + hevcDecoderInfo.getName());
         }
 
         return hevcDecoderInfo;
@@ -370,7 +395,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.context = activity;
         this.activity = activity;
         this.prefs = prefs;
-        this.crashListener = crashListener;
+        final CrashListener outerCrashListener = crashListener;
+        this.crashListener = new CrashListener() {
+            @Override
+            public void notifyCrash(Exception e) {
+                // PocketHub: a second crash in a row while decoding HEVC means this device's HEVC
+                // decoder really doesn't work with our stream; use H.264 from the next stream on.
+                if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0 && MediaCodecDecoderRenderer.this.consecutiveCrashCount >= 1) {
+                    markHevcFailed("decoder crashed twice in a row");
+                }
+                outerCrashListener.notifyCrash(e);
+            }
+        };
         this.consecutiveCrashCount = consecutiveCrashCount;
         this.glRenderer = glRenderer;
         this.perfListener = perfListener;
@@ -801,7 +837,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         this.videoFormat = format;
         this.refreshRate = redrawRate;
 
-        return initializeDecoder(false);
+        int err = initializeDecoder(false);
+        if (err != 0 && (format & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0) {
+            markHevcFailed("decoder setup failed (" + err + ")");
+        }
+        return err;
     }
 
     // All threads that interact with the MediaCodec instance must call this function regularly!

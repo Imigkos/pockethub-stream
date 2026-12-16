@@ -983,6 +983,43 @@ public class MediaCodecHelper {
         return null;
     }
 
+    /**
+     * PocketHub: last-resort lookup for a hardware decoder of the given type that ignores the
+     * name-based block list (still skips software-only and encoder/alias entries). Prefers
+     * decoders advertising FEATURE_LowLatency.
+     */
+    public static MediaCodecInfo findAnyHardwareDecoder(String mimeType) {
+        MediaCodecInfo fallback = null;
+        for (MediaCodecInfo codecInfo : getMediaCodecList()) {
+            if (codecInfo.isEncoder()) {
+                continue;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                if (codecInfo.isAlias() || codecInfo.isSoftwareOnly()) {
+                    continue;
+                }
+            }
+            String lower = codecInfo.getName().toLowerCase();
+            if (lower.startsWith("omx.google") || lower.startsWith("c2.android") || lower.contains(".sw.") || lower.contains("swvdec")) {
+                continue;
+            }
+            for (String mime : codecInfo.getSupportedTypes()) {
+                if (mime.equalsIgnoreCase(mimeType)) {
+                    try {
+                        if (decoderSupportsAndroidRLowLatency(codecInfo, mime)) {
+                            return codecInfo;
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    if (fallback == null) {
+                        fallback = codecInfo;
+                    }
+                }
+            }
+        }
+        return fallback;
+    }
+
     public static MediaCodecInfo findProbableSafeDecoder(String mimeType, int requiredProfile) {
         // First look for a preferred decoder by name
         MediaCodecInfo info = findPreferredDecoder();
