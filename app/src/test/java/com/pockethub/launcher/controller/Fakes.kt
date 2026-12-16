@@ -37,6 +37,8 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     var status: (() -> PocketHubPcStatus)? = null
     override suspend fun status(token: String): PocketHubPcStatus { calls += "status"; failure?.let { throw it }; return status?.invoke() ?: throw UnsupportedOperationException() }
     override suspend fun sleep(token: String) { calls += "sleep $token"; failure?.let { throw it } }
+    var sleepWasComing = true
+    override suspend fun cancelSleep(token: String): Boolean { calls += "cancel-sleep $token"; failure?.let { throw it }; return sleepWasComing }
     override suspend fun unpair(token: String) { calls += "unpair $token"; failure?.let { throw it } }
 }
 

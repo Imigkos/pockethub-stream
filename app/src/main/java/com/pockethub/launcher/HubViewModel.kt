@@ -326,6 +326,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun wakePc() = power.wake()
     /** Puts the PC to sleep through the PocketHub PC app, else UpSnap's Sleep-On-LAN. */
     fun pcSleep() = power.sleep { running.clear() }
+    /** Stops the PC's idle sleep (Home's "PC sleeps at"), then checks the status again so the countdown goes. */
+    fun pcStayAwake() = power.stayAwake { authRevision.value++ }
     fun pcImage(hash: String?): File? = pcGames.image(hash)
     /** Reads the game list and box art from Apollo; [quiet] skips explanations and box art that is already saved. */
     fun refreshPcLibrary(quiet: Boolean = false) {

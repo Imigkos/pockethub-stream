@@ -66,6 +66,47 @@ class PcPowerController(
         }
     }
 
+    /**
+     * Stops the idle sleep the PocketHub PC app counts down to after a stream ("PC sleeps at 21:40" on Home): the
+     * active route first, then the other. Only the PC app can do this; UpSnap has no such call. [onDone] runs once the
+     * PC answered, so Home can check the status again.
+     */
+    fun stayAwake(onDone: () -> Unit) {
+        val config = settings.value
+        if (config.demo) { notices.inform("Demo · would keep your PC awake. Nothing was sent."); return }
+        if (!network.value.online) { notices.notify(Offline.ACTION); return }
+        val profile = route.profile(config)
+        scope.launch {
+            catching { cancelSleep(profile, config) }
+                .onSuccess { cancelled ->
+                    onDone()
+                    notices.inform(if (cancelled) "Your PC will stay awake until after your next stream" else "Your PC wasn't about to sleep")
+                }
+                .onFailure { notices.fail(it, "Couldn't keep your PC awake") }
+        }
+    }
+
+    internal suspend fun cancelSleep(profile: HubSettings, config: HubSettings): Boolean {
+        val token = pcApp.token()
+        check(token.isNotBlank()) { "Pair with PocketHub PC in Settings > Advanced first" }
+        var failure: Exception? = null
+        for (target in PocketHubPcController.routes(profile, config)) {
+            try {
+                return links.pcApp(target).cancelSleep(token)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (unpaired: PocketHubPc.Unpaired) {
+                pcApp.revoked()
+                throw unpaired
+            } catch (old: PocketHubPc.TooOld) {
+                throw old // the PC answered: the other route reaches the same app
+            } catch (error: Exception) {
+                failure = error
+            }
+        }
+        throw failure ?: IllegalStateException("Set your PC's address in Settings first")
+    }
+
     /** The PocketHub PC app on each route first, when paired; then UpSnap. */
     internal suspend fun sleepPc(profile: HubSettings, config: HubSettings) {
         var appFailure: Exception? = null
