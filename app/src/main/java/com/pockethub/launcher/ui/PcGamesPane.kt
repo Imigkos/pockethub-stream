@@ -20,6 +20,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
@@ -253,9 +255,10 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
                     else -> CoverPlaceholder(game.name)
                 }
             }
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
                 Text(if (game.desktop) "Apollo app" else "PC game", style = type.caption, color = p.secondary)
-                Text(game.name, style = type.display, color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                // The title takes only the room the rest leaves, shrinking to fit, so Play and the preset line stay on screen.
+                FitTitle(game.name, Modifier.weight(1f, fill = false))
                 val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
                 if (game.desktop) Text("Streams your whole Windows desktop through Apollo's Desktop app, for anything that isn't one of your games.",
                     style = type.body, color = p.muted, maxLines = 3)
@@ -271,7 +274,6 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
                         else -> "Play wakes the PC first"
                     }, style = type.caption, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val needsVpn = action == HeroAction.CONNECT_TAILSCALE
                     HubButton(when {
@@ -288,6 +290,20 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
             }
         }
     }
+}
+
+/** A game's title in the display face, at most two lines, stepping the size down until it fits the room it is given. */
+@Composable
+private fun FitTitle(name: String, modifier: Modifier) {
+    val base = Console.type.display
+    var scale by remember(name) { mutableStateOf(1f) }
+    var ready by remember(name) { mutableStateOf(false) }
+    Text(name, modifier.drawWithContent { if (ready) drawContent() },
+        style = base.copy(fontSize = base.fontSize * scale, lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * scale else base.lineHeight),
+        color = Console.palette.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        onTextLayout = { layout ->
+            if (layout.hasVisualOverflow && scale > 0.55f) scale -= 0.08f else ready = true
+        })
 }
 
 @Composable
