@@ -31,8 +31,13 @@ Adding a theme is one enum entry at the end of `ConsoleTheme` in `data/HubSettin
 | Blueprint | `#0F3460` | `#184479` | `#FFE27A` | `#9FE7FF` | drafting grid, rings | Signage | Square | Brackets |
 | Cartridge | `#D8D5CE` | `#ECEAE5` | `#4B2A86` | `#B3263F` | speaker grille | Soft | Pillowed | Ink |
 | Aurora | `#060C16` | `#111D2C` | `#C3A8FF` | `#74F0BE` | northern lights, stars | Signage | Rounded | Glow |
+| Wolf School | `#0A0B0D` | `#1A1C20` | `#FF4D4D` | `#C7CDD6` | smoke, ember, ash (until its artwork is set) | Chronicle | Cut | Glow |
 
-Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no background image is set. They are static, so they cost nothing once a theme has settled.
+Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no background image is set.
+
+## Theme artwork
+
+Any theme can have its own picture: Settings › Appearance › Theme artwork stores it in `wallpaper/themes/<THEME>` and shows it whenever that theme is on, in place of the custom background (Artwork dimming applies to both). Wolf School is built around one (`ConsoleLook.wantsArtwork`) and asks for it; until it has one it draws its smoke backdrop. No artwork ships in the app: pick any image on the handheld. They are static, so they cost nothing once a theme has settled.
 
 ## Type voices
 
@@ -43,6 +48,7 @@ Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no backg
 | Soft | Nunito, rounded and friendly | Sakura, Grape, Mocha, Cartridge |
 | Terminal | VT323 for titles, monospace for text | Phosphor |
 | LCD | Pixelify Sans for titles, monospace for text | Dot Matrix |
+| Chronicle | Cinzel capitals for titles, Barlow for text | Wolf School |
 
 Tracking is always set in `em`. Home's bays interpolate between text styles as they open, and Compose cannot interpolate `sp` with `em`.
 
@@ -75,3 +81,4 @@ The bundled fonts are under the SIL Open Font License 1.1 (https://openfontlicen
 - Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 - Pixelify Sans: Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
 - VT323: Copyright 2011, The VT323 Project Authors
+- Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)

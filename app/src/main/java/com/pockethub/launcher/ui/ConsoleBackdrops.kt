@@ -100,6 +100,7 @@ internal fun DrawScope.drawBackdrop(p: ConsolePalette) {
         Backdrop.BLUEPRINT -> blueprint(p)
         Backdrop.SPEAKER -> speaker(p)
         Backdrop.AURORA -> aurora(p)
+        Backdrop.SMOKE -> smoke(p)
     }
 }
 
@@ -207,4 +208,48 @@ private fun DrawScope.aurora(p: ConsolePalette) {
     curtain(p.secondary, h * 0.30f, h * 0.06f, h * 0.30f, 0.6f, 1.15f, 0.16f)
     curtain(p.accent, h * 0.22f, h * 0.05f, h * 0.22f, 2.4f, 0.8f, 0.10f)
     drawCircle(p.glow.copy(alpha = 0.10f), w * 0.45f, Offset(w * 0.5f, h * 1.05f))
+}
+
+/** Dark smoke drifting from the left, a red ember glow inside it, and falling ash: stands in until a theme's artwork is set. */
+private fun DrawScope.smoke(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    // A cold light behind the smoke, and the ember's glow low on the left.
+    drawCircle(Brush.radialGradient(listOf(p.secondary.copy(alpha = 0.10f), Color.Transparent), Offset(w * 0.36f, h * 0.30f), w * 0.42f),
+        w * 0.42f, Offset(w * 0.36f, h * 0.30f))
+    drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.55f), p.glow.copy(alpha = 0.12f), Color.Transparent), Offset(w * 0.16f, h * 0.36f), w * 0.30f),
+        w * 0.30f, Offset(w * 0.16f, h * 0.36f))
+    drawCircle(Brush.radialGradient(listOf(p.accent.copy(alpha = 0.22f), Color.Transparent), Offset(w * 0.20f, h * 0.34f), w * 0.05f),
+        w * 0.05f, Offset(w * 0.20f, h * 0.34f))
+    // Wisps: soft bands that curl up and to the right, each fading out along its length.
+    for (i in 0..4) {
+        val base = h * (0.18f + i * 0.17f)
+        val amp = h * (0.05f + i * 0.01f)
+        val thick = h * (0.05f + (i % 2) * 0.03f)
+        val path = Path().apply {
+            val steps = 40
+            moveTo(-w * 0.05f, base)
+            for (s in 0..steps) {
+                val x = w * (s / steps.toFloat()) * 0.85f
+                lineTo(x, base - x / w * h * 0.16f + amp * sin(x / w * 2 * PI.toFloat() * (1.3f + i * 0.2f) + i * 1.3f))
+            }
+            for (s in steps downTo 0) {
+                val x = w * (s / steps.toFloat()) * 0.85f
+                lineTo(x, base + thick - x / w * h * 0.12f + amp * 0.7f * sin(x / w * 2 * PI.toFloat() * (1.3f + i * 0.2f) + i * 1.3f + 0.6f))
+            }
+            close()
+        }
+        drawPath(path, Brush.horizontalGradient(listOf(p.foreground.copy(alpha = 0.07f - i * 0.008f), p.foreground.copy(alpha = 0.025f), Color.Transparent), 0f, w * 0.85f))
+    }
+    // Ash: small fixed flecks from a deterministic sequence, a few lit by the ember.
+    var seed = 0x5DEECE66DL
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    repeat(38) { k ->
+        val x = w * (0.25f + next() * 0.75f)
+        val y = next() * h
+        val r = (0.8f + next() * 1.8f) * density
+        val lit = k % 9 == 0
+        drawRect((if (lit) p.accent else p.foreground).copy(alpha = if (lit) 0.35f else 0.10f + next() * 0.12f), Offset(x, y), Size(r * 1.6f, r))
+    }
+    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)), Offset(w * 0.45f, h * 0.45f), max(w, h) * 0.75f))
 }

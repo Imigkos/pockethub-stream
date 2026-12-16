@@ -17,5 +17,6 @@ internal object ConsoleFonts {
     val nunito = FontFamily(Font(R.font.nunito_regular, FontWeight.Normal), Font(R.font.nunito_semibold, FontWeight.SemiBold),
         Font(R.font.nunito_bold, FontWeight.Bold), Font(R.font.nunito_extrabold, FontWeight.ExtraBold))
     val vt323 = FontFamily(Font(R.font.vt323_regular, FontWeight.Normal))
+    val cinzel = FontFamily(Font(R.font.cinzel_medium, FontWeight.Medium), Font(R.font.cinzel_bold, FontWeight.Bold))
     val pixelify = FontFamily(Font(R.font.pixelify_regular, FontWeight.Normal), Font(R.font.pixelify_semibold, FontWeight.SemiBold))
 }

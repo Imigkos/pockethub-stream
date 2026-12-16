@@ -103,6 +103,7 @@ fun HubApp(model: HubViewModel) {
         val message by model.message.collectAsStateWithLifecycle()
         val toast by model.toast.collectAsStateWithLifecycle()
         val wallpaper by model.wallpaper.collectAsStateWithLifecycle()
+        val themeArt by model.themeArt.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
         val streamProfiles by model.streamProfiles.collectAsStateWithLifecycle()
@@ -224,7 +225,7 @@ fun HubApp(model: HubViewModel) {
         CompositionLocalProvider(LocalAppBadges provides badges) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize()) {
-                ConsoleBackdrop(wallpaper, config.artworkDimPercent)
+                ConsoleBackdrop(themeArt ?: wallpaper, config.artworkDimPercent)
                 val header = @Composable {
                     StatusBar(page == Page.HOME, { ConsoleClock() }, { BatteryIndicator() }, { overlay = Overlay.Quick }, { openSettings() },
                         update.release != null, notifications = unread, onNotifications = { overlay = Overlay.Notifications })
