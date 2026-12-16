@@ -716,6 +716,19 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         // Initialize the MediaCodec helper before creating the decoder
         GlPreferences glPrefs = GlPreferences.readPreferences(this);
+        // PocketHub: the stock Moonlight GL probe (in PcView) isn't part of this app, so the
+        // GPU name was never recorded. Without it every Snapdragon looks like an old Adreno 3xx
+        // and its hardware HEVC decoder gets blocked. Probe it here when missing or stale.
+        if (glPrefs.glRenderer == null || glPrefs.glRenderer.isEmpty()
+                || !android.os.Build.FINGERPRINT.equals(glPrefs.savedFingerprint)) {
+            String probed = GlPreferences.probeGlRenderer();
+            if (probed != null && !probed.isEmpty()) {
+                glPrefs.glRenderer = probed;
+                glPrefs.savedFingerprint = android.os.Build.FINGERPRINT;
+                glPrefs.writePreferences();
+            }
+        }
+        LimeLog.info("GL renderer: " + glPrefs.glRenderer);
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
 
         // Check if the user has enabled HDR
@@ -831,7 +844,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             StreamDialogs.notice(this, "Decoder does not support HDR10 profile", true);
         }
         // Display a message to the user if HEVC was forced on but we still didn't find a decoder
-        if (prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC && !decoderRenderer.isHevcSupported()) {
+        if (decoderRenderer.isHevcDisabledAfterFailure()) {
+            StreamDialogs.notice(this, "HEVC failed on this device last time, streaming in H.264", true);
+        }
+        else if (prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC && !decoderRenderer.isHevcSupported()) {
             StreamDialogs.notice(this, "No HEVC decoder found", true);
         }
 
