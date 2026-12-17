@@ -584,12 +584,16 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_R1)
         visible("Choose theme")
         rule.onNodeWithText("Choose theme").assertIsFocused()
-        // The theme store is the one place to pick a theme: A opens it on the applied theme, and A on a card applies it.
+        // The theme store is the one place to pick a theme: A opens it on the applied theme. A on a card only previews it
+        // and moves to the preview's Apply, which applies it.
         key(KeyEvent.KEYCODE_BUTTON_A)
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("theme-card:MIDNIGHT").fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("theme-card:MIDNIGHT").assertIsFocused() }.isSuccess }
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         rule.onNodeWithTag("theme-card:GLACIER").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("theme-apply:GLACIER").assertIsFocused() }.isSuccess }
+        savedTheme(ConsoleTheme.MIDNIGHT)
         key(KeyEvent.KEYCODE_BUTTON_A)
         savedTheme(ConsoleTheme.GLACIER)
         screenshot("theme-store-glacier")
@@ -614,6 +618,8 @@ class ConsoleNavigationTest {
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("theme-card:$tag").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("theme-card:$tag").performScrollTo()
             touch(rule.onNodeWithTag("theme-card:$tag"), 50)
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("theme-apply:$tag").fetchSemanticsNodes().isNotEmpty() }
+            touch(rule.onNodeWithTag("theme-apply:$tag"), 50)
             savedTheme(theme)
             screenshot("store-${tag.lowercase()}")
             key(KeyEvent.KEYCODE_BUTTON_B)

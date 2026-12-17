@@ -73,6 +73,8 @@ import com.pockethub.launcher.ui.title
 import com.pockethub.launcher.ui.StoreThemes
 import com.pockethub.launcher.data.ThemeStoreState
 import com.pockethub.launcher.data.StoreTheme
+import com.pockethub.launcher.data.ThemeChoice
+import com.pockethub.launcher.data.choose
 import com.pockethub.launcher.platform.NotificationFeed
 import com.pockethub.launcher.platform.PocketNotification
 import com.pockethub.launcher.platform.RecentApp
@@ -546,15 +548,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
      * it is not applied at all.
      */
     fun chooseTheme(theme: ConsoleTheme) {
-        if (theme !in StoreThemes) { preferences { it.copy(theme = theme) }; return }
-        val store = mutableThemeStore.value
-        val entry = store.entry(theme)
-        when {
-            store.downloading != null -> inform("Wait for ${store.catalog.firstOrNull { it.id == store.downloading }?.name ?: "the download"} to finish")
-            store.isInstalled(theme) && (entry == null || !store.hasUpdate(theme)) -> preferences { it.copy(theme = theme) }
-            entry != null -> downloadTheme(entry, apply = true)
-            store.loading -> inform("Checking hserver's theme store, try again in a moment")
-            else -> inform("${theme.title} needs its picture from hserver's theme store, which can't be reached. Check Settings > Advanced > Home server.")
+        when (val choice = mutableThemeStore.value.choose(theme, StoreThemes)) {
+            is ThemeChoice.Apply -> preferences { it.copy(theme = choice.theme) }
+            is ThemeChoice.Download -> downloadTheme(choice.entry, apply = true)
+            ThemeChoice.Busy -> inform("Wait for the current download to finish")
+            ThemeChoice.Checking -> inform("Checking hserver's theme store, try again in a moment")
+            ThemeChoice.Unavailable -> inform("${theme.title} needs its picture from hserver's theme store, which can't be reached. Check Settings > Advanced > Home server.")
         }
     }
     fun downloadTheme(entry: StoreTheme, apply: Boolean = false) {
@@ -589,8 +588,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadThemeArt(theme: ConsoleTheme) {
         if (themeArtFor == theme && mutableThemeArt.value != null) return
-        // Pictures are locked to game themes: built-in themes never show one, whatever an older version saved.
-        mutableThemeArt.value = if (theme in StoreThemes) wallpaperStore.loadTheme(theme.name) else null
+        // Pictures are locked to game themes: built-in themes never show one, and a game theme only shows the picture the
+        // store downloaded for it (installed() also deletes any other, such as one picked by hand in 0.20-0.22). A game
+        // theme left without its picture falls back to Midnight, as game themes never run without one.
+        val own = theme in StoreThemes && theme.name in catching { themeDownloads.installed() }.getOrDefault(emptyMap())
+        if (theme in StoreThemes && !own) preferences { it.copy(theme = ConsoleTheme.MIDNIGHT) }
+        mutableThemeArt.value = if (own) wallpaperStore.loadTheme(theme.name) else null
         themeArtFor = theme
     }
     /** Artwork changes run one at a time, in order, so a clear always wins over an import started before it. */
