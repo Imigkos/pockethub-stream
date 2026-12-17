@@ -4,6 +4,15 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.24
+
+### Fixed
+- **Apply in the theme store applied Wolf School.** The card that had the cursor took the preview back whenever the theme changed, so Apply acted on it instead of the theme you picked. The preview now only follows a real move of the cursor.
+- **Wolf School's picture under other themes.** A picture picked by hand for a theme in 0.20 to 0.22 counted as that theme's download. Only pictures the store downloaded count now; the others are deleted, so each game theme shows only its own picture (download it again in Choose theme). A game theme left without its picture switches to Midnight.
+
+### Changed
+- **Picking a theme card only previews it.** Apply (or Download & apply) on the preview is what changes the theme; A on a card jumps to it.
+
 ## PocketHub Stream 0.23
 
 ### Changed

@@ -27,6 +27,33 @@ data class ThemeStoreState(
     }
 }
 
+/** What choosing a theme in the store does. */
+sealed interface ThemeChoice {
+    /** Apply this theme now: a built-in one, or a game theme whose own picture is downloaded and current. */
+    data class Apply(val theme: ConsoleTheme) : ThemeChoice
+    /** Download this entry's picture first, then apply its theme. */
+    data class Download(val entry: StoreTheme) : ThemeChoice
+    /** Another download is running. */
+    data object Busy : ThemeChoice
+    /** The catalog is still loading. */
+    data object Checking : ThemeChoice
+    /** A game theme with no picture here and none reachable on hserver: it can't be applied. */
+    data object Unavailable : ThemeChoice
+}
+
+/** Decides what choosing [theme] does. Only the chosen theme's own catalog entry is ever downloaded or applied. */
+fun ThemeStoreState.choose(theme: ConsoleTheme, gameThemes: Set<ConsoleTheme>): ThemeChoice {
+    if (theme !in gameThemes) return ThemeChoice.Apply(theme)
+    val entry = entry(theme)?.takeIf { it.theme == theme }
+    return when {
+        downloading != null -> ThemeChoice.Busy
+        isInstalled(theme) && (entry == null || !hasUpdate(theme)) -> ThemeChoice.Apply(theme)
+        entry != null -> ThemeChoice.Download(entry)
+        loading -> ThemeChoice.Checking
+        else -> ThemeChoice.Unavailable
+    }
+}
+
 /** Reads GET /v1/themes. Unknown fields are ignored, and entries with a malformed id are left out. */
 object ThemeCatalog {
     private val ID = Regex("^[A-Z][A-Z0-9_]{0,39}$")
@@ -47,6 +74,13 @@ object ThemeCatalog {
         val o = JSONObject(json)
         o.keys().asSequence().filter { ID.matches(it) }.associateWith { o.optInt(it, 1) }
     }.getOrDefault(emptyMap())
+
+    /**
+     * Which artwork files count as downloaded: only those the store saved (they have a version). Anything else in the
+     * folder, such as a picture an older version let you pick by hand for a theme, is stale and must not be shown.
+     */
+    fun downloaded(files: Collection<String>, versions: Map<String, Int>): Map<String, Int> =
+        files.filter { it in versions }.associateWith { versions.getValue(it) }
 
     fun versionsJson(versions: Map<String, Int>): String = JSONObject().apply { versions.forEach { (k, v) -> put(k, v) } }.toString()
 }

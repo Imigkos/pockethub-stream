@@ -44,11 +44,15 @@ class ThemeDownloads(private val context: Context, private val wallpapers: Wallp
     suspend fun catalog(baseUrl: String, token: String): List<StoreTheme> =
         ThemeCatalog.parse(String(get(baseUrl, token, "/v1/themes", 256 * 1024, 8), Charsets.UTF_8))
 
-    /** Downloaded themes: name to the version that was downloaded (1 for artwork that came from elsewhere). */
+    /** Downloaded themes: name to the version that was downloaded from the store. */
     suspend fun installed(): Map<String, Int> = withContext(Dispatchers.IO) {
         val versions = runCatching { ThemeCatalog.parseVersions(versionsFile.readText()) }.getOrDefault(emptyMap())
-        val present = artwork().filter { it.length() > 0 }.map { it.name }
-        present.associateWith { versions[it] ?: 1 }
+        val files = artwork().filter { it.length() > 0 }
+        val downloaded = ThemeCatalog.downloaded(files.map { it.name }, versions)
+        // Pictures the store didn't download (hand-picked theme artwork from 0.20 to 0.22) are stale: one was how
+        // Wolf School's picture ended up under Seaside Town. Delete them so each theme only ever shows its own.
+        files.filter { it.name !in downloaded }.forEach { it.delete() }
+        downloaded
     }
     suspend fun installedBytes(): Map<String, Long> = withContext(Dispatchers.IO) {
         artwork().associate { it.name to it.length() }

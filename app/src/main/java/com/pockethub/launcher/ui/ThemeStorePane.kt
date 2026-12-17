@@ -36,8 +36,8 @@ import com.pockethub.launcher.data.ThemeStoreState
 
 /*
  * Choose theme: every theme as a card drawn in its own look, and a live preview of the focused one.
- * Image themes keep their pictures on hserver: a card shows hserver's thumbnail, A downloads the picture
- * and applies the theme, X deletes the download again. Built-in themes apply at once.
+ * Picking a card only previews it; the preview's Apply (or Download & apply, for a game theme without its
+ * picture) is what changes the theme. X on a card deletes its downloaded picture.
  */
 
 /** What a theme's card says about its picture. */
@@ -99,6 +99,9 @@ internal fun ThemeStorePane(current: ConsoleTheme, state: ThemeStoreState, previ
     var focusedName by remember { mutableStateOf(current.name) }
     val focused = ConsoleTheme.entries.firstOrNull { it.name == focusedName } ?: current
     var confirming by remember { mutableStateOf<ConsoleTheme?>(null) }
+    // Picking a card only previews it; the preview's own button is the one thing that applies a theme.
+    val applyButton = remember { FocusRequester() }
+    val pick: (ConsoleTheme) -> Unit = { theme -> focusedName = theme.name; runCatching { applyButton.requestFocus() } }
     val imageThemes = ConsoleTheme.entries.filter { it in StoreThemes }
     val builtIn = ConsoleTheme.entries.filter { it !in StoreThemes }
     val downloadedBytes = state.installedBytes.filterKeys { name -> imageThemes.any { it.name == name } }.values.sum()
@@ -115,15 +118,15 @@ internal fun ThemeStorePane(current: ConsoleTheme, state: ThemeStoreState, previ
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             Column(Modifier.weight(0.6f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionLabel("Game themes")
-                ThemeGrid(imageThemes, current, state, previews, focusedName, { focusedName = it.name }, choose, { confirming = it })
+                ThemeGrid(imageThemes, current, state, previews, focusedName, { focusedName = it.name }, pick, { confirming = it })
                 SectionLabel("Built in")
-                ThemeGrid(builtIn, current, state, previews, focusedName, { focusedName = it.name }, choose, { confirming = it })
+                ThemeGrid(builtIn, current, state, previews, focusedName, { focusedName = it.name }, pick, { confirming = it })
                 Spacer(Modifier.height(8.dp))
             }
-            ThemeDetail(focused, focused == current, state, previews[focused.name], choose, { confirming = it },
+            ThemeDetail(focused, focused == current, state, previews[focused.name], choose, { confirming = it }, applyButton,
                 Modifier.weight(0.4f).fillMaxHeight())
         }
-        Text("A applies · game themes download their picture first · X deletes a downloaded picture", style = Console.type.micro, color = p.muted, modifier = Modifier.padding(start = 2.dp))
+        Text("A previews a theme, then Apply (or Download & apply) uses it · X deletes a downloaded picture", style = Console.type.micro, color = p.muted, modifier = Modifier.padding(start = 2.dp))
     }
     confirming?.let { theme ->
         ConsoleAlertDialog(onDismissRequest = { confirming = null },
@@ -142,12 +145,11 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun ThemeGrid(themes: List<ConsoleTheme>, current: ConsoleTheme, state: ThemeStoreState, previews: Map<String, ImageBitmap>, focusedName: String,
-    onFocus: (ConsoleTheme) -> Unit, choose: (ConsoleTheme) -> Unit, delete: (ConsoleTheme) -> Unit) {
+    onFocus: (ConsoleTheme) -> Unit, pick: (ConsoleTheme) -> Unit, delete: (ConsoleTheme) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         themes.forEach { theme ->
             ThemeCard(theme, theme == current, state.art(theme), previews[theme.name], restore = theme == current && focusedName == current.name,
-                // A tap selects the card too, so the preview and its buttons always match the theme that was chosen.
-                onFocus = { onFocus(theme) }, choose = { onFocus(theme); choose(theme) },
+                onFocus = { onFocus(theme) }, choose = { pick(theme) },
                 delete = { if (state.isInstalled(theme) && theme in StoreThemes) delete(theme) })
         }
     }
@@ -166,6 +168,7 @@ private fun ThemeCard(theme: ConsoleTheme, applied: Boolean, art: ArtState, prev
     val focused by interaction.collectIsFocusedAsState()
     val pressed by interaction.collectIsPressedAsState()
     val requester = remember { FocusRequester() }
+    var hadFocus by remember { mutableStateOf(false) }
     val inputMode = LocalInputModeManager.current
     LaunchedEffect(restore) {
         if (restore) { inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }; runCatching { requester.requestFocus() } }
@@ -176,7 +179,9 @@ private fun ThemeCard(theme: ConsoleTheme, applied: Boolean, art: ArtState, prev
         .clip(shape).background(tp.background)
         .border(if (applied) 2.dp else 1.dp, if (applied) Console.palette.secondary else tp.foreground.copy(alpha = if (tp.light) 0.2f else 0.12f), shape)
         .focusRequester(requester)
-        .onFocusChanged { if (it.isFocused) onFocus() }
+        // Only a real gain of focus selects the card. A focused card reports its focus again whenever its modifiers are rebuilt
+        // (every theme change does that), which used to snap the preview back to that card: Apply then applied it instead.
+        .onFocusChanged { state -> if (state.isFocused && !hadFocus) onFocus(); hadFocus = state.isFocused }
         .tileShortcuts(onX = delete)
         .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = choose)) {
         Box(Modifier.fillMaxWidth().height(80.dp)) {
@@ -217,7 +222,7 @@ private fun ArtBadge(art: ArtState, applied: Boolean, modifier: Modifier) {
 /** The focused theme, previewed live in its own look: its picture behind a mock page with a focused tile, plus what makes it itself. */
 @Composable
 private fun ThemeDetail(theme: ConsoleTheme, applied: Boolean, state: ThemeStoreState, preview: ImageBitmap?, choose: (ConsoleTheme) -> Unit,
-    delete: (ConsoleTheme) -> Unit, modifier: Modifier) {
+    delete: (ConsoleTheme) -> Unit, applyButton: FocusRequester, modifier: Modifier) {
     val p = Console.palette
     val target = remember(theme) { look(theme) }
     val art = state.art(theme)
@@ -266,7 +271,7 @@ private fun ThemeDetail(theme: ConsoleTheme, applied: Boolean, state: ThemeStore
                 applied -> "Applied"
                 else -> "Apply"
             }
-            HubButton(label, { choose(theme) }, enabled = art != ArtState.DOWNLOADING && art != ArtState.UNAVAILABLE &&
+            HubButton(label, { choose(theme) }, Modifier.focusRequester(applyButton).testTag("theme-apply:${theme.name}"), enabled = art != ArtState.DOWNLOADING && art != ArtState.UNAVAILABLE &&
                 !(applied && art != ArtState.UPDATE && art != ArtState.AVAILABLE),
                 primary = !applied, icon = if (art == ArtState.AVAILABLE || art == ArtState.UPDATE) ConsoleIcons.Download else ConsoleIcons.Check)
             if (theme in StoreThemes && state.isInstalled(theme)) HubButton("Delete", { delete(theme) }, icon = ConsoleIcons.Trash)
