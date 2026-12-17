@@ -222,7 +222,7 @@ class ConsoleNavigationTest {
         rule.onNodeWithText("Brightness").assertIsFocused()
         rule.onNodeWithTag("settings-pane").assert(hasContentDescription("Brightness", substring = true))
         key(KeyEvent.KEYCODE_BUTTON_R1)
-        rule.onNodeWithText("Theme").assertIsFocused()
+        rule.onNodeWithText("Choose theme").assertIsFocused()
         key(KeyEvent.KEYCODE_BUTTON_L1)
         rule.onNodeWithText("Brightness").assertIsFocused()
         screenshot("settings-sections")
@@ -582,11 +582,19 @@ class ConsoleNavigationTest {
         key(KeyEvent.KEYCODE_BUTTON_START)
         visible("Media volume")
         key(KeyEvent.KEYCODE_BUTTON_R1)
-        visible("Theme")
-        rule.onNodeWithText("Theme").assertIsFocused()
-        key(KeyEvent.KEYCODE_DPAD_RIGHT) // applies in place, no menu
+        visible("Choose theme")
+        rule.onNodeWithText("Choose theme").assertIsFocused()
+        // The theme store is the one place to pick a theme: A opens it on the applied theme, and A on a card applies it.
+        key(KeyEvent.KEYCODE_BUTTON_A)
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("theme-card:MIDNIGHT").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { runCatching { rule.onNodeWithTag("theme-card:MIDNIGHT").assertIsFocused() }.isSuccess }
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.onNodeWithTag("theme-card:GLACIER").assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_A)
         savedTheme(ConsoleTheme.GLACIER)
-        rule.onNodeWithText("Theme").assertIsFocused()
+        screenshot("theme-store-glacier")
+        key(KeyEvent.KEYCODE_BUTTON_B)
+        visible("Navigation sounds")
         rule.onNodeWithText("Navigation sounds").performScrollTo()
         tap("Navigation sounds")
         val soundModel = rule.runOnIdle { ViewModelProvider(rule.activity)[HubViewModel::class.java] }
@@ -597,21 +605,19 @@ class ConsoleNavigationTest {
         screenshot("settings-glacier")
         key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-glacier")
         rule.onNodeWithText("Playnite").assertExists()
-        key(KeyEvent.KEYCODE_BUTTON_START)
-        tap("Appearance")
-        tap("Ember")
-        rule.waitForIdle()
-        savedTheme(ConsoleTheme.EMBER)
-        key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-ember")
-        // The new themes include a light one and a monospace one; both must still navigate.
-        for ((name, theme) in listOf("Paper" to ConsoleTheme.PAPER, "Phosphor" to ConsoleTheme.PHOSPHOR)) {
+        // A light theme and a monospace one, picked by touch; both must still navigate. A game theme with no
+        // picture (no hserver here) must not apply.
+        for ((tag, theme) in listOf("PAPER" to ConsoleTheme.PAPER, "PHOSPHOR" to ConsoleTheme.PHOSPHOR, "NIGHT_CITY" to ConsoleTheme.PHOSPHOR)) {
             key(KeyEvent.KEYCODE_BUTTON_START)
             tap("Appearance")
-            rule.onNodeWithText(name).performScrollTo()
-            tap(name)
+            tap("Choose theme")
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("theme-card:$tag").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("theme-card:$tag").performScrollTo()
+            touch(rule.onNodeWithTag("theme-card:$tag"), 50)
             savedTheme(theme)
-            screenshot("settings-${name.lowercase()}")
-            key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-${name.lowercase()}")
+            screenshot("store-${tag.lowercase()}")
+            key(KeyEvent.KEYCODE_BUTTON_B)
+            key(KeyEvent.KEYCODE_BUTTON_B); screenshot("home-${tag.lowercase()}")
             rule.onNodeWithText("Playnite").assertExists()
         }
         key(KeyEvent.KEYCODE_BUTTON_START)
