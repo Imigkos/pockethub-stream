@@ -226,7 +226,8 @@ fun HubApp(model: HubViewModel) {
         CompositionLocalProvider(LocalAppBadges provides badges) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize()) {
-                ConsoleBackdrop(themeArt ?: wallpaper, config.artworkDimPercent)
+                // A game theme shows only its own picture (or its drawn backdrop), never the custom background.
+                ConsoleBackdrop(if (config.theme in StoreThemes) themeArt else themeArt ?: wallpaper, config.artworkDimPercent)
                 val header = @Composable {
                     StatusBar(page == Page.HOME, { ConsoleClock() }, { BatteryIndicator() }, { overlay = Overlay.Quick }, { openSettings() },
                         update.release != null, notifications = unread, onNotifications = { overlay = Overlay.Notifications })

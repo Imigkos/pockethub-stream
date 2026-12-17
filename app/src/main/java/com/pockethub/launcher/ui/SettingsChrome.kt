@@ -1,8 +1,6 @@
 package com.pockethub.launcher.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -25,7 +23,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.pockethub.launcher.data.ConsoleTheme
 
 /** What the focused settings row tells the description pane. */
 internal data class SettingsInfo(val label: String, val detail: String, val value: String?, val adjustable: Boolean)
@@ -132,41 +129,6 @@ internal fun SettingsHeading(text: String, modifier: Modifier = Modifier) {
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(text, style = Console.type.label.copy(fontSize = 13.sp), color = p.secondary, maxLines = 1)
         Box(Modifier.weight(1f).height(1.dp).background(p.hairline))
-    }
-}
-
-/**
- * Every theme as a small card drawn in its own colours, corners and typeface, with a slice of its backdrop and
- * a focused tile in its accent. For touch: the controller steps themes with left / right on the Theme row.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ThemeSwatches(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ConsoleTheme.entries.forEach { theme -> ThemeSwatch(theme, theme == current) { choose(theme) } }
-    }
-}
-
-@Composable
-private fun ThemeSwatch(theme: ConsoleTheme, chosen: Boolean, choose: () -> Unit) {
-    val look = remember(theme) { look(theme) }
-    val p = look.palette
-    val shapes = remember(look.corners) { consoleShapes(look.corners) }
-    val type = remember(look.voice) { consoleType(look.voice) }
-    val shape = shapes.small
-    val frame = if (chosen) Console.palette.accent else p.foreground.copy(alpha = if (p.light) 0.22f else 0.14f)
-    Column(Modifier.width(88.dp).clip(shape).background(p.background).border(if (chosen) 2.dp else 1.dp, frame, shape)
-        .focusProperties { canFocus = false }.clickable(role = Role.Button, onClick = choose).semantics { selected = chosen }) {
-        Box(Modifier.fillMaxWidth().height(28.dp)) {
-            Canvas(Modifier.matchParentSize()) { drawBackdrop(p) }
-            Row(Modifier.align(Alignment.CenterStart).padding(horizontal = 7.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(18.dp, 13.dp).clip(shapes.xs).background(p.surface).border(1.5.dp, p.accent, shapes.xs))
-                Box(Modifier.size(11.dp, 13.dp).clip(shapes.xs).background(p.secondary))
-            }
-        }
-        Text(theme.title, style = type.caption.copy(fontSize = 11.sp, lineHeight = 14.sp), color = p.foreground, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
     }
 }
 

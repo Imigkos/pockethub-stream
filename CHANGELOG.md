@@ -4,6 +4,15 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.23
+
+### Changed
+- **Choose theme is the only theme picker.** Settings › Appearance opens on it; the old Theme row and the Theme artwork rows are gone. Built-in themes apply at once from the store.
+- **Pictures are locked to their theme.** A game theme only applies with its own picture (it downloads first) and never shows your background artwork; built-in themes never show a game picture. Deleting the applied theme's picture switches to Midnight.
+
+### Fixed
+- **Tapping a theme card picked the wrong theme.** Tapping now selects the card too, so the preview and its Download & apply button match the theme you tapped instead of the one the cursor was on.
+
 ## PocketHub Stream 0.22
 
 ### Added

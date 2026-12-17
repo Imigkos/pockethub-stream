@@ -43,7 +43,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.pockethub.core.ArtEntry
 import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
-import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.StreamField
@@ -107,7 +106,6 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val background by model.wallpaper.collectAsStateWithLifecycle()
     val wallpaperBusy by model.wallpaperBusy.collectAsStateWithLifecycle()
     val themeArt by model.themeArt.collectAsStateWithLifecycle()
-    val themeArtPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importThemeArt) }
     val update by model.update.collectAsStateWithLifecycle()
     val status by model.pcStatus.collectAsStateWithLifecycle()
     val route by model.resolvedLocation.collectAsStateWithLifecycle()
@@ -234,26 +232,19 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("All Android settings", "Everything else Android keeps to itself", { model.action { model.external.androidSettings() } }, icon = ConsoleIcons.Settings)
                         }
                         SettingsCategory.APPEARANCE -> {
-                            ThemeSetting(config.theme, { theme -> model.preferences { it.copy(theme = theme) } }, Modifier.focusRequester(contentFocus))
-                            SettingsAction("Choose theme", "Browse every theme with a live preview. Game themes download their artwork from hserver.",
-                                { advanced = "Themes" }, value = if (config.theme in StoreThemes) config.theme.title else null, icon = ConsoleIcons.Palette)
+                            SettingsAction("Choose theme", "Every theme with a live preview. Game themes download their picture from hserver.",
+                                { advanced = "Themes" }, Modifier.focusRequester(contentFocus), value = config.theme.title, icon = ConsoleIcons.Palette)
                             SettingsAction("Arrange pinned apps", "Choose the order of the Pinned shelf", { dialog = SettingsDialog.ARRANGE_PINS }, enabled = pinnedApps.isNotEmpty(), icon = ConsoleIcons.Reorder)
                             SettingsAction("Hidden apps", "Restore apps hidden from the console library", { dialog = SettingsDialog.HIDDEN_APPS }, value = hiddenApps.size.toString(), icon = ConsoleIcons.Hidden)
-                            SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper,
-                                enabled = !wallpaperBusy, value = if (background == null) "Default" else "Custom", icon = ConsoleIcons.Layers)
+                            SettingsAction("Background artwork", when {
+                                    wallpaperBusy -> "Updating background…"
+                                    config.theme in StoreThemes -> "${config.theme.title} always shows its own picture; this is for the built-in themes"
+                                    else -> "Choose a photo or illustration from this device"
+                                }, onWallpaper, enabled = !wallpaperBusy, value = if (background == null) "Default" else "Custom", icon = ConsoleIcons.Layers)
                             SettingsAction("Artwork dimming", if (background == null && themeArt == null) "Choose background artwork first" else "Darkens your artwork so text stays readable.",
                                 {}, value = "${config.artworkDimPercent}%", enabled = (background != null || themeArt != null) && !wallpaperBusy,
                                 onAdjust = model::adjustArtworkDimming, level = config.artworkDimPercent, icon = ConsoleIcons.Brightness)
                             SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null, icon = ConsoleIcons.Refresh)
-                            SettingsAction("Theme artwork", when {
-                                    wallpaperBusy -> "Updating background…"
-                                    themeArt != null -> "${config.theme.title} shows this picture. Choose another to replace it."
-                                    look(config.theme).wantsArtwork -> "${config.theme.title} is made for a picture: download it in Choose theme, or pick your own"
-                                    else -> "A picture only ${config.theme.title} uses, in place of the background above"
-                                }, { themeArtPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
-                                enabled = !wallpaperBusy, value = if (themeArt == null) "None" else "Set", icon = ConsoleIcons.Layers)
-                            if (themeArt != null) SettingsAction("Remove theme artwork", "Back to ${if (background == null) "the drawn backdrop" else "your background artwork"}",
-                                model::clearThemeArt, enabled = !wallpaperBusy, icon = ConsoleIcons.Refresh)
                             ToggleSetting("Reduced motion", "Quiet transitions and a still background.", config.reducedMotion, icon = ConsoleIcons.Layers) { on -> model.preferences { it.copy(reducedMotion = on) } }
                             ToggleSetting("Navigation sounds", "Subtle focus sounds. Uses media volume.", config.navigationSounds, icon = ConsoleIcons.Volume) { on -> model.preferences { it.copy(navigationSounds = on) } }
                         }
@@ -448,15 +439,6 @@ private fun SettingsStatus(text: String, warning: Boolean = false) {
  * console is the live preview while you choose. The swatches beneath are for touch and show each
  * theme's background, focus and selection colours in its own typeface.
  */
-@Composable
-private fun ThemeSetting(current: ConsoleTheme, choose: (ConsoleTheme) -> Unit, modifier: Modifier) {
-    val themes = ConsoleTheme.entries
-    fun step(by: Int) = choose(themes[Math.floorMod(current.ordinal + by, themes.size)])
-    SettingsAction("Theme", "${current.tagline} ◀▶ browses all ${themes.size} themes; each applies right away.",
-        { step(1) }, modifier, value = current.title, onAdjust = ::step, icon = ConsoleIcons.Palette) {
-        ThemeSwatches(current, choose)
-    }
-}
 
 /** Waits up to ten seconds for one controller button. B cancels; A and the D-pad stay for navigating. */
 @Composable

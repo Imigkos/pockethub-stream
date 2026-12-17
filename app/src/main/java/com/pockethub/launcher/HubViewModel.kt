@@ -70,6 +70,7 @@ import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.WallpaperStore
 import com.pockethub.launcher.platform.ThemeDownloads
 import com.pockethub.launcher.ui.title
+import com.pockethub.launcher.ui.StoreThemes
 import com.pockethub.launcher.data.ThemeStoreState
 import com.pockethub.launcher.data.StoreTheme
 import com.pockethub.launcher.platform.NotificationFeed
@@ -512,15 +513,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) { wallpaperStore.clear() }
         mutableWallpaper.value = null
     }
-    fun importThemeArt(uri: Uri) = artwork {
-        val theme = settings.value.theme
-        val image = wallpaperStore.importTheme(theme.name, uri)
-        if (settings.value.theme == theme) { mutableThemeArt.value = image; themeArtFor = theme }
-    }
-    fun clearThemeArt() = artwork {
-        withContext(Dispatchers.IO) { wallpaperStore.clearTheme(settings.value.theme.name) }
-        mutableThemeArt.value = null
-    }
     // Theme store.
     /** Reads what is downloaded, then the catalog and previews from hserver. Offline, downloaded themes still show. */
     fun openThemeStore() {
@@ -549,17 +541,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         mutableThemeStore.value = mutableThemeStore.value.copy(installed = installed, installedBytes = bytes)
     }
     /**
-     * Applies [theme]. An image theme that is not downloaded yet (or has a newer picture on hserver) downloads first,
-     * then applies; if hserver can't be reached it still applies, over its drawn backdrop.
+     * Applies [theme]. A game theme only ever applies with its own picture: if it isn't downloaded (or hserver has a
+     * newer one) it downloads first and applies once the picture is saved; with no picture and hserver out of reach
+     * it is not applied at all.
      */
     fun chooseTheme(theme: ConsoleTheme) {
+        if (theme !in StoreThemes) { preferences { it.copy(theme = theme) }; return }
         val store = mutableThemeStore.value
         val entry = store.entry(theme)
-        if (entry == null || (store.isInstalled(theme) && !store.hasUpdate(theme)) || store.downloading != null) {
-            preferences { it.copy(theme = theme) }
-            return
+        when {
+            store.downloading != null -> inform("Wait for ${store.catalog.firstOrNull { it.id == store.downloading }?.name ?: "the download"} to finish")
+            store.isInstalled(theme) && (entry == null || !store.hasUpdate(theme)) -> preferences { it.copy(theme = theme) }
+            entry != null -> downloadTheme(entry, apply = true)
+            store.loading -> inform("Checking hserver's theme store, try again in a moment")
+            else -> inform("${theme.title} needs its picture from hserver's theme store, which can't be reached. Check Settings > Advanced > Home server.")
         }
-        downloadTheme(entry, apply = true)
     }
     fun downloadTheme(entry: StoreTheme, apply: Boolean = false) {
         if (mutableThemeStore.value.downloading != null) return
@@ -583,6 +579,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Deletes a downloaded theme's picture to free space; the theme keeps working over its drawn backdrop. */
     fun removeTheme(theme: ConsoleTheme) = artwork {
         themeDownloads.remove(theme.name)
+        // A game theme never runs without its picture, so deleting the applied one goes back to the default theme.
+        if (settings.value.theme == theme) preferences { it.copy(theme = ConsoleTheme.MIDNIGHT) }
         if (settings.value.theme == theme) mutableThemeArt.value = null
         if (themeArtFor == theme) themeArtFor = null
         refreshInstalledThemes()
@@ -591,7 +589,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun loadThemeArt(theme: ConsoleTheme) {
         if (themeArtFor == theme && mutableThemeArt.value != null) return
-        mutableThemeArt.value = wallpaperStore.loadTheme(theme.name)
+        // Pictures are locked to game themes: built-in themes never show one, whatever an older version saved.
+        mutableThemeArt.value = if (theme in StoreThemes) wallpaperStore.loadTheme(theme.name) else null
         themeArtFor = theme
     }
     /** Artwork changes run one at a time, in order, so a clear always wins over an import started before it. */

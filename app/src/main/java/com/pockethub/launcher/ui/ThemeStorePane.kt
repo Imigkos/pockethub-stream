@@ -123,14 +123,15 @@ internal fun ThemeStorePane(current: ConsoleTheme, state: ThemeStoreState, previ
             ThemeDetail(focused, focused == current, state, previews[focused.name], choose, { confirming = it },
                 Modifier.weight(0.4f).fillMaxHeight())
         }
-        Text("A applies · X deletes a downloaded picture", style = Console.type.micro, color = p.muted, modifier = Modifier.padding(start = 2.dp))
+        Text("A applies · game themes download their picture first · X deletes a downloaded picture", style = Console.type.micro, color = p.muted, modifier = Modifier.padding(start = 2.dp))
     }
     confirming?.let { theme ->
         ConsoleAlertDialog(onDismissRequest = { confirming = null },
             confirmButton = { DialogButton({ confirming = null; delete(theme) }) { Text("Delete") } },
             dismissButton = { DialogButton({ confirming = null }) { Text("Keep") } },
             title = { Text("Delete ${theme.title}'s artwork?") },
-            text = { Text("Frees ${Bytes.format(state.installedBytes[theme.name] ?: 0)}. The theme stays and shows its drawn backdrop; choose it again to download the picture.") })
+            text = { Text("Frees ${Bytes.format(state.installedBytes[theme.name] ?: 0)}. Choose the theme again to download it." +
+                if (theme == current) " PocketHub switches to Midnight meanwhile." else "") })
     }
 }
 
@@ -145,7 +146,8 @@ private fun ThemeGrid(themes: List<ConsoleTheme>, current: ConsoleTheme, state: 
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         themes.forEach { theme ->
             ThemeCard(theme, theme == current, state.art(theme), previews[theme.name], restore = theme == current && focusedName == current.name,
-                onFocus = { onFocus(theme) }, choose = { choose(theme) },
+                // A tap selects the card too, so the preview and its buttons always match the theme that was chosen.
+                onFocus = { onFocus(theme) }, choose = { onFocus(theme); choose(theme) },
                 delete = { if (state.isInstalled(theme) && theme in StoreThemes) delete(theme) })
         }
     }
@@ -255,7 +257,7 @@ private fun ThemeDetail(theme: ConsoleTheme, applied: Boolean, state: ThemeStore
             ArtState.DOWNLOADED -> "Picture downloaded (${Bytes.format(state.installedBytes[theme.name] ?: 0)})."
             ArtState.UPDATE -> "hserver has a new picture for this theme. A downloads it."
             ArtState.DOWNLOADING -> "Downloading its picture from hserver…"
-            ArtState.UNAVAILABLE -> "Its picture is on hserver, which can't be reached now. It still works over its drawn backdrop."
+            ArtState.UNAVAILABLE -> "Its picture is on hserver's theme store, which can't be reached now. It applies once the picture is downloaded."
         }, style = Console.type.caption, color = p.muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = when {
@@ -264,7 +266,8 @@ private fun ThemeDetail(theme: ConsoleTheme, applied: Boolean, state: ThemeStore
                 applied -> "Applied"
                 else -> "Apply"
             }
-            HubButton(label, { choose(theme) }, enabled = art != ArtState.DOWNLOADING && !(applied && art != ArtState.UPDATE && art != ArtState.AVAILABLE),
+            HubButton(label, { choose(theme) }, enabled = art != ArtState.DOWNLOADING && art != ArtState.UNAVAILABLE &&
+                !(applied && art != ArtState.UPDATE && art != ArtState.AVAILABLE),
                 primary = !applied, icon = if (art == ArtState.AVAILABLE || art == ArtState.UPDATE) ConsoleIcons.Download else ConsoleIcons.Check)
             if (theme in StoreThemes && state.isInstalled(theme)) HubButton("Delete", { delete(theme) }, icon = ConsoleIcons.Trash)
         }
