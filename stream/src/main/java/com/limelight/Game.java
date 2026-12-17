@@ -1016,6 +1016,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     if (u.start(target)) {
                         upscaler = u;
                         target = u.getInputSurface();
+                        decoderRenderer.setUpscaleStatus(u::status);
+                    } else {
+                        decoderRenderer.setUpscaleStatus(() -> "Upscale: GPU unavailable, not upscaling");
                     }
                 }
                 decoderRenderer.setRenderTarget(target);

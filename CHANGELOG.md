@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.26
+
+### Added
+- **Upscale shows in Stream stats.** With Stream stats on, the stats line says "SGSR 1280x720→1920x1080" while upscaling, or that it fell back (bilinear, or GPU unavailable).
+
 ## PocketHub Stream 0.25
 
 ### Added

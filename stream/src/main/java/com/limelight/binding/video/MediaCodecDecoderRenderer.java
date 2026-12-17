@@ -382,6 +382,12 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return decoderInfo;
     }
 
+    /** PocketHub: what the SGSR upscaler is doing, for the stats overlay; null when Upscale is off. */
+    private volatile java.util.function.Supplier<String> upscaleStatus;
+    public void setUpscaleStatus(java.util.function.Supplier<String> status) {
+        this.upscaleStatus = status;
+    }
+
     public void setRenderTarget(Surface renderTarget) {
         this.renderTarget = renderTarget;
     }
@@ -1835,6 +1841,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     int netLatency = (int)(rttInfo >> 32);
                     float lossPercent = lastTwo.totalFrames > 0 ? (float)lastTwo.framesLost / lastTwo.totalFrames * 100 : 0;
                     sb.append(String.format(java.util.Locale.US, "%.0f fps", fps.totalFps));
+                    java.util.function.Supplier<String> upscale = upscaleStatus;
+                    if (upscale != null) sb.append("  ·  ").append(upscale.get());
                     sb.append(String.format(java.util.Locale.US, "  ·  %d ms net", netLatency));
                     sb.append(String.format(java.util.Locale.US, "  ·  %.1f ms decode", decodeTimeMs));
                     if(TrafficStatsHelper.getPackageRxBytes(Process.myUid()) != TrafficStats.UNSUPPORTED){
@@ -1852,6 +1860,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 }else{
                     sb.append(context.getString(R.string.perf_overlay_streamdetails, initialWidth + "x" + initialHeight, fps.totalFps));
                     sb.append('\n');
+                    if (upscaleStatus != null) sb.append(upscaleStatus.get()).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_decoder, decoder)).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_incomingfps, fps.receivedFps)).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_renderingfps, fps.renderedFps)).append('\n');
