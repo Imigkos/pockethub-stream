@@ -45,6 +45,16 @@ class StreamPresetsTest {
         assertTrue(StreamProfiles.decode("not json").isEmpty())
     }
 
+    @Test fun gameButtonSwapsShareTheProfilesJson() {
+        val preset = mapOf(StreamProfiles.key(PlayLocation.HOME, "hades") to StreamPreset("1280x720", 60, 20))
+        val flips = mapOf(StreamProfiles.flipKey("mario") to true, StreamProfiles.flipKey("hades") to false)
+        val raw = StreamProfiles.encode(preset, flips)
+        assertEquals(preset, StreamProfiles.decode(raw))
+        assertEquals(flips, StreamProfiles.decodeFlips(raw))
+        assertTrue(StreamProfiles.decodeFlips(StreamProfiles.encode(preset)).isEmpty())
+        assertTrue(StreamProfiles.decodeFlips("not json").isEmpty())
+    }
+
     @Test fun quickStepsUseTheSettingsChoices() {
         val s = HubSettings(streamCustomBitrate = 35)
         val p = StreamPreset("native", 60, 150)

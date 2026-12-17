@@ -390,7 +390,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     SettingsAction("Quick menu button", "A: press the controller button that should open the menu during a stream. ◀▶ turns it off. Swiping on the screen still works.",
         { capturing = true }, value = StreamQuality.keyLabel(config.streamMenuKey), onAdjust = { set { it.copy(streamMenuKey = 0) } }, icon = ConsoleIcons.Gamepad)
     if (capturing) ButtonCaptureDialog(onDismiss = { capturing = false }) { code -> capturing = false; set { it.copy(streamMenuKey = code) } }
-    ToggleSetting("Swap A/B and X/Y", "For games that expect Nintendo-style buttons.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
+    ToggleSetting("Swap A/B and X/Y", "Default for every game. A game's page can swap it for that game alone.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
 }
 

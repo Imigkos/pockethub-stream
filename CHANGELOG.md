@@ -1,8 +1,13 @@
 # Changelog
 
-Versions are `MAJOR.MINOR.BUILD`. The release series (`0.19`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
+Versions are `MAJOR.MINOR.BUILD`. The release series (`0.20`) is `RELEASE_SERIES` in `.github/workflows/android.yml`; the build number is the release run's number, and the version code is `run × 100 + attempt`, so every release installs over the last one. Releases are published by hand from GitHub Actions ([Updates](docs/UPDATES.md#publishing-a-release)); the handheld shows the merged PRs' notes under Settings > Updates.
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
+
+## PocketHub Stream 0.20
+
+### Added
+- **A/B X/Y swap per game.** A PC game's page now has a button-layout chip under the stream settings: press it to swap A/B and X/Y for that game alone (for Nintendo-layout games), at home and away. Settings › Stream › Swap A/B and X/Y stays the default for every other game, and pressing the chip back to match it makes the game follow Settings again.
 
 ## PocketHub Stream 0.19
 
