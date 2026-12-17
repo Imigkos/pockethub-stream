@@ -115,6 +115,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
     /** Per-game stream values from a game's quick settings, by route. */
     val streamProfiles = repository.streamProfiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+    val streamFlips = repository.streamFlips.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     val deviceControls = DeviceControls(application)
@@ -326,6 +327,17 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val location = config.presetLocation(route.location.value)
         val (current, _) = streamFor(config, streamProfiles.value, route.location.value, pcGame.apolloUuid, pcGame.name)
         repository.setStreamProfile(StreamProfiles.key(location, StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), StreamProfiles.step(current, field, by, config))
+    }
+    /** Whether [appName]'s stream swaps A/B and X/Y: its own choice, else the Settings row. The flag says whether it is the game's own. */
+    fun flipFor(config: HubSettings, flips: Map<String, Boolean>, appUuid: String?, appName: String): Pair<Boolean, Boolean> {
+        val own = flips[StreamProfiles.flipKey(StreamProfiles.gameKey(appUuid, appName))]
+        return (own ?: config.streamFlipButtons) to (own != null)
+    }
+    /** Turns the A/B X/Y swap over for one game; matching the Settings row again forgets the game's own choice. */
+    fun toggleGameFlip(pcGame: PcGame) = launchCatching("Could not save the game's button layout") {
+        val config = settings.value
+        val next = !flipFor(config, streamFlips.value, pcGame.apolloUuid, pcGame.name).first
+        repository.setStreamFlip(StreamProfiles.flipKey(StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), next.takeIf { it != config.streamFlipButtons })
     }
     /** Forgets the game's own values on the route in use, so it follows the preset again. */
     fun resetGameStream(pcGame: PcGame) = launchCatching("Could not reset the game's stream settings") {
@@ -678,7 +690,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
         val found = route.location.value ?: profile.location
         val preset = streamFor(config, streamProfiles.value, found, target.appUuid, target.appName).first
-        BuiltInStream.applyQuality(app, config, preset)
+        BuiltInStream.applyQuality(app, config, preset, flipFor(config, streamFlips.value, target.appUuid, target.appName).first)
         // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
         val shownTitle = card?.title ?: entry.title
         if (!target.appName.equals("Desktop", ignoreCase = true)) BuiltInStream.streamSize(app, preset)?.let { size ->

@@ -107,6 +107,7 @@ fun HubApp(model: HubViewModel) {
         val update by model.update.collectAsStateWithLifecycle()
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
         val streamProfiles by model.streamProfiles.collectAsStateWithLifecycle()
+        val streamFlips by model.streamFlips.collectAsStateWithLifecycle()
         val playRecords by model.playRecords.collectAsStateWithLifecycle()
         val whatsNew by model.whatsNew.collectAsStateWithLifecycle()
         val launching by model.launching.collectAsStateWithLifecycle()
@@ -284,8 +285,9 @@ fun HubApp(model: HubViewModel) {
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
                                     model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header, plays = playRecords) { pcGame ->
                                     val (preset, own) = model.streamFor(config, streamProfiles, route, pcGame.apolloUuid, pcGame.name)
+                                    val (flip, ownFlip) = model.flipFor(config, streamFlips, pcGame.apolloUuid, pcGame.name)
                                     StreamQuickSettings(config.presetLocation(route), preset, own, { field -> model.stepGameStream(pcGame, field, 1) },
-                                        { model.resetGameStream(pcGame) })
+                                        { model.resetGameStream(pcGame) }, flip = flip, ownFlip = ownFlip, toggleFlip = { model.toggleGameFlip(pcGame) })
                                 }
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {

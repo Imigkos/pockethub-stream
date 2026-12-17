@@ -200,7 +200,7 @@ class BuiltInStream(private val context: Context) : PcHost {
          * Copies PocketHub's stream rows into the built-in client's preferences before each stream, with [preset]'s
          * resolution, frame rate and bitrate (the route's preset, or the game's own values).
          */
-        fun applyQuality(context: Context, settings: HubSettings, preset: StreamPreset) {
+        fun applyQuality(context: Context, settings: HubSettings, preset: StreamPreset, flipButtons: Boolean = settings.streamFlipButtons) {
             val (resolution, fps) = resolutionAndFps(context, preset)
             streamPreferences(context).edit()
                 .putString("list_resolution", resolution)
@@ -223,7 +223,7 @@ class BuiltInStream(private val context: Context) : PcHost {
                 .putBoolean("checkbox_use_virtual_display", true)
                 .putBoolean("checkbox_enable_rumble", true)
                 .putBoolean("checkbox_gamepad_motion_sensors", true)
-                .putBoolean("checkbox_flip_face_buttons", settings.streamFlipButtons)
+                .putBoolean("checkbox_flip_face_buttons", flipButtons)
                 .apply()
         }
 

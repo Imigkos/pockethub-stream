@@ -21,6 +21,7 @@ enum class StreamField { RESOLUTION, FPS, BITRATE }
  */
 object StreamProfiles {
     private const val MAX = 400
+    private const val FLIP = "FLIP|"
 
     /** The game's key: Apollo's app UUID when known, else its name (Desktop has no UUID). */
     fun gameKey(appUuid: String?, appName: String): String = (appUuid?.takeIf { it.isNotBlank() } ?: appName).trim().lowercase()
@@ -35,8 +36,21 @@ object StreamProfiles {
         }.toMap()
     }.getOrDefault(emptyMap())
 
-    fun encode(profiles: Map<String, StreamPreset>): String = JSONObject().apply {
+    /** The A/B X/Y swap key of [game]: one per game, the same at home and away. */
+    fun flipKey(game: String) = "$FLIP$game"
+
+    /** Per-game A/B X/Y swap choices kept in the same JSON, keyed by [flipKey]; a game without one follows Settings. */
+    fun decodeFlips(raw: String?): Map<String, Boolean> = runCatching {
+        if (raw.isNullOrBlank()) return emptyMap()
+        val json = JSONObject(raw)
+        json.keys().asSequence().filter { it.startsWith(FLIP) }.mapNotNull { key ->
+            json.optJSONObject(key)?.takeIf { it.has("x") }?.let { key to it.optBoolean("x") }
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    fun encode(profiles: Map<String, StreamPreset>, flips: Map<String, Boolean> = emptyMap()): String = JSONObject().apply {
         profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps)) }
+        flips.entries.toList().takeLast(MAX).forEach { (key, on) -> put(key, JSONObject().put("x", on)) }
     }.toString()
 
     /** [preset] with [field] stepped by [by] through the same choices as the Settings rows. */

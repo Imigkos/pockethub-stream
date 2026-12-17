@@ -49,7 +49,18 @@ class SettingsRepository(context: Context) {
             val all = StreamProfiles.decode(prefs[profilesKey]).toMutableMap()
             all.remove(key)
             if (preset != null) { require(preset.valid()) { "Unsupported stream values" }; all[key] = preset }
-            prefs[profilesKey] = StreamProfiles.encode(all)
+            prefs[profilesKey] = StreamProfiles.encode(all, StreamProfiles.decodeFlips(prefs[profilesKey]))
+        }
+    }
+    /** Per-game A/B X/Y swap choices, keyed by [StreamProfiles.flipKey]. */
+    val streamFlips = store.data.map { StreamProfiles.decodeFlips(it[profilesKey]) }
+    /** Saves one game's A/B X/Y swap choice, or forgets it (the game follows Settings again) when [on] is null. */
+    suspend fun setStreamFlip(key: String, on: Boolean?) {
+        store.edit { prefs ->
+            val flips = StreamProfiles.decodeFlips(prefs[profilesKey]).toMutableMap()
+            flips.remove(key)
+            if (on != null) flips[key] = on
+            prefs[profilesKey] = StreamProfiles.encode(StreamProfiles.decode(prefs[profilesKey]), flips)
         }
     }
     suspend fun setLibraryShelf(shelf: AppShelf) { store.edit { it[shelfKey] = shelf.name } }
