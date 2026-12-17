@@ -369,10 +369,13 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
             StreamPresetMode.REMOTE -> "Always Remote"
         }, onAdjust = mode, icon = ConsoleIcons.Route)
     SettingsHeading("Home Wi-Fi preset")
-    SettingsAction("Resolution", "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
-        { resolution(1) }, value = if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
+    SettingsAction("Resolution", if (config.streamUpscale) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
+            else "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
+        { resolution(1) }, value = if (config.streamUpscale) "720p · Upscaled"
+            else if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
-            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, icon = ConsoleIcons.Pc)
+            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, enabled = !config.streamUpscale, icon = ConsoleIcons.Pc)
+    ToggleSetting("Upscale", UPSCALE_DETAIL, config.streamUpscale, icon = ConsoleIcons.Sliders) { on -> set { it.copy(streamUpscale = on) } }
     TextSetting("Custom resolution", config.streamCustomResolution,
         { text -> model.action { val value = StreamQuality.parseResolution(text)
             set { it.copy(streamResolution = value, streamCustomResolution = if (value == StreamQuality.NATIVE) it.streamCustomResolution else value) } } },
@@ -399,6 +402,8 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
 }
 
+private const val UPSCALE_DETAIL = "Streams at 720p and sharpens it to this screen with Snapdragon Game Super Resolution. Eases the PC and the network; frame rate and bitrate stay yours."
+
 /** The Remote (Tailscale) preset's rows; the custom resolution and bitrate typed above are choices here too. */
 @Composable
 private fun RemotePresetSettings(config: HubSettings, nativeSize: String?, nativeFps: Int?, set: ((HubSettings) -> HubSettings) -> Unit) {
@@ -407,9 +412,12 @@ private fun RemotePresetSettings(config: HubSettings, nativeSize: String?, nativ
     }
     val remote = config.preset(PlayLocation.REMOTE)
     SettingsHeading("Remote preset")
-    SettingsAction("Remote resolution", "Used over Tailscale. 720p keeps a mobile or hotel connection smooth.", { change(StreamField.RESOLUTION)(1) },
-        value = if (remote.resolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize" else StreamQuality.resolutionLabel(remote.resolution),
-        onAdjust = change(StreamField.RESOLUTION), icon = ConsoleIcons.Pc)
+    SettingsAction("Remote resolution", if (remote.upscale) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
+            else "Used over Tailscale. 720p keeps a mobile or hotel connection smooth.", { change(StreamField.RESOLUTION)(1) },
+        value = if (remote.upscale) remote.resolutionLabel()
+            else if (remote.resolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize" else StreamQuality.resolutionLabel(remote.resolution),
+        onAdjust = change(StreamField.RESOLUTION), enabled = !remote.upscale, icon = ConsoleIcons.Pc)
+    ToggleSetting("Remote upscale", UPSCALE_DETAIL, remote.upscale, icon = ConsoleIcons.Sliders) { on -> set { s -> s.withPreset(PlayLocation.REMOTE, s.preset(PlayLocation.REMOTE).copy(upscale = on)) } }
     SettingsAction("Remote frame rate", "Used over Tailscale.", { change(StreamField.FPS)(1) },
         value = if (remote.fps == 0 && nativeFps != null) "Native · $nativeFps fps" else StreamQuality.fpsLabel(remote.fps),
         onAdjust = change(StreamField.FPS), icon = ConsoleIcons.Bolt)

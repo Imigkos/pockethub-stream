@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.25
+
+### Added
+- **Upscale (SGSR).** A new On/Off row in each stream preset (Home Wi-Fi and Remote) and an Upscale chip in a game's quick settings. With it on, the PC streams at 720p and the handheld sharpens it to the full screen on the GPU with Qualcomm's Snapdragon Game Super Resolution. Resolution is locked at 720p while it's on; frame rate and bitrate stay adjustable. Off by default. If the GPU path can't start, the stream plays normally without it.
+
 ## PocketHub Stream 0.24
 
 ### Fixed

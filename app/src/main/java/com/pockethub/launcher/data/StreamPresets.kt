@@ -2,18 +2,29 @@ package com.pockethub.launcher.data
 
 import org.json.JSONObject
 
-/** The three stream values that change with the network or the game: resolution, frame rate and bitrate. */
-data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int) {
+/**
+ * The stream values that change with the network or the game: resolution, frame rate, bitrate and [upscale].
+ * With [upscale] on the PC streams at [UPSCALE_RESOLUTION] and the handheld upscales it with SGSR; the chosen
+ * [resolution] is kept for when it is turned off again.
+ */
+data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int, val upscale: Boolean = false) {
     fun valid() = StreamQuality.validResolution(resolution) && fps in StreamQuality.FRAME_RATES && StreamQuality.validBitrate(bitrateMbps)
+    /** The resolution the PC streams at: 720p while upscaling. */
+    fun streamResolution() = if (upscale) UPSCALE_RESOLUTION else resolution
     /** Short words for a chip or a line, such as "720p · 60 fps · 10 Mbps". */
-    fun label() = listOf(StreamQuality.resolutionLabel(resolution), StreamQuality.fpsLabel(fps), StreamQuality.bitrateLabel(bitrateMbps)).joinToString(" · ")
+    fun label() = listOf(resolutionLabel(), StreamQuality.fpsLabel(fps), StreamQuality.bitrateLabel(bitrateMbps)).joinToString(" · ")
+    fun resolutionLabel() = if (upscale) "720p · Upscaled" else StreamQuality.resolutionLabel(resolution)
+    companion object {
+        /** Upscaling streams at this size, so Apollo's virtual display renders at 720p on the PC too. */
+        const val UPSCALE_RESOLUTION = "1280x720"
+    }
 }
 
 /** Which preset a stream uses: the one for the network the PC was found on, or always one of them. */
 enum class StreamPresetMode { AUTO, HOME, REMOTE }
 
 /** A quick-settings value on a game's page. */
-enum class StreamField { RESOLUTION, FPS, BITRATE }
+enum class StreamField { RESOLUTION, FPS, BITRATE, UPSCALE }
 
 /**
  * Per-game stream values, kept separately for home and remote so a game tuned for Wi-Fi at home doesn't
@@ -32,7 +43,7 @@ object StreamProfiles {
         val json = JSONObject(raw)
         json.keys().asSequence().mapNotNull { key ->
             val o = json.optJSONObject(key) ?: return@mapNotNull null
-            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1)).takeIf { it.valid() }?.let { key to it }
+            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1), o.optBoolean("u", false)).takeIf { it.valid() }?.let { key to it }
         }.toMap()
     }.getOrDefault(emptyMap())
 
@@ -49,13 +60,14 @@ object StreamProfiles {
     }.getOrDefault(emptyMap())
 
     fun encode(profiles: Map<String, StreamPreset>, flips: Map<String, Boolean> = emptyMap()): String = JSONObject().apply {
-        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps)) }
+        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps).apply { if (p.upscale) put("u", true) }) }
         flips.entries.toList().takeLast(MAX).forEach { (key, on) -> put(key, JSONObject().put("x", on)) }
     }.toString()
 
-    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows. */
+    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows; resolution is locked while upscaling. */
     fun step(preset: StreamPreset, field: StreamField, by: Int, settings: HubSettings): StreamPreset = when (field) {
-        StreamField.RESOLUTION -> preset.copy(resolution = StreamQuality.step(StreamQuality.resolutionChoices(settings.streamCustomResolution), preset.resolution, by))
+        StreamField.UPSCALE -> preset.copy(upscale = !preset.upscale)
+        StreamField.RESOLUTION -> if (preset.upscale) preset else preset.copy(resolution = StreamQuality.step(StreamQuality.resolutionChoices(settings.streamCustomResolution), preset.resolution, by))
         StreamField.FPS -> preset.copy(fps = StreamQuality.step(StreamQuality.FRAME_RATES, preset.fps, by))
         StreamField.BITRATE -> preset.copy(bitrateMbps = StreamQuality.step(StreamQuality.bitrateChoices(settings.streamCustomBitrate), preset.bitrateMbps, by))
     }

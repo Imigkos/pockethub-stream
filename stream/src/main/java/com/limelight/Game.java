@@ -386,6 +386,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
     /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
     public static final String PREF_MENU_KEY = "pockethub_menu_key";
+    /** PocketHub: upscale the (720p) stream to the window with SGSR on the GPU. */
+    public static final String PREF_UPSCALE = "pockethub_upscale";
+    private boolean upscaleRequested;
+    private volatile com.limelight.binding.video.SgsrUpscaler upscaler;
     private int menuKeyCode;
     public volatile String connectionStage;
 
@@ -502,6 +506,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         clipboardManager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
 
         menuKeyCode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(PREF_MENU_KEY, 0);
+        upscaleRequested = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_UPSCALE, false);
 
 
 
@@ -516,6 +521,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
 
         onExternelDisplay = currentDisplay.getDisplayId() != Display.DEFAULT_DISPLAY;
+        // Upscaling is for the handheld's own screen; an external display gets its native size instead.
+        if (onExternelDisplay) upscaleRequested = false;
 
         boolean shouldInvertDecoderResolution = false;
 
@@ -1002,7 +1009,16 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 attemptedConnection = true;
 
                 // Der Decoder erhält die jeweils aktive Oberfläche vom Container
-                decoderRenderer.setRenderTarget(streamContainer.getSurface());
+                Surface target = streamContainer.getSurface();
+                if (upscaleRequested) {
+                    // SGSR: the decoder renders into the upscaler, which draws to the window; direct if GL can't start.
+                    com.limelight.binding.video.SgsrUpscaler u = new com.limelight.binding.video.SgsrUpscaler(Game.this, displayWidth, displayHeight);
+                    if (u.start(target)) {
+                        upscaler = u;
+                        target = u.getInputSurface();
+                    }
+                }
+                decoderRenderer.setRenderTarget(target);
 
                 // Starten Sie die NvConnection
                 conn.start(new AndroidAudioRenderer(Game.this, prefConfig.playHostAudio),
@@ -1029,7 +1045,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 // Avoid resizes/glitches that break the compositor
                 int vw = (prefConfig != null && prefConfig.width > 0) ? prefConfig.width : displayWidth;
                 int vh = (prefConfig != null && prefConfig.height > 0) ? prefConfig.height : displayHeight;
-                try { streamSurfaceView.getHolder().setFixedSize(vw, vh); } catch (Throwable ignored) {}
+                // Upscaling draws at the window's own size, so the buffer must not be fixed at the stream's.
+                if (!upscaleRequested) try { streamSurfaceView.getHolder().setFixedSize(vw, vh); } catch (Throwable ignored) {}
                 try { streamSurfaceView.setZOrderOnTop(false); } catch (Throwable ignored) {}
                 try { streamSurfaceView.setZOrderMediaOverlay(false); } catch (Throwable ignored) {}
 
@@ -1833,6 +1850,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     @Override
     protected void onDestroy() {
         super.onDestroy();
+
+        if (upscaler != null) upscaler.release();
 
         instance = null;
         timerHandler.removeCallbacksAndMessages(null);
@@ -3614,6 +3633,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             new Thread() {
                 public void run() {
                     conn.stop();
+                    com.limelight.binding.video.SgsrUpscaler u = upscaler;
+                    if (u != null) u.release();
                     if (httpConn != null && quitOnStop) {
                         try {
                             sleep(1000);
@@ -3984,6 +4005,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (!surfaceCreated) {
             throw new IllegalStateException("Surface destroyed before creation!");
         }
+
+        if (upscaler != null) upscaler.detachWindow();
 
         if (attemptedConnection) {
             // Let the decoder know immediately that the surface is gone

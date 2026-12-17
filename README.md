@@ -83,6 +83,7 @@ Turn Demo mode off again when your real setup is in place.
 PocketHub Stream is licensed under the **GNU General Public License v3** ([LICENSE](LICENSE)), because it contains GPLv3 code:
 
 - The streaming client in [`stream/`](stream/) comes from **Artemis** (ClassicOldSong/moonlight-android), a fork of **Moonlight for Android** by Cameron Gutman and the Moonlight contributors. [stream/UPSTREAM.md](stream/UPSTREAM.md) lists what was changed.
+- **Snapdragon Game Super Resolution** v1 by Qualcomm Innovation Center (BSD-3-Clause, [licence](stream/src/main/assets/sgsr/LICENSE.txt)) for the optional stream upscaling.
 - **moonlight-common-c** (ClassicOldSong's fork of the Moonlight core), with **ENet** (MIT), and prebuilt **OpenSSL** and **Opus** from moonlight-mobile-deps.
 
 **No Apollo or Sunshine code is in this app.** [Apollo](https://github.com/ClassicOldSong/Apollo) and [Sunshine](https://github.com/LizardByte/Sunshine) (both GPLv3) are the streaming hosts it talks to over the network. CI downloads an unmodified Sunshine release to test against, and none of it is redistributed here.
