@@ -34,7 +34,7 @@ concurrency:
   group: android-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
-  RELEASE_SERIES: '0.19'
+  RELEASE_SERIES: '0.20'
   SDK_PACKAGES: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;34.0.0 ndk;27.0.12077973'
   # Not the slim ATD image: it drops DocumentsUI, the system folder picker the GBA folder tests drive.
   EMULATOR_IMAGE: 'system-images;android-30;default;x86_64'
@@ -340,6 +340,8 @@ jobs:
           else
             echo '--- streaming log (logcat)'
             grep -E 'StreamTrial|LimeLog|limelight|MoonBridge|moonlight' "$RUNNER_TEMP/stream-logcat.txt" | tail -120 || true
+            echo '--- media services (logcat)'
+            grep -iE 'mediaserver|media\.codec|mediacodec|omx|codec2|c2\.|ServiceManager' "$RUNNER_TEMP/stream-logcat.txt" | tail -60 || true
             echo '--- host log'
             bash scripts/Start-SunshineHost.sh logs | grep -vE 'libx264|config:' | tail -80 || true
             echo 'Stream trial failed: see the stream-trial artifact.' >> "$GITHUB_STEP_SUMMARY"

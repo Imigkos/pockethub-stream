@@ -29,6 +29,7 @@ import com.pockethub.launcher.controller.StreamOpener
 import com.pockethub.launcher.controller.UpdateController
 import com.pockethub.launcher.controller.UserNotices
 import com.pockethub.launcher.data.ConnectionDiagnostics
+import com.pockethub.launcher.data.ConsoleTheme
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
 import com.pockethub.launcher.data.PcLibraryStore
@@ -241,6 +242,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private var wallpaperOperations = 0
     private val mutableWallpaperBusy = MutableStateFlow(false)
     val wallpaperBusy = mutableWallpaperBusy.asStateFlow()
+    /** The current theme's own artwork, when one was chosen for it. Shown in place of the custom background. */
+    private val mutableThemeArt = MutableStateFlow<ImageBitmap?>(null)
+    val themeArt = mutableThemeArt.asStateFlow()
+    private var themeArtFor: ConsoleTheme? = null
 
     private val mutableInputs = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Every controller press; drives idle-only hints. */
@@ -263,6 +268,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         status.watch(settings, game.map { it?.hostUuid }, combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision, network)
         updates.watch(settings, foreground, network.map { it.online })
         artwork { mutableWallpaper.value = wallpaperStore.load() }
+        viewModelScope.launch { settings.map { it.theme }.distinctUntilChanged().collect { theme -> artwork { loadThemeArt(theme) } } }
         viewModelScope.launch(Dispatchers.IO) { runCatching { apkUpdates.dueNotes() }.getOrNull()?.let { mutableWhatsNew.value = it } }
     }
 
@@ -281,10 +287,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshPcLibrary(quiet = true)
         sendStreamStats()
         if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
+        if (mutableThemeArt.value == null && wallpaperOperations == 0) artwork { loadThemeArt(settings.value.theme) }
     }
 
     fun onBackground() { foreground.value = false; status.stop(); cancelConnectionCheck() }
-    fun releaseArtwork() = artwork { if (!foreground.value) mutableWallpaper.value = null }
+    fun releaseArtwork() = artwork { if (!foreground.value) { mutableWallpaper.value = null; mutableThemeArt.value = null } }
 
     // Messages.
     fun notify(message: String) = notices.notify(message)
@@ -482,6 +489,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun clearWallpaper() = artwork {
         withContext(Dispatchers.IO) { wallpaperStore.clear() }
         mutableWallpaper.value = null
+    }
+    fun importThemeArt(uri: Uri) = artwork {
+        val theme = settings.value.theme
+        val image = wallpaperStore.importTheme(theme.name, uri)
+        if (settings.value.theme == theme) { mutableThemeArt.value = image; themeArtFor = theme }
+    }
+    fun clearThemeArt() = artwork {
+        withContext(Dispatchers.IO) { wallpaperStore.clearTheme(settings.value.theme.name) }
+        mutableThemeArt.value = null
+    }
+    private suspend fun loadThemeArt(theme: ConsoleTheme) {
+        if (themeArtFor == theme && mutableThemeArt.value != null) return
+        mutableThemeArt.value = wallpaperStore.loadTheme(theme.name)
+        themeArtFor = theme
     }
     /** Artwork changes run one at a time, in order, so a clear always wins over an import started before it. */
     private fun artwork(block: suspend () -> Unit) {

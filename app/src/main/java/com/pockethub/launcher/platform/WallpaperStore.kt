@@ -10,9 +10,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/**
+ * The custom background, plus artwork kept per theme ("wallpaper/themes/<THEME>") so a theme built around a
+ * picture brings it back whenever it is chosen. Theme artwork wins over the custom background.
+ */
 class WallpaperStore(private val context: Context) {
     private val file get() = File(context.filesDir, "wallpaper/background")
-    suspend fun load(): ImageBitmap? = withContext(Dispatchers.IO) {
+    private fun themeFile(theme: String) = File(context.filesDir, "wallpaper/themes/${theme.filter { it.isLetterOrDigit() || it == '_' }}")
+    suspend fun load(): ImageBitmap? = load(file)
+    suspend fun loadTheme(theme: String): ImageBitmap? = load(themeFile(theme))
+    suspend fun importTheme(theme: String, uri: Uri): ImageBitmap = import(uri, themeFile(theme))
+    fun clearTheme(theme: String) {
+        val target = themeFile(theme)
+        check(!target.exists() || target.delete()) { "Could not remove the theme artwork" }
+    }
+    private suspend fun load(file: File): ImageBitmap? = withContext(Dispatchers.IO) {
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
@@ -24,7 +36,8 @@ class WallpaperStore(private val context: Context) {
             BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
         }.getOrNull()
     }
-    suspend fun import(uri: Uri): ImageBitmap = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri): ImageBitmap = import(uri, file)
+    private suspend fun import(uri: Uri, file: File): ImageBitmap = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytesBounded(8 * 1024 * 1024) } ?: error("Could not read the background image")
         val image = decode(bytes)
         file.parentFile?.mkdirs()

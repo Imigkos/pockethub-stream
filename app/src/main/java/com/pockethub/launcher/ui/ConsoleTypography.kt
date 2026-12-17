@@ -114,6 +114,17 @@ internal fun consoleType(voice: TypeVoice): ConsoleType {
             micro = style(mono, FontWeight.Bold, 11f, 14f),
             numeral = style(ConsoleFonts.pixelify, FontWeight.SemiBold, 15f, 18f),
         ).build()
+        // Cinzel is all capitals and wide, so its sizes run a little smaller and its tracking opens up.
+        TypeVoice.CHRONICLE -> ConsoleTypeCore(
+            display = style(ConsoleFonts.cinzel, FontWeight.Bold, 40f, 48f, 0.02.em),
+            title = style(ConsoleFonts.cinzel, FontWeight.Bold, 26f, 32f, 0.03.em),
+            heading = style(ConsoleFonts.cinzel, FontWeight.Medium, 19f, 25f, 0.02.em),
+            label = style(sans, FontWeight.SemiBold, 15f, 20f, 0.01.em),
+            body = style(sans, FontWeight.Normal, 14f, 20f),
+            caption = style(sans, FontWeight.Medium, 12.5f, 17f, 0.01.em),
+            micro = style(sans, FontWeight.Bold, 11f, 14f, 0.08.em),
+            numeral = style(narrow, FontWeight.SemiBold, 15f, 18f, features = "tnum"),
+        ).build()
     }
 }
 
