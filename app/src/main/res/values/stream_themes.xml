@@ -325,4 +325,32 @@
     <style name="PocketHubStream.NIGHT_CITY" parent="StreamTheme">
         <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.NIGHT_CITY</item>
     </style>
+    <style name="PocketHubStreamDialog.ONE_RING" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFF0B84E</item>
+        <item name="android:colorPrimary">#FFF0B84E</item>
+        <item name="android:colorBackground">#FF1C1815</item>
+        <item name="android:textColorPrimary">#FFF5EAD6</item>
+        <item name="android:textColorSecondary">#FFB9A98E</item>
+        <item name="android:textColorAlertDialogListItem">#FFF5EAD6</item>
+        <item name="android:colorControlActivated">#FFF0B84E</item>
+        <item name="android:colorControlHighlight">#40F0B84E</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.ONE_RING" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.ONE_RING</item>
+    </style>
+    <style name="PocketHubStreamDialog.HALLOWNEST" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFF2F6FF</item>
+        <item name="android:colorPrimary">#FFF2F6FF</item>
+        <item name="android:colorBackground">#FF0F1830</item>
+        <item name="android:textColorPrimary">#FFE8EEFA</item>
+        <item name="android:textColorSecondary">#FF93A2C2</item>
+        <item name="android:textColorAlertDialogListItem">#FFE8EEFA</item>
+        <item name="android:colorControlActivated">#FFF2F6FF</item>
+        <item name="android:colorControlHighlight">#40F2F6FF</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.HALLOWNEST" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.HALLOWNEST</item>
+    </style>
 </resources>

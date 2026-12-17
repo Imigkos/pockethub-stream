@@ -147,6 +147,28 @@ internal fun consoleType(voice: TypeVoice): ConsoleType {
             micro = style(ConsoleFonts.rajdhani, FontWeight.Bold, 12f, 14f, 0.12.em),
             numeral = style(ConsoleFonts.rajdhani, FontWeight.Bold, 16.5f, 18f, 0.04.em, "tnum"),
         ).build()
+        // Uncial Antiqua is wide and has one weight, so it carries only the big lines; EB Garamond reads everything else.
+        TypeVoice.ELVISH -> ConsoleTypeCore(
+            display = style(ConsoleFonts.uncial, FontWeight.Normal, 40f, 48f, 0.01.em),
+            title = style(ConsoleFonts.uncial, FontWeight.Normal, 26f, 32f, 0.01.em),
+            heading = style(ConsoleFonts.uncial, FontWeight.Normal, 19f, 25f),
+            label = style(ConsoleFonts.ebGaramond, FontWeight.SemiBold, 16.5f, 20f, 0.01.em),
+            body = style(ConsoleFonts.ebGaramond, FontWeight.Medium, 15.5f, 20f),
+            caption = style(ConsoleFonts.ebGaramond, FontWeight.Medium, 13.5f, 17f, 0.01.em),
+            micro = style(ConsoleFonts.ebGaramond, FontWeight.SemiBold, 12f, 14f, 0.08.em),
+            numeral = style(ConsoleFonts.ebGaramond, FontWeight.SemiBold, 16.5f, 18f, features = "lnum"),
+        ).build()
+        // Cormorant has a small x-height and hairline strokes, so it runs larger and never below semi-bold.
+        TypeVoice.HALLOWED -> ConsoleTypeCore(
+            display = style(ConsoleFonts.cormorantSc, FontWeight.Bold, 48f, 52f, 0.06.em),
+            title = style(ConsoleFonts.cormorantSc, FontWeight.Bold, 31f, 34f, 0.08.em),
+            heading = style(ConsoleFonts.cormorantSc, FontWeight.SemiBold, 23f, 26f, 0.06.em),
+            label = style(ConsoleFonts.cormorantSc, FontWeight.Bold, 17.5f, 20f, 0.04.em),
+            body = style(ConsoleFonts.cormorant, FontWeight.SemiBold, 16.5f, 20f, 0.01.em),
+            caption = style(ConsoleFonts.cormorant, FontWeight.Bold, 14f, 17f, 0.01.em),
+            micro = style(ConsoleFonts.cormorantSc, FontWeight.Bold, 12.5f, 14f, 0.12.em),
+            numeral = style(ConsoleFonts.cormorant, FontWeight.Bold, 17.5f, 18f, features = "lnum"),
+        ).build()
     }
 }
 

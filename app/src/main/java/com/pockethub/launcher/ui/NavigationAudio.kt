@@ -77,6 +77,8 @@ private fun soundPack(set: SoundSet): IntArray = when (set) {
     SoundSet.SEASIDE -> intArrayOf(R.raw.seaside_tick, R.raw.seaside_select, R.raw.seaside_back, R.raw.seaside_page, R.raw.seaside_ready, R.raw.seaside_error)
     SoundSet.NIGHT_CITY -> intArrayOf(R.raw.nightcity_tick, R.raw.nightcity_select, R.raw.nightcity_back, R.raw.nightcity_page,
         R.raw.nightcity_ready, R.raw.nightcity_error)
+    SoundSet.RING -> intArrayOf(R.raw.ring_tick, R.raw.ring_select, R.raw.ring_back, R.raw.ring_page, R.raw.ring_ready, R.raw.ring_error)
+    SoundSet.HALLOWNEST -> intArrayOf(R.raw.hallow_tick, R.raw.hallow_select, R.raw.hallow_back, R.raw.hallow_page, R.raw.hallow_ready, R.raw.hallow_error)
 }
 
 @Composable

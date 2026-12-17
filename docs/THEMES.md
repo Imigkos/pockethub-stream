@@ -34,6 +34,8 @@ Adding a theme is one enum entry at the end of `ConsoleTheme` in `data/HubSettin
 | Wolf School | `#0A0B0D` | `#1A1C20` | `#FF4D4D` | `#C7CDD6` | smoke, ember, ash (until its artwork is downloaded) | Chronicle | Cut | Glow |
 | Seaside Town | `#EAF5FC` | `#FFFFFF` | `#C62F2F` | `#0B6E80` | summer sky, clouds, gulls, sea glints | Adventure | Bubble | Pointer |
 | Night City | `#090B0C` | `#14181A` | `#FCEE0A` | `#00E5F0` | towers, lit windows, rain, glitch bars | Netrunner | Chamfer | Glitch |
+| The One Ring | `#0E0C0B` | `#1C1815` | `#F0B84E` | `#FF7B2E` | ember-lit fissures, sparks, smoke, a faint gold ring | Elvish | Arch | Inscription |
+| Hallownest | `#060A17` | `#0F1830` | `#F2F6FF` | `#8EC2FF` | light shaft, dark trunks, undergrowth, glowing motes | Hallowed | Shell | Soul |
 
 Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no background image is set.
 
@@ -41,11 +43,11 @@ Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no backg
 
 Settings › Appearance › Choose theme is the only theme picker. Built-in themes apply at once and can sit over the custom background (Background artwork). Pictures are locked to game themes: a game theme shows only its own picture, never the custom background, and built-in themes never show a theme picture. Pictures are static, so they cost nothing once a theme has settled.
 
-Game themes (`StoreThemes` in `ConsoleTheme.kt`: Wolf School, Seaside Town, Night City) are built around a picture that never ships in the app or this repository: it lives on hserver's home service (`data/themes/<THEME>/`, see [bridge/README.md](../bridge/README.md#theme-store)). Settings › Appearance › Choose theme lists every theme drawn in its own look; picking a card only previews it (for a game theme with hserver's thumbnail), and the preview's Apply or Download & apply downloads the full picture into `wallpaper/themes/<THEME>` and applies the theme only once it is saved. Without its picture (hserver out of reach) a game theme can't be applied; deleting the applied theme's picture (X) switches to Midnight. Its drawn backdrop only shows in the store's preview and while the picture loads. The look itself (palette, voice, corners, cursor, sounds) is in the app, so a new game theme needs an app release plus its folder on hserver.
+Game themes (`StoreThemes` in `ConsoleTheme.kt`: Wolf School, Seaside Town, Night City, The One Ring, Hallownest) are built around a picture that never ships in the app or this repository: it lives on hserver's home service (`data/themes/<THEME>/`, see [bridge/README.md](../bridge/README.md#theme-store)). Settings › Appearance › Choose theme lists every theme drawn in its own look; picking a card only previews it (for a game theme with hserver's thumbnail), and the preview's Apply or Download & apply downloads the full picture into `wallpaper/themes/<THEME>` and applies the theme only once it is saved. Without its picture (hserver out of reach) a game theme can't be applied; deleting the applied theme's picture (X) switches to Midnight. Its drawn backdrop only shows in the store's preview and while the picture loads. The look itself (palette, voice, corners, cursor, sounds) is in the app, so a new game theme needs an app release plus its folder on hserver.
 
 ## Sounds
 
-Each look names a sound set (`SoundSet`): focus tick, select, back, page, ready and error. Standard is the soft default; Steel (Wolf School) rings like a blade, Seaside chimes, Night City clicks and glitches. All are synthesised for PocketHub (`res/raw`).
+Each look names a sound set (`SoundSet`): focus tick, select, back, page, ready and error. Standard is the soft default; Steel (Wolf School) rings like a blade, Seaside chimes, Night City clicks and glitches, Ring strikes gold and plays a harp, Hallownest chimes echo as in a cavern. All are synthesised for PocketHub (`res/raw`).
 
 ## Type voices
 
@@ -59,6 +61,8 @@ Each look names a sound set (`SoundSet`): focus tick, select, back, page, ready 
 | Chronicle | Cinzel capitals for titles, Barlow for text | Wolf School |
 | Adventure | Fredoka for titles, labels and numbers, Nunito for text | Seaside Town |
 | Netrunner | Rajdhani throughout, open tracking | Night City |
+| Elvish | Uncial Antiqua for titles, EB Garamond for text | The One Ring |
+| Hallowed | Cormorant SC for titles and labels, Cormorant Garamond for text | Hallownest |
 
 Tracking is always set in `em`. Home's bays interpolate between text styles as they open, and Compose cannot interpolate `sp` with `em`.
 
@@ -72,6 +76,8 @@ Tracking is always set in `em`. Home's bays interpolate between text styles as t
 - **Ink**: a thin outline and a lift with a real shadow, like paper on a desk.
 - **Pointer**: a thick rounded outline and a bobbing arrow at its left, like a handheld adventure's menu.
 - **Glitch**: a hard frame that jumps in with cyan and red ghosts, then holds with a scan bar at its left.
+- **Inscription**: a band of heated gold whose script writes itself along the top and bottom edges as focus lands.
+- **Soul**: a pale ring of soul-light with curling hooks at either side and motes drifting up around it.
 
 Growth is capped at 12 dp on the longest edge, so large cards never push into their neighbours. Every cursor keeps a visible ring, so focus never depends on colour alone.
 
@@ -96,3 +102,6 @@ The bundled fonts are under the SIL Open Font License 1.1 (https://openfontlicen
 - Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
 - Fredoka: Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One); static instances of the variable font
 - Rajdhani: Copyright 2014 Indian Type Foundry; subset to Latin
+- Uncial Antiqua: Copyright (c) 2011 Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Uncial Antiqua"; subset to Latin
+- EB Garamond: Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12); static instances, subset to Latin
+- Cormorant SC and Cormorant Garamond: Copyright 2015 The Cormorant Project Authors (https://github.com/CatharsisFonts/Cormorant); static instances, subset to Latin

@@ -61,6 +61,8 @@ private fun voiceName(voice: TypeVoice) = when (voice) {
     TypeVoice.CHRONICLE -> "Cinzel"
     TypeVoice.ADVENTURE -> "Fredoka"
     TypeVoice.NETRUNNER -> "Rajdhani"
+    TypeVoice.ELVISH -> "Uncial Antiqua"
+    TypeVoice.HALLOWED -> "Cormorant"
 }
 private fun focusName(focus: FocusStyle) = when (focus) {
     FocusStyle.GLOW -> "Glow"
@@ -71,6 +73,8 @@ private fun focusName(focus: FocusStyle) = when (focus) {
     FocusStyle.INK -> "Ink"
     FocusStyle.POINTER -> "Pointer"
     FocusStyle.GLITCH -> "Glitch"
+    FocusStyle.INSCRIPTION -> "Inscription"
+    FocusStyle.SOUL -> "Soul"
 }
 private fun cornerName(corners: CornerStyle) = when (corners) {
     CornerStyle.ROUNDED -> "Rounded"
@@ -80,12 +84,16 @@ private fun cornerName(corners: CornerStyle) = when (corners) {
     CornerStyle.PIXEL -> "Pixel"
     CornerStyle.BUBBLE -> "Bubble"
     CornerStyle.CHAMFER -> "Chamfer"
+    CornerStyle.ARCH -> "Arch"
+    CornerStyle.SHELL -> "Shell"
 }
 private fun soundName(sounds: SoundSet) = when (sounds) {
     SoundSet.STANDARD -> "Soft ticks"
     SoundSet.STEEL -> "Ringing steel"
     SoundSet.SEASIDE -> "Chimes"
     SoundSet.NIGHT_CITY -> "Synth clicks"
+    SoundSet.RING -> "Gold and harp"
+    SoundSet.HALLOWNEST -> "Echoing chimes"
 }
 
 /**

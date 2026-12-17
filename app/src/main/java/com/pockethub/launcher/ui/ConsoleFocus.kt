@@ -30,11 +30,14 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.PI
+import kotlin.math.sin
 
 /*
  * The cursor. Whatever has focus is the brightest thing on screen: each theme marks it in its own
@@ -62,9 +65,15 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
         if (look.focus == FocusStyle.GLITCH) LaunchedEffect(focused, reduced) {
             if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(420, easing = LinearEasing)) } else spin.snapTo(1f)
         }
-        // Only the focused element bobs its arrow, so a still page still costs nothing but that one arrow.
+        // The inscription writes itself once as focus lands, then glows still.
+        if (look.focus == FocusStyle.INSCRIPTION) LaunchedEffect(focused, reduced) {
+            if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(900, easing = LinearEasing)) } else spin.snapTo(1f)
+        }
+        // Only the focused element loops (the pointer's bob, the soul's rising motes), so a still page costs nothing but that one element.
         val bob = if (look.focus == FocusStyle.POINTER && focused && !reduced)
             rememberInfiniteTransition(label = "pointer").animateFloat(0f, 1f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "bob").value
+        else if (look.focus == FocusStyle.SOUL && focused && !reduced)
+            rememberInfiniteTransition(label = "soul").animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "motes").value
         else 0f
         val grow = if (!lift) 0f else when (look.focus) {
             FocusStyle.GLOW, FocusStyle.PRISM -> 0.04f
@@ -73,6 +82,7 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
             FocusStyle.INVERT, FocusStyle.BLOCK -> 0f
             FocusStyle.POINTER -> 0.03f
             FocusStyle.GLITCH -> 0.015f
+            FocusStyle.INSCRIPTION, FocusStyle.SOUL -> 0.03f
         }
         val rise = if (!lift) 0.dp else when (look.focus) {
             FocusStyle.BLOCK -> 2.dp
@@ -200,7 +210,84 @@ private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape,
             val bar = 4.dp.toPx()
             drawRect(p.accent.copy(alpha = t), Offset(-gap - bar - 3.dp.toPx(), size.height * 0.18f), Size(bar, size.height * 0.64f))
         }
+        FocusStyle.INSCRIPTION -> {
+            around(gap) {
+                // Heated gold: an ember bloom outside, a broad dim gold band, a bright hairline on its outer edge.
+                drawOutline(ring, p.secondary.copy(alpha = 0.05f * t), style = Stroke(24.dp.toPx()))
+                drawOutline(ring, p.accent.copy(alpha = 0.12f * t), style = Stroke(12.dp.toPx()))
+                drawOutline(ring, p.accent.copy(alpha = 0.38f * t), style = Stroke(6.dp.toPx()))
+                drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(1.5f.dp.toPx()))
+            }
+            // The inscription runs along the band's top and bottom, written left to right as focus lands.
+            val ink = lerp(p.accent, Color.White, 0.55f).copy(alpha = t)
+            drawInscription(-gap, gap, spin, ink)
+            drawInscription(size.height + gap, gap, spin, ink, seed = 11)
+        }
+        FocusStyle.SOUL -> {
+            around(gap) {
+                drawOutline(ring, p.secondary.copy(alpha = 0.04f * t), style = Stroke(28.dp.toPx()))
+                drawOutline(ring, p.secondary.copy(alpha = 0.09f * t), style = Stroke(16.dp.toPx()))
+                drawOutline(ring, p.secondary.copy(alpha = 0.22f * t), style = Stroke(7.dp.toPx()))
+                drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(1.5f.dp.toPx()))
+            }
+            // Curling hooks at either side, pointing in like the ornaments of an old kingdom's menus.
+            val cy = size.height / 2
+            val reach = (1f - t) * 8.dp.toPx()
+            val hook = soulHook(-gap - 4.dp.toPx() - reach, cy, 1.dp.toPx())
+            drawPath(hook, p.accent.copy(alpha = t))
+            scale(-1f, 1f, Offset(size.width / 2, cy)) { drawPath(hook, p.accent.copy(alpha = t)) }
+            // Motes of soul drift up around the frame, each fading in and out on its own phase.
+            val px = 1.dp.toPx()
+            for (i in 0 until 7) {
+                val phase = (bob + i / 7f) % 1f
+                val x = size.width * (0.08f + 0.84f * ((i * 0.618f) % 1f))
+                val y = size.height + gap - phase * (size.height + 2 * gap + 18 * px)
+                val a = sin(phase * PI.toFloat()) * t
+                drawCircle(p.secondary.copy(alpha = 0.25f * a), 4f * px, Offset(x, y))
+                drawCircle(p.accent.copy(alpha = 0.9f * a), 1.6f * px, Offset(x, y))
+            }
+        }
     }
+}
+
+/**
+ * A line of flowing, script-like strokes centred on [y]: bows, stems and dots, the same for every element.
+ * [reveal] from 0 to 1 writes it from left to right.
+ */
+private fun DrawScope.drawInscription(y: Float, gap: Float, reveal: Float, ink: Color, seed: Int = 3) {
+    val px = 1.dp.toPx()
+    val left = size.width * 0.14f
+    val right = size.width * 0.86f
+    val step = 6.5f * px
+    val count = ((right - left) / step).toInt()
+    if (count < 3) return
+    val shown = (count * reveal).toInt().coerceAtMost(count)
+    val h = 2.2f * px
+    val path = Path()
+    for (j in 0 until shown) {
+        val x = left + j * step
+        val k = (j * 7 + seed) % 11
+        // A bow: the round stroke most letters are built on.
+        path.moveTo(x, y + h * 0.6f)
+        path.cubicTo(x + step * 0.1f, y - h * 1.3f, x + step * 0.75f, y - h * 1.3f, x + step * 0.8f, y + h * 0.2f)
+        // Some letters carry a stem, rising or descending past the line.
+        if (k % 3 == 0) { path.moveTo(x + step * 0.1f, y - h * 1.5f); path.lineTo(x + step * 0.05f, y + h * 1.1f) }
+        if (k % 4 == 1) { path.moveTo(x + step * 0.7f, y - h * 0.2f); path.cubicTo(x + step * 0.8f, y + h * 1.2f, x + step * 0.95f, y + h * 1.5f, x + step * 1.05f, y + h * 0.9f) }
+    }
+    drawPath(path, ink, style = Stroke(1.1f * px, cap = StrokeCap.Round))
+    for (j in 0 until shown) if ((j * 7 + seed) % 5 == 2) drawCircle(ink, 0.8f * px, Offset(left + j * step + step * 0.45f, y - h * 2f))
+}
+
+/** A horn-like hook whose tip sits at ([tipX], [cy]), curling up and back to the left. */
+private fun soulHook(tipX: Float, cy: Float, px: Float): Path = Path().apply {
+    moveTo(tipX, cy)
+    cubicTo(tipX - 5 * px, cy - 1 * px, tipX - 12 * px, cy - 5 * px, tipX - 13 * px, cy - 13 * px)
+    cubicTo(tipX - 15 * px, cy - 7 * px, tipX - 10 * px, cy + 2 * px, tipX, cy)
+    close()
+    moveTo(tipX, cy)
+    cubicTo(tipX - 4 * px, cy + 1.5f * px, tipX - 8 * px, cy + 4 * px, tipX - 9 * px, cy + 8 * px)
+    cubicTo(tipX - 10.5f * px, cy + 4 * px, tipX - 7 * px, cy + 0.5f * px, tipX, cy)
+    close()
 }
 
 /**

@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
@@ -103,6 +104,8 @@ internal fun DrawScope.drawBackdrop(p: ConsolePalette) {
         Backdrop.SMOKE -> smoke(p)
         Backdrop.SEASIDE -> seaside(p)
         Backdrop.NIGHT_CITY -> nightCity(p)
+        Backdrop.ONE_RING -> oneRing(p)
+        Backdrop.HALLOWNEST -> hallownest(p)
     }
 }
 
@@ -347,4 +350,93 @@ private fun DrawScope.nightCity(p: ConsolePalette) {
         drawRect(p.accent.copy(alpha = 0.05f), Offset(next() * w * 0.5f, y), Size(w * (0.2f + next() * 0.4f), 2.dp.toPx()))
     }
     drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), Offset(w * 0.5f, h * 0.5f), max(w, h) * 0.75f))
+}
+
+/** Rock cracked by heat: charcoal, ember-lit fissures, drifting sparks and smoke, and a faint gold ring. */
+private fun DrawScope.oneRing(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    var seed = 0x0A1EL
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.45f), Color.Transparent), Offset(w * 0.62f, h * 0.36f), w * 0.5f), w * 0.5f, Offset(w * 0.62f, h * 0.36f))
+    // Fissures: short random walks that branch, a wide ember glow under a thin molten core.
+    val px = 1.dp.toPx()
+    repeat(11) { n ->
+        var x = next() * w
+        var y = next() * h
+        var angle = next() * 2f * PI.toFloat()
+        val path = Path().apply { moveTo(x, y) }
+        val steps = 6 + (next() * 9).toInt()
+        repeat(steps) {
+            angle += (next() - 0.5f) * 1.4f
+            val len = (10f + next() * 26f) * px
+            x += kotlin.math.cos(angle) * len
+            y += sin(angle) * len
+            path.lineTo(x, y)
+            if (next() < 0.25f) {
+                val bx = x + kotlin.math.cos(angle + 1.2f) * len * 0.8f
+                val by = y + sin(angle + 1.2f) * len * 0.8f
+                path.lineTo(bx, by); path.moveTo(x, y)
+            }
+        }
+        val strong = n % 3 == 0
+        drawPath(path, p.secondary.copy(alpha = if (strong) 0.16f else 0.08f), style = Stroke(7f * px))
+        drawPath(path, lerp(p.secondary, p.accent, 0.4f).copy(alpha = if (strong) 0.55f else 0.3f), style = Stroke(1.3f * px))
+    }
+    // The Ring, barely there: a gold band seen at an angle, warmest on its near rim.
+    val centre = Offset(w * 0.64f, h * 0.36f)
+    val rx = w * 0.15f
+    val ry = h * 0.15f
+    drawOval(p.accent.copy(alpha = 0.05f), Offset(centre.x - rx, centre.y - ry), Size(2 * rx, 2 * ry), style = Stroke(26f * px))
+    drawOval(p.accent.copy(alpha = 0.16f), Offset(centre.x - rx, centre.y - ry), Size(2 * rx, 2 * ry), style = Stroke(9f * px))
+    drawOval(lerp(p.accent, Color.White, 0.3f).copy(alpha = 0.22f), Offset(centre.x - rx, centre.y - ry + 4 * px), Size(2 * rx, 2 * ry), style = Stroke(1.5f * px))
+    // Smoke low on the left, sparks rising everywhere.
+    repeat(9) { drawCircle(p.muted.copy(alpha = 0.025f + next() * 0.02f), w * (0.05f + next() * 0.07f), Offset(next() * w * 0.4f, h * (0.45f + next() * 0.5f))) }
+    repeat(60) {
+        val x = next() * w
+        val y = next() * h
+        val len = (2f + next() * 9f) * px
+        drawLine(lerp(p.secondary, p.accent, next()).copy(alpha = 0.2f + next() * 0.45f), Offset(x, y), Offset(x + len * 0.35f, y - len), 1.4f * px)
+    }
+    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f)), Offset(w * 0.55f, h * 0.45f), max(w, h) * 0.72f))
+}
+
+/** A blue cavern forest: a shaft of pale light, dark trunks at the sides, glowing motes and undergrowth below. */
+private fun DrawScope.hallownest(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    var seed = 0x4B4EL
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    drawRect(Brush.verticalGradient(listOf(p.glow.copy(alpha = 0.55f), p.glow.copy(alpha = 0.18f), Color.Transparent), 0f, h))
+    // The light from above, falling into the middle of the clearing.
+    val shaft = Path().apply { moveTo(w * 0.42f, 0f); lineTo(w * 0.6f, 0f); lineTo(w * 0.72f, h); lineTo(w * 0.34f, h); close() }
+    drawPath(shaft, Brush.verticalGradient(listOf(p.secondary.copy(alpha = 0.16f), p.secondary.copy(alpha = 0.02f)), 0f, h))
+    drawCircle(Brush.radialGradient(listOf(p.secondary.copy(alpha = 0.18f), Color.Transparent), Offset(w * 0.52f, h * 0.45f), w * 0.3f), w * 0.3f, Offset(w * 0.52f, h * 0.45f))
+    // Trunks: far ones pale and thin, near ones dark at the edges, leaning a little.
+    val px = 1.dp.toPx()
+    listOf(floatArrayOf(0.04f, 0.07f, 0.9f), floatArrayOf(0.17f, 0.035f, 0.35f), floatArrayOf(0.30f, 0.02f, 0.2f),
+        floatArrayOf(0.74f, 0.025f, 0.25f), floatArrayOf(0.86f, 0.05f, 0.6f), floatArrayOf(0.97f, 0.08f, 0.95f)).forEach { (x, tw, dark) ->
+        val lean = (next() - 0.5f) * w * 0.05f
+        val trunk = Path().apply {
+            moveTo(w * x - w * tw / 2 + lean, 0f); lineTo(w * x + w * tw / 2 + lean, 0f)
+            lineTo(w * x + w * tw * 0.7f, h); lineTo(w * x - w * tw * 0.7f, h); close()
+        }
+        drawPath(trunk, lerp(p.surface, p.background, dark).copy(alpha = 0.55f + dark * 0.4f))
+    }
+    // Undergrowth: overlapping dark mounds along the bottom, with a pale rim where the light catches.
+    repeat(16) {
+        val x = next() * w
+        val r = w * (0.04f + next() * 0.06f)
+        val c = Offset(x, h + r * 0.35f - next() * h * 0.06f)
+        drawCircle(p.secondary.copy(alpha = 0.10f), r + 2 * px, c)
+        drawCircle(p.background.copy(alpha = 0.92f), r, c)
+    }
+    // Motes of light: a soft halo and a bright core.
+    repeat(38) {
+        val c = Offset(next() * w, next() * h * 0.92f)
+        val big = next() < 0.2f
+        drawCircle(p.secondary.copy(alpha = if (big) 0.12f else 0.07f), (if (big) 9f else 4f) * px, c)
+        drawCircle(p.accent.copy(alpha = 0.35f + next() * 0.45f), (if (big) 2.2f else 1.2f) * px, c)
+    }
+    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), Offset(w * 0.5f, h * 0.45f), max(w, h) * 0.75f))
 }
