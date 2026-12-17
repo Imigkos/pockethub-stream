@@ -105,9 +105,11 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
 
     private final AtomicBoolean drawPosted = new AtomicBoolean();
     private final AtomicInteger pendingFrames = new AtomicInteger();
-    private boolean useSgsr;
+    private volatile boolean useSgsr;
     private int errorFrames;
     private volatile boolean released;
+    private volatile int outWidth, outHeight;
+    private volatile boolean windowGone;
 
     public SgsrUpscaler(Context context, int streamWidth, int streamHeight) {
         this.context = context.getApplicationContext();
@@ -144,6 +146,13 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
         }
         if (!ok[0]) thread.quitSafely();
         return ok[0];
+    }
+
+    /** A short line for the stats overlay, such as "SGSR 1280x720→1920x1080", or what it fell back to. */
+    public String status() {
+        if (windowGone) return "Upscale: stopped";
+        String size = inWidth + "x" + inHeight + (outWidth == 0 ? "" : "→" + outWidth + "x" + outHeight);
+        return (useSgsr ? "SGSR " : "Upscale: bilinear fallback ") + size;
     }
 
     /** The surface the decoder renders into. */
@@ -298,6 +307,8 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
             EGL14.eglQuerySurface(display, windowSurface, EGL14.EGL_HEIGHT, size, 1);
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
             GLES30.glViewport(0, 0, size[0], size[1]);
+            outWidth = size[0];
+            outHeight = size[1];
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTexture);
             if (useSgsr) {
                 GLES30.glUseProgram(sgsrProgram);
@@ -319,6 +330,7 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
                 EGL14.eglMakeCurrent(display, pbuffer, pbuffer, eglContext);
                 EGL14.eglDestroySurface(display, windowSurface);
                 windowSurface = EGL14.EGL_NO_SURFACE;
+                windowGone = true;
             }
         } catch (Throwable t) {
             LimeLog.warning("SGSR: frame failed: " + t);
