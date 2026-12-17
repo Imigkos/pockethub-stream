@@ -283,4 +283,18 @@
     <style name="PocketHubStream.AURORA" parent="StreamTheme">
         <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.AURORA</item>
     </style>
+    <style name="PocketHubStreamDialog.WOLF_SCHOOL" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#FFFF4D4D</item>
+        <item name="android:colorPrimary">#FFFF4D4D</item>
+        <item name="android:colorBackground">#FF1A1C20</item>
+        <item name="android:textColorPrimary">#FFF0F1F3</item>
+        <item name="android:textColorSecondary">#FFA4A9B1</item>
+        <item name="android:textColorAlertDialogListItem">#FFF0F1F3</item>
+        <item name="android:colorControlActivated">#FFFF4D4D</item>
+        <item name="android:colorControlHighlight">#40FF4D4D</item>
+        <item name="android:windowBackground">@drawable/pockethub_stream_dialog</item>
+    </style>
+    <style name="PocketHubStream.WOLF_SCHOOL" parent="StreamTheme">
+        <item name="android:alertDialogTheme">@style/PocketHubStreamDialog.WOLF_SCHOOL</item>
+    </style>
 </resources>

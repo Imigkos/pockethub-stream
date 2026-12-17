@@ -20,7 +20,7 @@ It runs as a normal app. It only becomes your Home app if you pick it in Android
 - **Emulation library.** Browse your RomM server's consoles and games, with search, filters and sort, download games with checksum verification and play them offline in RetroArch. Local ROMs in your own folder show up too. When RomM is unreachable, the saved catalogue stays browsable.
 - **Android apps.** A curated app library with All, Pinned and Recent shelves, search, letter jump, reversible hiding, and a pinned order you arrange yourself.
 - **Quick menu.** Volume and brightness, play location, wake, PC power, Tailscale, the controller guide and Settings.
-- **Themes.** Twenty console themes (palette, type, corners, cursor and backdrop), optional background artwork, reduced motion and navigation sounds. The stream's menu and messages follow the theme. See [themes](docs/THEMES.md).
+- **Themes.** Twenty-one console themes (palette, type, corners, cursor and backdrop), optional background artwork and per-theme artwork, reduced motion and navigation sounds. The stream's menu and messages follow the theme. See [themes](docs/THEMES.md).
 - **Updates.** Settings > Updates installs new releases from this repository, verified against the app's signing key, and shows what's new once the update starts. See [updates](docs/UPDATES.md).
 - **Backup.** Settings > Advanced backs up settings, pins, stream values and play history to a file and restores them, and resets look and stream settings to defaults.
 - **Demo mode.** Try the whole wake-and-play flow without any server.

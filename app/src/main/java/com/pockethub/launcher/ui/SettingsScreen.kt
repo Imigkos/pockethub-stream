@@ -106,6 +106,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val nearby = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { model.refreshSystem() }
     val background by model.wallpaper.collectAsStateWithLifecycle()
     val wallpaperBusy by model.wallpaperBusy.collectAsStateWithLifecycle()
+    val themeArt by model.themeArt.collectAsStateWithLifecycle()
+    val themeArtPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(model::importThemeArt) }
     val update by model.update.collectAsStateWithLifecycle()
     val status by model.pcStatus.collectAsStateWithLifecycle()
     val route by model.resolvedLocation.collectAsStateWithLifecycle()
@@ -236,10 +238,19 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Hidden apps", "Restore apps hidden from the console library", { dialog = SettingsDialog.HIDDEN_APPS }, value = hiddenApps.size.toString(), icon = ConsoleIcons.Hidden)
                             SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper,
                                 enabled = !wallpaperBusy, value = if (background == null) "Default" else "Custom", icon = ConsoleIcons.Layers)
-                            SettingsAction("Artwork dimming", if (background == null) "Choose background artwork first" else "Darkens your artwork so text stays readable.",
-                                {}, value = "${config.artworkDimPercent}%", enabled = background != null && !wallpaperBusy,
+                            SettingsAction("Artwork dimming", if (background == null && themeArt == null) "Choose background artwork first" else "Darkens your artwork so text stays readable.",
+                                {}, value = "${config.artworkDimPercent}%", enabled = (background != null || themeArt != null) && !wallpaperBusy,
                                 onAdjust = model::adjustArtworkDimming, level = config.artworkDimPercent, icon = ConsoleIcons.Brightness)
                             SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null, icon = ConsoleIcons.Refresh)
+                            SettingsAction("Theme artwork", when {
+                                    wallpaperBusy -> "Updating background…"
+                                    themeArt != null -> "${config.theme.title} shows this picture. Choose another to replace it."
+                                    look(config.theme).wantsArtwork -> "${config.theme.title} is made for a picture: choose one from this device"
+                                    else -> "A picture only ${config.theme.title} uses, in place of the background above"
+                                }, { themeArtPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
+                                enabled = !wallpaperBusy, value = if (themeArt == null) "None" else "Set", icon = ConsoleIcons.Layers)
+                            if (themeArt != null) SettingsAction("Remove theme artwork", "Back to ${if (background == null) "the drawn backdrop" else "your background artwork"}",
+                                model::clearThemeArt, enabled = !wallpaperBusy, icon = ConsoleIcons.Refresh)
                             ToggleSetting("Reduced motion", "Quiet transitions and a still background.", config.reducedMotion, icon = ConsoleIcons.Layers) { on -> model.preferences { it.copy(reducedMotion = on) } }
                             ToggleSetting("Navigation sounds", "Subtle focus sounds. Uses media volume.", config.navigationSounds, icon = ConsoleIcons.Volume) { on -> model.preferences { it.copy(navigationSounds = on) } }
                         }

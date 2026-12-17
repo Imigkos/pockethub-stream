@@ -25,7 +25,7 @@ import com.pockethub.launcher.data.ConsoleTheme
  */
 
 /** What the empty backdrop draws behind the pages. Static: drawn once, redrawn only while a theme crossfades. */
-internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA }
+internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA, SMOKE }
 
 /**
  * accent marks focus and the primary action; secondary marks the current choice
@@ -54,7 +54,9 @@ internal enum class TypeVoice {
     /** VT323 titles over monospace, a green-screen terminal. */
     TERMINAL,
     /** Pixelify Sans titles over monospace, a handheld LCD. */
-    LCD
+    LCD,
+    /** Cinzel's carved capitals for titles over Barlow, an old-world chronicle. */
+    CHRONICLE
 }
 
 /** The corner language of panels, tiles and buttons. */
@@ -79,6 +81,8 @@ internal enum class FocusStyle {
 internal data class ConsoleLook(val theme: ConsoleTheme, val palette: ConsolePalette, val voice: TypeVoice, val corners: CornerStyle, val focus: FocusStyle) {
     /** Whether artwork may tint the page behind it. AMOLED keeps unlit pixels unlit. */
     val ambientArt: Boolean get() = palette.backdrop != Backdrop.NONE
+    /** Themes built around a picture: Settings asks for their artwork, and the drawn backdrop stands in until it is set. */
+    val wantsArtwork: Boolean get() = theme == ConsoleTheme.WOLF_SCHOOL
 }
 
 private fun c(argb: Long) = Color(argb)
@@ -146,6 +150,10 @@ internal fun look(theme: ConsoleTheme): ConsoleLook = when (theme) {
     ConsoleTheme.AURORA -> ConsoleLook(theme, ConsolePalette(c(0xFF060C16), c(0xFF111D2C), c(0xFFC3A8FF), c(0xFF74F0BE), c(0xFF1E7D6B),
         foreground = c(0xFFEEF5FF), muted = c(0xFFA2B4CA), warning = c(0xFFFFB37A), backdrop = Backdrop.AURORA),
         TypeVoice.SIGNAGE, CornerStyle.ROUNDED, FocusStyle.GLOW)
+    // Made for dark fantasy artwork: charcoal and steel, a blood red cursor that glows like a lit eye, blade-cut corners.
+    ConsoleTheme.WOLF_SCHOOL -> ConsoleLook(theme, ConsolePalette(c(0xFF0A0B0D), c(0xFF1A1C20), c(0xFFFF4D4D), c(0xFFC7CDD6), c(0xFF5E0F14),
+        foreground = c(0xFFF0F1F3), muted = c(0xFFA4A9B1), warning = c(0xFFFFB067), backdrop = Backdrop.SMOKE),
+        TypeVoice.CHRONICLE, CornerStyle.CUT, FocusStyle.GLOW)
 }
 
 internal fun palette(theme: ConsoleTheme): ConsolePalette = look(theme).palette
@@ -175,6 +183,7 @@ internal val ConsoleTheme.tagline: String get() = when (this) {
     ConsoleTheme.BLUEPRINT -> "A technical drawing: chalk lines and crop-mark focus."
     ConsoleTheme.CARTRIDGE -> "Light: grey handheld plastic with a speaker grille."
     ConsoleTheme.AURORA -> "Northern lights over a polar night."
+    ConsoleTheme.WOLF_SCHOOL -> "Steel and blood red in the smoke. Give it artwork below."
 }
 
 internal val LocalConsoleLook = staticCompositionLocalOf { look(ConsoleTheme.MIDNIGHT) }

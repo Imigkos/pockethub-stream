@@ -19,7 +19,10 @@ runs:
         img=$(sed -n 's/^Pkg.Revision=//p' "$ANDROID_HOME/${image//;//}/source.properties")
         tag=$(echo "$image" | tr ';' '-')
         # Bump the version when Start-Emulator.sh changes the hardware profile or console settings.
-        echo "key=avd-pockethub-v2-$tag-img$img-emu$emu-$(sha256sum scripts/Start-Emulator.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
+        # The runner image is part of the key: a snapshot saved on an older image restored with a wedged media
+        # codec service (MediaCodecList never answered) after GitHub's 2026-12-13 Ubuntu 22.04 image.
+        runner="${ImageOS:-unknown}-${ImageVersion:-unknown}"
+        echo "key=avd-pockethub-v2-$tag-img$img-emu$emu-$runner-$(sha256sum scripts/Start-Emulator.sh | cut -c1-12)" >> "$GITHUB_OUTPUT"
     - id: restore
       uses: actions/cache/restore@v4
       with:

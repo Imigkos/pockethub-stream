@@ -96,6 +96,7 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
         ConsoleTheme.BLUEPRINT -> R.style.PocketHubStream_BLUEPRINT
         ConsoleTheme.CARTRIDGE -> R.style.PocketHubStream_CARTRIDGE
         ConsoleTheme.AURORA -> R.style.PocketHubStream_AURORA
+        ConsoleTheme.WOLF_SCHOOL -> R.style.PocketHubStream_WOLF_SCHOOL
     }
 }
 
