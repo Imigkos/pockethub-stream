@@ -19,4 +19,7 @@ internal object ConsoleFonts {
     val vt323 = FontFamily(Font(R.font.vt323_regular, FontWeight.Normal))
     val cinzel = FontFamily(Font(R.font.cinzel_medium, FontWeight.Medium), Font(R.font.cinzel_bold, FontWeight.Bold))
     val pixelify = FontFamily(Font(R.font.pixelify_regular, FontWeight.Normal), Font(R.font.pixelify_semibold, FontWeight.SemiBold))
+    val fredoka = FontFamily(Font(R.font.fredoka_medium, FontWeight.Medium), Font(R.font.fredoka_semibold, FontWeight.SemiBold),
+        Font(R.font.fredoka_bold, FontWeight.Bold))
+    val rajdhani = FontFamily(Font(R.font.rajdhani_semibold, FontWeight.SemiBold), Font(R.font.rajdhani_bold, FontWeight.Bold))
 }

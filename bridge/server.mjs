@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { statsRoutes } from './stats.mjs';
 import { pcUpdateConfig, pcUpdateRoutes } from './pcupdate.mjs';
+import { themeRoutes } from './themes.mjs';
 
 const privateAddresses = new net.BlockList();
 for (const [address, bits] of [['10.0.0.0', 8], ['172.16.0.0', 12], ['192.168.0.0', 16], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16]]) privateAddresses.addSubnet(address, bits, 'ipv4');
@@ -93,12 +94,14 @@ export function createPocketServer(config, { requestUpstream = upstream, githubG
   let waking = false;
   let lastWake = -Infinity;
   const stats = statsRoutes(config, { bearerMatches, send });
+  const themes = themeRoutes(config, { bearerMatches, send });
   const pcUpdate = pcUpdateRoutes({ pcUpdateRepo: 'Imigkos/pockethub-pc', pcUpdateGithubToken: '', ...config }, { bearerMatches, send, ...(githubGet ? { get: githubGet } : {}) });
   return http.createServer({ requestTimeout: 120_000, headersTimeout: 15_000 }, async (request, response) => {
     try {
       const route = request.url;
       if (await stats(request, response, route)) return;
       if (await pcUpdate(request, response, route)) return;
+      if (await themes(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
       if (request.method === 'POST' && route === '/v1/wake') {
         if (!config.wakeEnabled) throw failure(503, 'Wake integration is disabled');

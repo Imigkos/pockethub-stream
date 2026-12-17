@@ -31,6 +31,8 @@ In PocketHub Stream, open **Settings > Advanced > Home server** and enter `http:
 | `GET /v1/stream-stats?limit=500` | Read token | Read recent stream stats back |
 | `GET /v1/pc-update/latest` | Read token | Newest PocketHub PC release: version, size, SHA-256, notes |
 | `GET /v1/pc-update/download` | Read token | The newest `PocketHubPc.exe`, passed through from GitHub |
+| `GET /v1/themes` | Read token | The theme store: image themes in `data/themes` |
+| `GET /v1/themes/<ID>/preview.jpg` or `backdrop.jpg` | Read token | A theme's thumbnail or full picture |
 
 Wake has a 15-second cooldown and does not retry. An accepted wake does not mean Apollo is ready; the handheld polls Apollo itself.
 
@@ -43,6 +45,21 @@ PocketHub PC checks for updates here, and hserver reads the newest release of `I
 `PC_UPDATE_GITHUB_TOKEN` is optional: set a fine-grained, read-only *Contents* token for the repository only if it becomes private again, or if GitHub's limit for anonymous requests (60 an hour per address) is ever reached. Answers are cached for 10 minutes, so normal use stays far below it.
 
 GitHub is reached only at `api.github.com`, and downloads follow its redirect only to GitHub's own download hosts. Only `PC_UPDATE_REPO` (default `Imigkos/pockethub-pc`) is read. A release must carry `PocketHubPc.exe` and a `release.json` whose size matches; the PC app checks the SHA-256 before it replaces itself.
+
+## Theme store
+
+Image themes (Settings > Appearance > Choose theme) keep their pictures here, not in the app or the repository. Each theme is a folder `~/pockethub-updater/data/themes/<ID>/` with:
+
+- `theme.json`: `{ "name": "Night City", "tagline": "…", "game": "…", "version": 1, "order": 20 }`
+- `preview.jpg`: a thumbnail, about 640 px wide
+- `backdrop.jpg`: the full picture, up to 1920 px (12 MB at most)
+
+`<ID>` is the app's theme name, such as `NIGHT_CITY`; the app needs a version that knows the theme's look. Raise `version` after replacing a picture so handhelds download it again. To add or update themes, copy the folders in and make them readable by the container (uid 1000); no restart is needed:
+
+```sh
+scp pockethub-themes.tar.gz hserver:
+ssh hserver 'mkdir -p ~/pockethub-updater/data/themes && tar -xzf pockethub-themes.tar.gz -C ~/pockethub-updater/data/themes && sudo chown -R 1000:1000 ~/pockethub-updater/data/themes'
+```
 
 ## Stream stats
 

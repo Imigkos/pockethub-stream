@@ -25,7 +25,7 @@ import com.pockethub.launcher.data.ConsoleTheme
  */
 
 /** What the empty backdrop draws behind the pages. Static: drawn once, redrawn only while a theme crossfades. */
-internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA, SMOKE }
+internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA, SMOKE, SEASIDE, NIGHT_CITY }
 
 /**
  * accent marks focus and the primary action; secondary marks the current choice
@@ -56,11 +56,19 @@ internal enum class TypeVoice {
     /** Pixelify Sans titles over monospace, a handheld LCD. */
     LCD,
     /** Cinzel's carved capitals for titles over Barlow, an old-world chronicle. */
-    CHRONICLE
+    CHRONICLE,
+    /** Fredoka's bubbly rounded letters over Nunito: a sunny adventure handbook. */
+    ADVENTURE,
+    /** Rajdhani's squared, narrow technical face everywhere: a netrunner's HUD. */
+    NETRUNNER
 }
 
 /** The corner language of panels, tiles and buttons. */
-internal enum class CornerStyle { ROUNDED, PILLOWED, CUT, SQUARE, PIXEL }
+internal enum class CornerStyle { ROUNDED, PILLOWED, CUT, SQUARE, PIXEL,
+    /** Big soft corners with one tucked in, like a speech bubble or a dialogue box. */
+    BUBBLE,
+    /** Square corners with one hard chamfer at the bottom right, like a HUD panel. */
+    CHAMFER }
 
 /** How the cursor shows where you are. */
 internal enum class FocusStyle {
@@ -75,15 +83,35 @@ internal enum class FocusStyle {
     /** A hard pixel frame with a block shadow. */
     BLOCK,
     /** A crisp ink outline with a lifted shadow, no glow. */
-    INK
+    INK,
+    /** A thick rounded outline with a bobbing arrow at its left, like a menu cursor in a handheld adventure. */
+    POINTER,
+    /** A hard frame that glitches in with offset cyan and red ghosts, then settles with a scan bar at its side. */
+    GLITCH
 }
 
-internal data class ConsoleLook(val theme: ConsoleTheme, val palette: ConsolePalette, val voice: TypeVoice, val corners: CornerStyle, val focus: FocusStyle) {
+/** The interface sounds a theme plays. */
+internal enum class SoundSet {
+    /** Soft ticks and chimes. */
+    STANDARD,
+    /** Steel rings, a blade and a bell. */
+    STEEL,
+    /** Toy-like chimes and bubble pops. */
+    SEASIDE,
+    /** Digital clicks, glitches and synth chirps. */
+    NIGHT_CITY
+}
+
+internal data class ConsoleLook(val theme: ConsoleTheme, val palette: ConsolePalette, val voice: TypeVoice, val corners: CornerStyle, val focus: FocusStyle,
+    val sounds: SoundSet = SoundSet.STANDARD) {
     /** Whether artwork may tint the page behind it. AMOLED keeps unlit pixels unlit. */
     val ambientArt: Boolean get() = palette.backdrop != Backdrop.NONE
-    /** Themes built around a picture: Settings asks for their artwork, and the drawn backdrop stands in until it is set. */
-    val wantsArtwork: Boolean get() = theme == ConsoleTheme.WOLF_SCHOOL
+    /** Themes built around a picture: the theme store on hserver keeps it, and the drawn backdrop stands in until it is downloaded. */
+    val wantsArtwork: Boolean get() = theme in StoreThemes
 }
+
+/** Themes whose artwork comes from the theme store (Settings > Appearance > Choose theme), never from the app itself. */
+internal val StoreThemes = setOf(ConsoleTheme.WOLF_SCHOOL, ConsoleTheme.SEASIDE_TOWN, ConsoleTheme.NIGHT_CITY)
 
 private fun c(argb: Long) = Color(argb)
 
@@ -153,7 +181,15 @@ internal fun look(theme: ConsoleTheme): ConsoleLook = when (theme) {
     // Made for dark fantasy artwork: charcoal and steel, a blood red cursor that glows like a lit eye, blade-cut corners.
     ConsoleTheme.WOLF_SCHOOL -> ConsoleLook(theme, ConsolePalette(c(0xFF0A0B0D), c(0xFF1A1C20), c(0xFFFF4D4D), c(0xFFC7CDD6), c(0xFF5E0F14),
         foreground = c(0xFFF0F1F3), muted = c(0xFFA4A9B1), warning = c(0xFFFFB067), backdrop = Backdrop.SMOKE),
-        TypeVoice.CHRONICLE, CornerStyle.CUT, FocusStyle.GLOW)
+        TypeVoice.CHRONICLE, CornerStyle.CUT, FocusStyle.GLOW, SoundSet.STEEL)
+    // A sunny harbour town: sky and sea, a life-ring red cursor that points like a handheld adventure's menu, bubbly letters.
+    ConsoleTheme.SEASIDE_TOWN -> ConsoleLook(theme, ConsolePalette(c(0xFFEAF5FC), c(0xFFFFFFFF), c(0xFFC62F2F), c(0xFF0B6E80), c(0xFF8FD0F0),
+        foreground = c(0xFF102A43), muted = c(0xFF3F5A73), warning = c(0xFFA8400E), backdrop = Backdrop.SEASIDE, light = true),
+        TypeVoice.ADVENTURE, CornerStyle.BUBBLE, FocusStyle.POINTER, SoundSet.SEASIDE)
+    // A megacity at night: acid yellow on black, cyan data, chamfered HUD panels and a cursor that glitches in.
+    ConsoleTheme.NIGHT_CITY -> ConsoleLook(theme, ConsolePalette(c(0xFF090B0C), c(0xFF14181A), c(0xFFFCEE0A), c(0xFF00E5F0), c(0xFF4A4710),
+        foreground = c(0xFFF3F6F2), muted = c(0xFF9AA7A6), warning = c(0xFFFF4F5E), backdrop = Backdrop.NIGHT_CITY),
+        TypeVoice.NETRUNNER, CornerStyle.CHAMFER, FocusStyle.GLITCH, SoundSet.NIGHT_CITY)
 }
 
 internal fun palette(theme: ConsoleTheme): ConsolePalette = look(theme).palette
@@ -183,7 +219,9 @@ internal val ConsoleTheme.tagline: String get() = when (this) {
     ConsoleTheme.BLUEPRINT -> "A technical drawing: chalk lines and crop-mark focus."
     ConsoleTheme.CARTRIDGE -> "Light: grey handheld plastic with a speaker grille."
     ConsoleTheme.AURORA -> "Northern lights over a polar night."
-    ConsoleTheme.WOLF_SCHOOL -> "Steel and blood red in the smoke. Give it artwork below."
+    ConsoleTheme.WOLF_SCHOOL -> "Steel and blood red in the smoke, with carved letters and ringing steel."
+    ConsoleTheme.SEASIDE_TOWN -> "A sunny harbour town: bubbly letters, a pointing cursor and chimes."
+    ConsoleTheme.NIGHT_CITY -> "Acid yellow on black: HUD panels, a glitching cursor and synth clicks."
 }
 
 internal val LocalConsoleLook = staticCompositionLocalOf { look(ConsoleTheme.MIDNIGHT) }

@@ -160,6 +160,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                 "Storage" -> StorageScreen(model, back, startPresses)
                 "Screenshots" -> ScreenshotsScreen(model, back, startPresses)
                 "Transfer" -> TransferScreen(model, back, startPresses)
+                "Themes" -> ThemeStoreScreen(model, config.theme, back, startPresses)
                 else -> AdvancedSettingsScreen(model, config, game, section, back, onImport, startPresses)
             }
         }
@@ -234,6 +235,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                         }
                         SettingsCategory.APPEARANCE -> {
                             ThemeSetting(config.theme, { theme -> model.preferences { it.copy(theme = theme) } }, Modifier.focusRequester(contentFocus))
+                            SettingsAction("Choose theme", "Browse every theme with a live preview. Game themes download their artwork from hserver.",
+                                { advanced = "Themes" }, value = if (config.theme in StoreThemes) config.theme.title else null, icon = ConsoleIcons.Palette)
                             SettingsAction("Arrange pinned apps", "Choose the order of the Pinned shelf", { dialog = SettingsDialog.ARRANGE_PINS }, enabled = pinnedApps.isNotEmpty(), icon = ConsoleIcons.Reorder)
                             SettingsAction("Hidden apps", "Restore apps hidden from the console library", { dialog = SettingsDialog.HIDDEN_APPS }, value = hiddenApps.size.toString(), icon = ConsoleIcons.Hidden)
                             SettingsAction("Background artwork", if (wallpaperBusy) "Updating background…" else "Choose a photo or illustration from this device", onWallpaper,
@@ -245,7 +248,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Theme artwork", when {
                                     wallpaperBusy -> "Updating background…"
                                     themeArt != null -> "${config.theme.title} shows this picture. Choose another to replace it."
-                                    look(config.theme).wantsArtwork -> "${config.theme.title} is made for a picture: choose one from this device"
+                                    look(config.theme).wantsArtwork -> "${config.theme.title} is made for a picture: download it in Choose theme, or pick your own"
                                     else -> "A picture only ${config.theme.title} uses, in place of the background above"
                                 }, { themeArtPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) },
                                 enabled = !wallpaperBusy, value = if (themeArt == null) "None" else "Set", icon = ConsoleIcons.Layers)

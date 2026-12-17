@@ -56,7 +56,7 @@ async function fixture(t, options = {}) {
     if (server.listening) { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
     await rm(dataDir, { recursive: true, force: true });
   });
-  return { url, calls };
+  return { url, calls, dataDir };
 }
 const auth = token => ({ Authorization: `Bearer ${token}` });
 test('no token reaches wake, and the read token cannot wake', async t => {
@@ -209,4 +209,26 @@ test('pc update: configuration accepts only owner/name repositories', () => {
   assert.equal(configFromEnv(base).pcUpdateRepo, 'Imigkos/pockethub-pc');
   assert.equal(configFromEnv({ ...base, PC_UPDATE_GITHUB_TOKEN: 'x' }).pcUpdateGithubToken, 'x');
   assert.throws(() => configFromEnv({ ...base, PC_UPDATE_REPO: 'https://evil.example/x' }), /owner\/name/);
+});
+
+test('themes: listed and served with the read token only, from fixed file names', async t => {
+  const { url, dataDir } = await fixture(t);
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const folder = join(dataDir, 'themes', 'NIGHT_CITY');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'theme.json'), JSON.stringify({ name: 'Night City', tagline: 'Neon rain', version: 2, order: 5 }));
+  await writeFile(join(folder, 'preview.jpg'), Buffer.from('small'));
+  await writeFile(join(folder, 'backdrop.jpg'), Buffer.from('a bigger picture'));
+  await mkdir(join(dataDir, 'themes', 'BROKEN'), { recursive: true }); // no files: left out
+  assert.equal((await fetch(`${url}/v1/themes`)).status, 401);
+  const list = await fetch(`${url}/v1/themes`, { headers: auth(tokens.readToken) });
+  assert.equal(list.status, 200);
+  const { themes } = await list.json();
+  assert.deepEqual(themes.map(theme => [theme.id, theme.name, theme.version, theme.backdropBytes]), [['NIGHT_CITY', 'Night City', 2, 16]]);
+  const image = await fetch(`${url}/v1/themes/NIGHT_CITY/backdrop.jpg`, { headers: auth(tokens.readToken) });
+  assert.equal(image.status, 200);
+  assert.equal(Buffer.from(await image.arrayBuffer()).toString(), 'a bigger picture');
+  for (const path of ['NIGHT_CITY/theme.json', '..%2F..%2F.env/preview.jpg', 'night_city/preview.jpg', 'NIGHT_CITY/../../.env'])
+    assert.equal((await fetch(`${url}/v1/themes/${path}`, { headers: auth(tokens.readToken) })).status, 404, path);
+  assert.equal((await fetch(`${url}/v1/themes`, { method: 'POST', headers: auth(tokens.readToken), body: '{}' })).status, 405);
 });

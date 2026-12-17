@@ -14,7 +14,7 @@ import com.pockethub.launcher.data.ConsoleTheme
  */
 @Composable
 internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigationSounds: Boolean = true, content: @Composable () -> Unit) {
-    NavigationSounds(navigationSounds) { ProvideConsoleLook(theme, reducedMotion, content) }
+    NavigationSounds(navigationSounds, look(theme).sounds) { ProvideConsoleLook(theme, reducedMotion, content) }
 }
 
 /** Every Material role mapped onto the palette, so stock components match the theme. */

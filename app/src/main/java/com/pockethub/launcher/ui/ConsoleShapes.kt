@@ -34,7 +34,15 @@ internal fun consoleShapes(style: CornerStyle): ConsoleShapes = when (style) {
     CornerStyle.SQUARE -> ConsoleShapes(RoundedCornerShape(2.dp), RoundedCornerShape(3.dp), RoundedCornerShape(4.dp),
         RoundedCornerShape(6.dp), RoundedCornerShape(3.dp), style)
     CornerStyle.PIXEL -> ConsoleShapes(PixelShape(2.dp), PixelShape(3.dp), PixelShape(4.dp), PixelShape(5.dp), PixelShape(4.dp), style)
+    CornerStyle.BUBBLE -> ConsoleShapes(bubble(9.dp), bubble(16.dp), bubble(24.dp), bubble(32.dp), RoundedCornerShape(50), style)
+    CornerStyle.CHAMFER -> ConsoleShapes(chamfer(4.dp), chamfer(8.dp), chamfer(14.dp), chamfer(22.dp), chamfer(10.dp), style)
 }
+
+/** Round all over except the bottom-left corner, tucked in like the tail of a speech bubble. */
+private fun bubble(size: Dp) = RoundedCornerShape(topStart = size, topEnd = size, bottomEnd = size, bottomStart = size / 4)
+
+/** Square corners and one hard chamfer at the bottom right, with a nick at the top left: a HUD panel. */
+private fun chamfer(size: Dp) = CutCornerShape(topStart = size / 5, topEnd = 0.dp, bottomEnd = size, bottomStart = 0.dp)
 
 /** A rectangle whose corners step down in two pixel stairs, like sprites on a handheld LCD. */
 @Immutable

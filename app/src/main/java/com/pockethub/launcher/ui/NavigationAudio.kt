@@ -18,7 +18,7 @@ import kotlin.random.Random
  * One small SoundPool for every interface sound: the focus tick plus press cues (select, back, page),
  * the wake-ready chime and the error tone. Sounds load once and only play while the app is resumed.
  */
-internal class NavigationAudio(context: Context) : UiFeedback {
+internal class NavigationAudio(context: Context, set: SoundSet = SoundSet.STANDARD) : UiFeedback {
     private val policy = NavigationSoundPolicy()
     private val pool = runCatching { SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build() }.getOrNull()
@@ -33,9 +33,10 @@ internal class NavigationAudio(context: Context) : UiFeedback {
     private val cues: Map<UiSound, Int>
     init {
         pool?.setOnLoadCompleteListener { _, id, status -> if (status == 0) synchronized(ready) { ready += id } }
-        tick = load(context, R.raw.navigation_tick)
-        cues = mapOf(UiSound.SELECT to load(context, R.raw.ui_select), UiSound.BACK to load(context, R.raw.ui_back),
-            UiSound.PAGE to load(context, R.raw.ui_page), UiSound.READY to load(context, R.raw.ui_ready), UiSound.ERROR to load(context, R.raw.ui_error))
+        val pack = soundPack(set)
+        tick = load(context, pack[0])
+        cues = mapOf(UiSound.SELECT to load(context, pack[1]), UiSound.BACK to load(context, pack[2]),
+            UiSound.PAGE to load(context, pack[3]), UiSound.READY to load(context, pack[4]), UiSound.ERROR to load(context, pack[5]))
     }
     private fun play(id: Int, volume: Float, rate: Float = 1f) {
         if (released || id == 0 || synchronized(ready) { id !in ready }) return
@@ -69,11 +70,21 @@ internal class NavigationAudio(context: Context) : UiFeedback {
     }
 }
 
+/** A theme's sounds in order: focus tick, select, back, page, ready, error. */
+private fun soundPack(set: SoundSet): IntArray = when (set) {
+    SoundSet.STANDARD -> intArrayOf(R.raw.navigation_tick, R.raw.ui_select, R.raw.ui_back, R.raw.ui_page, R.raw.ui_ready, R.raw.ui_error)
+    SoundSet.STEEL -> intArrayOf(R.raw.wolf_tick, R.raw.wolf_select, R.raw.wolf_back, R.raw.wolf_page, R.raw.wolf_ready, R.raw.wolf_error)
+    SoundSet.SEASIDE -> intArrayOf(R.raw.seaside_tick, R.raw.seaside_select, R.raw.seaside_back, R.raw.seaside_page, R.raw.seaside_ready, R.raw.seaside_error)
+    SoundSet.NIGHT_CITY -> intArrayOf(R.raw.nightcity_tick, R.raw.nightcity_select, R.raw.nightcity_back, R.raw.nightcity_page,
+        R.raw.nightcity_ready, R.raw.nightcity_error)
+}
+
 @Composable
-internal fun NavigationSounds(enabled: Boolean, content: @Composable () -> Unit) {
+internal fun NavigationSounds(enabled: Boolean, set: SoundSet = SoundSet.STANDARD, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val audio = remember(context) { NavigationAudio(context) }
+    // A new theme's sounds load into a fresh pool; the old one is released by the effect below.
+    val audio = remember(context, set) { NavigationAudio(context, set) }
     SideEffect { audio.enabled = enabled; audio.active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
     DisposableEffect(audio, lifecycle) {
         val observer = LifecycleEventObserver { _, _ -> audio.active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }

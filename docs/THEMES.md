@@ -31,13 +31,21 @@ Adding a theme is one enum entry at the end of `ConsoleTheme` in `data/HubSettin
 | Blueprint | `#0F3460` | `#184479` | `#FFE27A` | `#9FE7FF` | drafting grid, rings | Signage | Square | Brackets |
 | Cartridge | `#D8D5CE` | `#ECEAE5` | `#4B2A86` | `#B3263F` | speaker grille | Soft | Pillowed | Ink |
 | Aurora | `#060C16` | `#111D2C` | `#C3A8FF` | `#74F0BE` | northern lights, stars | Signage | Rounded | Glow |
-| Wolf School | `#0A0B0D` | `#1A1C20` | `#FF4D4D` | `#C7CDD6` | smoke, ember, ash (until its artwork is set) | Chronicle | Cut | Glow |
+| Wolf School | `#0A0B0D` | `#1A1C20` | `#FF4D4D` | `#C7CDD6` | smoke, ember, ash (until its artwork is downloaded) | Chronicle | Cut | Glow |
+| Seaside Town | `#EAF5FC` | `#FFFFFF` | `#C62F2F` | `#0B6E80` | summer sky, clouds, gulls, sea glints | Adventure | Bubble | Pointer |
+| Night City | `#090B0C` | `#14181A` | `#FCEE0A` | `#00E5F0` | towers, lit windows, rain, glitch bars | Netrunner | Chamfer | Glitch |
 
 Backdrops are drawn by `drawBackdrop` (`ConsoleBackdrops.kt`) only when no background image is set.
 
-## Theme artwork
+## Theme artwork and the theme store
 
-Any theme can have its own picture: Settings › Appearance › Theme artwork stores it in `wallpaper/themes/<THEME>` and shows it whenever that theme is on, in place of the custom background (Artwork dimming applies to both). Wolf School is built around one (`ConsoleLook.wantsArtwork`) and asks for it; until it has one it draws its smoke backdrop. No artwork ships in the app: pick any image on the handheld. They are static, so they cost nothing once a theme has settled.
+Any theme can have its own picture: Settings › Appearance › Theme artwork stores it in `wallpaper/themes/<THEME>` and shows it whenever that theme is on, in place of the custom background (Artwork dimming applies to both). They are static, so they cost nothing once a theme has settled.
+
+Game themes (`StoreThemes` in `ConsoleTheme.kt`: Wolf School, Seaside Town, Night City) are built around a picture that never ships in the app or this repository: it lives on hserver's home service (`data/themes/<THEME>/`, see [bridge/README.md](../bridge/README.md#theme-store)). Settings › Appearance › Choose theme lists every theme drawn in its own look with a live preview; for a game theme it shows hserver's thumbnail, and A downloads the full picture into `wallpaper/themes/<THEME>` and applies the theme (X deletes the download). Until the picture is downloaded, a game theme draws its own backdrop. The look itself (palette, voice, corners, cursor, sounds) is in the app, so a new game theme needs an app release plus its folder on hserver.
+
+## Sounds
+
+Each look names a sound set (`SoundSet`): focus tick, select, back, page, ready and error. Standard is the soft default; Steel (Wolf School) rings like a blade, Seaside chimes, Night City clicks and glitches. All are synthesised for PocketHub (`res/raw`).
 
 ## Type voices
 
@@ -49,6 +57,8 @@ Any theme can have its own picture: Settings › Appearance › Theme artwork st
 | Terminal | VT323 for titles, monospace for text | Phosphor |
 | LCD | Pixelify Sans for titles, monospace for text | Dot Matrix |
 | Chronicle | Cinzel capitals for titles, Barlow for text | Wolf School |
+| Adventure | Fredoka for titles, labels and numbers, Nunito for text | Seaside Town |
+| Netrunner | Rajdhani throughout, open tracking | Night City |
 
 Tracking is always set in `em`. Home's bays interpolate between text styles as they open, and Compose cannot interpolate `sp` with `em`.
 
@@ -60,6 +70,8 @@ Tracking is always set in `em`. Home's bays interpolate between text styles as t
 - **Invert**: the focused element fills with the accent and its text flips to the background colour.
 - **Block**: a hard offset shadow block, like a sprite on an LCD.
 - **Ink**: a thin outline and a lift with a real shadow, like paper on a desk.
+- **Pointer**: a thick rounded outline and a bobbing arrow at its left, like a handheld adventure's menu.
+- **Glitch**: a hard frame that jumps in with cyan and red ghosts, then holds with a scan bar at its left.
 
 Growth is capped at 12 dp on the longest edge, so large cards never push into their neighbours. Every cursor keeps a visible ring, so focus never depends on colour alone.
 
@@ -82,3 +94,5 @@ The bundled fonts are under the SIL Open Font License 1.1 (https://openfontlicen
 - Pixelify Sans: Copyright 2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)
 - VT323: Copyright 2011, The VT323 Project Authors
 - Cinzel: Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel)
+- Fredoka: Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One); static instances of the variable font
+- Rajdhani: Copyright 2014 Indian Type Foundry; subset to Latin

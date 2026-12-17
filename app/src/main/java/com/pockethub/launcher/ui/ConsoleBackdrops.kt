@@ -101,6 +101,8 @@ internal fun DrawScope.drawBackdrop(p: ConsolePalette) {
         Backdrop.SPEAKER -> speaker(p)
         Backdrop.AURORA -> aurora(p)
         Backdrop.SMOKE -> smoke(p)
+        Backdrop.SEASIDE -> seaside(p)
+        Backdrop.NIGHT_CITY -> nightCity(p)
     }
 }
 
@@ -252,4 +254,97 @@ private fun DrawScope.smoke(p: ConsolePalette) {
         drawRect((if (lit) p.accent else p.foreground).copy(alpha = if (lit) 0.35f else 0.10f + next() * 0.12f), Offset(x, y), Size(r * 1.6f, r))
     }
     drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f)), Offset(w * 0.45f, h * 0.45f), max(w, h) * 0.75f))
+}
+
+/** A harbour on a summer day: a high sky, round clouds, the sea with glints of sun, and gulls far off. Stands in until the artwork is downloaded. */
+private fun DrawScope.seaside(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    drawRect(Brush.verticalGradient(listOf(p.glow.copy(alpha = 0.55f), p.glow.copy(alpha = 0.18f), Color.Transparent), 0f, h * 0.62f))
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.9f), Color.White.copy(alpha = 0f)), Offset(w * 0.86f, h * 0.10f), w * 0.16f),
+        w * 0.16f, Offset(w * 0.86f, h * 0.10f))
+    // Clouds: clusters of white discs on a flat base, like a cartoon summer sky.
+    fun cloud(cx: Float, cy: Float, r: Float, alpha: Float) {
+        val white = Color.White.copy(alpha = alpha)
+        listOf(-1.5f to 0.25f, -0.7f to -0.25f, 0.2f to -0.45f, 1.1f to -0.15f, 1.8f to 0.25f).forEach { (dx, dy) ->
+            drawCircle(white, r * (1f - kotlin.math.abs(dy) * 0.3f), Offset(cx + dx * r, cy + dy * r))
+        }
+        drawRoundRect(white, Offset(cx - 2.2f * r, cy + 0.1f * r), Size(4.6f * r, 0.9f * r), CornerRadius(0.45f * r))
+    }
+    cloud(w * 0.70f, h * 0.24f, h * 0.06f, 0.85f)
+    cloud(w * 0.36f, h * 0.14f, h * 0.035f, 0.7f)
+    cloud(w * 0.93f, h * 0.38f, h * 0.045f, 0.75f)
+    // Gulls: shallow Vs.
+    val gull = p.foreground.copy(alpha = 0.28f)
+    listOf(Triple(0.55f, 0.20f, 1f), Triple(0.60f, 0.16f, 0.7f), Triple(0.47f, 0.27f, 0.8f)).forEach { (x, y, k) ->
+        val c = Offset(w * x, h * y)
+        val span = 9.dp.toPx() * k
+        val path = Path().apply { moveTo(c.x - span, c.y - span * 0.35f); quadraticBezierTo(c.x - span * 0.4f, c.y - span * 0.5f, c.x, c.y)
+            quadraticBezierTo(c.x + span * 0.4f, c.y - span * 0.5f, c.x + span, c.y - span * 0.35f) }
+        drawPath(path, gull, style = Stroke(1.6f.dp.toPx()))
+    }
+    // The sea: a deep band with lighter swells and short sun glints.
+    val horizon = h * 0.66f
+    drawRect(Brush.verticalGradient(listOf(p.secondary.copy(alpha = 0.30f), p.secondary.copy(alpha = 0.55f)), horizon, h), Offset(0f, horizon), Size(w, h - horizon))
+    for (i in 0..5) {
+        val y = horizon + (h - horizon) * (0.12f + i * 0.16f)
+        val amp = 2.dp.toPx() + i * 0.6f.dp.toPx()
+        val path = Path().apply {
+            moveTo(0f, y)
+            var x = 0f
+            val step = w / 48
+            while (x <= w) { lineTo(x, y + amp * sin(x / w * 2 * PI.toFloat() * (9f - i) + i)); x += step }
+        }
+        drawPath(path, Color.White.copy(alpha = 0.22f - i * 0.02f), style = Stroke(1.5f.dp.toPx()))
+    }
+    var seed = 0x1F2E3D4CL
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    repeat(28) {
+        val x = w * (0.45f + next() * 0.55f)
+        val y = horizon + (h - horizon) * next() * 0.7f
+        drawRoundRect(Color.White.copy(alpha = 0.35f + next() * 0.35f), Offset(x, y), Size((6f + next() * 14f) * density, 1.6f * density), CornerRadius(density))
+    }
+}
+
+/** A megacity at night: tower silhouettes with lit windows, haze in the acid yellow of the signs, and rain. Stands in until the artwork is downloaded. */
+private fun DrawScope.nightCity(p: ConsolePalette) {
+    val w = size.width
+    val h = size.height
+    drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.55f), Color.Transparent), Offset(w * 0.5f, h * 0.55f), w * 0.55f), w * 0.55f, Offset(w * 0.5f, h * 0.55f))
+    drawCircle(Brush.radialGradient(listOf(p.secondary.copy(alpha = 0.10f), Color.Transparent), Offset(w * 0.12f, h * 0.2f), w * 0.3f), w * 0.3f, Offset(w * 0.12f, h * 0.2f))
+    var seed = 0x2077L
+    fun next(): Float { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 33) and 0xFFFF).toFloat() / 0xFFFF }
+    // Two rows of towers: far ones paler, near ones darker and taller at the sides.
+    for (row in 0..1) {
+        var x = -w * 0.02f
+        val tone = if (row == 0) p.surface.copy(alpha = 0.55f) else p.background.copy(alpha = 0.92f)
+        while (x < w) {
+            val width = w * (0.035f + next() * 0.05f)
+            val edge = kotlin.math.abs(x / w - 0.5f) * 2f
+            val height = h * (if (row == 0) 0.30f + next() * 0.25f else 0.18f + next() * 0.22f + edge * 0.25f)
+            val top = h - height
+            drawRect(tone, Offset(x, top), Size(width, height))
+            // Lit windows: a few, in the sign colours.
+            val cols = (width / (5.dp.toPx())).toInt().coerceAtLeast(1)
+            val rows = (height / (7.dp.toPx())).toInt()
+            for (r in 0 until rows) for (c in 0 until cols) if (next() < (if (row == 0) 0.06f else 0.035f)) {
+                val lit = if (next() < 0.7f) p.accent else p.secondary
+                drawRect(lit.copy(alpha = 0.25f + next() * 0.35f), Offset(x + c * 5.dp.toPx() + 1.dp.toPx(), top + r * 7.dp.toPx() + 2.dp.toPx()), Size(2.dp.toPx(), 2.5f.dp.toPx()))
+            }
+            x += width + w * 0.004f
+        }
+    }
+    // Rain: thin slanted streaks over everything.
+    repeat(90) {
+        val x = next() * w
+        val y = next() * h
+        val len = (10f + next() * 22f) * density
+        drawLine(p.secondary.copy(alpha = 0.05f + next() * 0.09f), Offset(x, y), Offset(x - len * 0.18f, y + len), 1f * density)
+    }
+    // A few horizontal glitch bars, like a damaged feed.
+    repeat(4) {
+        val y = next() * h
+        drawRect(p.accent.copy(alpha = 0.05f), Offset(next() * w * 0.5f, y), Size(w * (0.2f + next() * 0.4f), 2.dp.toPx()))
+    }
+    drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)), Offset(w * 0.5f, h * 0.5f), max(w, h) * 0.75f))
 }
