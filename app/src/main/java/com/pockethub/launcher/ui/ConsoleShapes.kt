@@ -36,7 +36,15 @@ internal fun consoleShapes(style: CornerStyle): ConsoleShapes = when (style) {
     CornerStyle.PIXEL -> ConsoleShapes(PixelShape(2.dp), PixelShape(3.dp), PixelShape(4.dp), PixelShape(5.dp), PixelShape(4.dp), style)
     CornerStyle.BUBBLE -> ConsoleShapes(bubble(9.dp), bubble(16.dp), bubble(24.dp), bubble(32.dp), RoundedCornerShape(50), style)
     CornerStyle.CHAMFER -> ConsoleShapes(chamfer(4.dp), chamfer(8.dp), chamfer(14.dp), chamfer(22.dp), chamfer(10.dp), style)
+    CornerStyle.ARCH -> ConsoleShapes(arch(8.dp), arch(14.dp), arch(22.dp), arch(30.dp), RoundedCornerShape(50), style)
+    CornerStyle.SHELL -> ConsoleShapes(shell(8.dp), shell(14.dp), shell(22.dp), shell(30.dp), shell(14.dp), style)
 }
+
+/** Round shoulders over nearly square feet: a doorway in an elvish hall. */
+private fun arch(size: Dp) = RoundedCornerShape(topStart = size, topEnd = size, bottomEnd = size / 6, bottomStart = size / 6)
+
+/** Top-left and bottom-right swept wide, the other two kept sharp: a shell, a leaf, a mask's cheek. */
+private fun shell(size: Dp) = RoundedCornerShape(topStart = size, topEnd = size / 8, bottomEnd = size, bottomStart = size / 8)
 
 /** Round all over except the bottom-left corner, tucked in like the tail of a speech bubble. */
 private fun bubble(size: Dp) = RoundedCornerShape(topStart = size, topEnd = size, bottomEnd = size, bottomStart = size / 4)

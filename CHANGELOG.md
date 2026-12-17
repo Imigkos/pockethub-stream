@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.27
+
+### Added
+- **The One Ring and Hallownest themes.** Two new game themes in Settings > Appearance > Choose theme. The One Ring: gold on ember-cracked charcoal, Uncial Antiqua titles over EB Garamond, arched panels, a cursor whose inscription writes itself in glowing gold, and struck-gold and harp sounds. Hallownest: inky blues and white, thin Cormorant capitals, shell-shaped panels, a soul-lit cursor with curling hooks and rising motes, and soft echoing chimes. Their pictures come from hserver's theme store.
+
 ## PocketHub Stream 0.26
 
 ### Added

@@ -22,4 +22,8 @@ internal object ConsoleFonts {
     val fredoka = FontFamily(Font(R.font.fredoka_medium, FontWeight.Medium), Font(R.font.fredoka_semibold, FontWeight.SemiBold),
         Font(R.font.fredoka_bold, FontWeight.Bold))
     val rajdhani = FontFamily(Font(R.font.rajdhani_semibold, FontWeight.SemiBold), Font(R.font.rajdhani_bold, FontWeight.Bold))
+    val uncial = FontFamily(Font(R.font.uncial_antiqua_regular, FontWeight.Normal))
+    val ebGaramond = FontFamily(Font(R.font.ebgaramond_medium, FontWeight.Medium), Font(R.font.ebgaramond_semibold, FontWeight.SemiBold))
+    val cormorantSc = FontFamily(Font(R.font.cormorant_sc_semibold, FontWeight.SemiBold), Font(R.font.cormorant_sc_bold, FontWeight.Bold))
+    val cormorant = FontFamily(Font(R.font.cormorant_garamond_semibold, FontWeight.SemiBold), Font(R.font.cormorant_garamond_bold, FontWeight.Bold))
 }

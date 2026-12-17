@@ -99,6 +99,8 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
         ConsoleTheme.WOLF_SCHOOL -> R.style.PocketHubStream_WOLF_SCHOOL
         ConsoleTheme.SEASIDE_TOWN -> R.style.PocketHubStream_SEASIDE_TOWN
         ConsoleTheme.NIGHT_CITY -> R.style.PocketHubStream_NIGHT_CITY
+        ConsoleTheme.ONE_RING -> R.style.PocketHubStream_ONE_RING
+        ConsoleTheme.HALLOWNEST -> R.style.PocketHubStream_HALLOWNEST
     }
 }
 

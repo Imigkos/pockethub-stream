@@ -25,7 +25,7 @@ import com.pockethub.launcher.data.ConsoleTheme
  */
 
 /** What the empty backdrop draws behind the pages. Static: drawn once, redrawn only while a theme crossfades. */
-internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA, SMOKE, SEASIDE, NIGHT_CITY }
+internal enum class Backdrop { NONE, GLOW, GRID, SCANLINES, PIXELS, WAVES, SUN, BOKEH, STRIPES, PRISM, BLUEPRINT, SPEAKER, AURORA, SMOKE, SEASIDE, NIGHT_CITY, ONE_RING, HALLOWNEST }
 
 /**
  * accent marks focus and the primary action; secondary marks the current choice
@@ -60,7 +60,11 @@ internal enum class TypeVoice {
     /** Fredoka's bubbly rounded letters over Nunito: a sunny adventure handbook. */
     ADVENTURE,
     /** Rajdhani's squared, narrow technical face everywhere: a netrunner's HUD. */
-    NETRUNNER
+    NETRUNNER,
+    /** Uncial Antiqua's half-uncials for titles over EB Garamond: a page from an elvish chronicle. */
+    ELVISH,
+    /** Cormorant's thin, sharp small capitals over Cormorant Garamond: an old kingdom's inscriptions. */
+    HALLOWED
 }
 
 /** The corner language of panels, tiles and buttons. */
@@ -68,7 +72,11 @@ internal enum class CornerStyle { ROUNDED, PILLOWED, CUT, SQUARE, PIXEL,
     /** Big soft corners with one tucked in, like a speech bubble or a dialogue box. */
     BUBBLE,
     /** Square corners with one hard chamfer at the bottom right, like a HUD panel. */
-    CHAMFER }
+    CHAMFER,
+    /** Tall round shoulders over square feet, like an elvish doorway. */
+    ARCH,
+    /** Two opposite corners swept wide and two kept sharp, like a shell or a leaf. */
+    SHELL }
 
 /** How the cursor shows where you are. */
 internal enum class FocusStyle {
@@ -87,7 +95,11 @@ internal enum class FocusStyle {
     /** A thick rounded outline with a bobbing arrow at its left, like a menu cursor in a handheld adventure. */
     POINTER,
     /** A hard frame that glitches in with offset cyan and red ghosts, then settles with a scan bar at its side. */
-    GLITCH
+    GLITCH,
+    /** A warm gold band whose inscription writes itself along the edges as focus lands, glowing like heated gold. */
+    INSCRIPTION,
+    /** A pale soul-light with curling hooks at either side and motes of light drifting up around it. */
+    SOUL
 }
 
 /** The interface sounds a theme plays. */
@@ -99,7 +111,11 @@ internal enum class SoundSet {
     /** Toy-like chimes and bubble pops. */
     SEASIDE,
     /** Digital clicks, glitches and synth chirps. */
-    NIGHT_CITY
+    NIGHT_CITY,
+    /** Struck gold, a harp of the elves and a dark horn. */
+    RING,
+    /** Soft glassy chimes that echo as in a cavern. */
+    HALLOWNEST
 }
 
 internal data class ConsoleLook(val theme: ConsoleTheme, val palette: ConsolePalette, val voice: TypeVoice, val corners: CornerStyle, val focus: FocusStyle,
@@ -111,7 +127,8 @@ internal data class ConsoleLook(val theme: ConsoleTheme, val palette: ConsolePal
 }
 
 /** Themes whose artwork comes from the theme store (Settings > Appearance > Choose theme), never from the app itself. */
-internal val StoreThemes = setOf(ConsoleTheme.WOLF_SCHOOL, ConsoleTheme.SEASIDE_TOWN, ConsoleTheme.NIGHT_CITY)
+internal val StoreThemes = setOf(ConsoleTheme.WOLF_SCHOOL, ConsoleTheme.SEASIDE_TOWN, ConsoleTheme.NIGHT_CITY,
+    ConsoleTheme.ONE_RING, ConsoleTheme.HALLOWNEST)
 
 private fun c(argb: Long) = Color(argb)
 
@@ -190,11 +207,20 @@ internal fun look(theme: ConsoleTheme): ConsoleLook = when (theme) {
     ConsoleTheme.NIGHT_CITY -> ConsoleLook(theme, ConsolePalette(c(0xFF090B0C), c(0xFF14181A), c(0xFFFCEE0A), c(0xFF00E5F0), c(0xFF4A4710),
         foreground = c(0xFFF3F6F2), muted = c(0xFF9AA7A6), warning = c(0xFFFF4F5E), backdrop = Backdrop.NIGHT_CITY),
         TypeVoice.NETRUNNER, CornerStyle.CHAMFER, FocusStyle.GLITCH, SoundSet.NIGHT_CITY)
+    // The Ring on cracked rock: gold on charcoal, ember light in the cracks, an inscription that glows as focus lands.
+    ConsoleTheme.ONE_RING -> ConsoleLook(theme, ConsolePalette(c(0xFF0E0C0B), c(0xFF1C1815), c(0xFFF0B84E), c(0xFFFF7B2E), c(0xFF5C2A0C),
+        foreground = c(0xFFF5EAD6), muted = c(0xFFB9A98E), warning = c(0xFFFF5A3C), backdrop = Backdrop.ONE_RING),
+        TypeVoice.ELVISH, CornerStyle.ARCH, FocusStyle.INSCRIPTION, SoundSet.RING)
+    // A forgotten kingdom underground: inky blues, a white mask of a cursor glowing with soul, chimes that echo.
+    ConsoleTheme.HALLOWNEST -> ConsoleLook(theme, ConsolePalette(c(0xFF060A17), c(0xFF0F1830), c(0xFFF2F6FF), c(0xFF8EC2FF), c(0xFF1F4592),
+        foreground = c(0xFFE8EEFA), muted = c(0xFF93A2C2), warning = c(0xFFFF9B5C), backdrop = Backdrop.HALLOWNEST),
+        TypeVoice.HALLOWED, CornerStyle.SHELL, FocusStyle.SOUL, SoundSet.HALLOWNEST)
 }
 
 internal fun palette(theme: ConsoleTheme): ConsolePalette = look(theme).palette
 
 internal val ConsoleTheme.title: String get() = if (this == ConsoleTheme.AMOLED) "AMOLED"
+    else if (this == ConsoleTheme.ONE_RING) "The One Ring"
     else name.split('_').joinToString(" ") { word -> word.lowercase().replaceFirstChar { it.uppercase() } }
 
 /** One line on the theme's character, shown beside the Theme row while you browse. */
@@ -222,6 +248,8 @@ internal val ConsoleTheme.tagline: String get() = when (this) {
     ConsoleTheme.WOLF_SCHOOL -> "Steel and blood red in the smoke, with carved letters and ringing steel."
     ConsoleTheme.SEASIDE_TOWN -> "A sunny harbour town: bubbly letters, a pointing cursor and chimes."
     ConsoleTheme.NIGHT_CITY -> "Acid yellow on black: HUD panels, a glitching cursor and synth clicks."
+    ConsoleTheme.ONE_RING -> "Gold on ember-cracked rock: elvish letters, a glowing inscription and a harp."
+    ConsoleTheme.HALLOWNEST -> "Inky blue depths: thin carved letters, a soul-lit cursor and echoing chimes."
 }
 
 internal val LocalConsoleLook = staticCompositionLocalOf { look(ConsoleTheme.MIDNIGHT) }

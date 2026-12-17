@@ -14,7 +14,7 @@ enum class StartupPage(val title: String) {
 }
 /** Stored by name, so new themes are appended and an unknown name falls back to Midnight. */
 enum class ConsoleTheme { MIDNIGHT, GLACIER, EMBER, AMOLED, NEON, PHOSPHOR, DOT_MATRIX, PAPER, SAKURA, MOSS, ABYSS, SUNSET, CRIMSON, GRAPE, MOCHA, VOLT,
-    PRISM, BLUEPRINT, CARTRIDGE, AURORA, WOLF_SCHOOL, SEASIDE_TOWN, NIGHT_CITY }
+    PRISM, BLUEPRINT, CARTRIDGE, AURORA, WOLF_SCHOOL, SEASIDE_TOWN, NIGHT_CITY, ONE_RING, HALLOWNEST }
 data class HubSettings(
     val demo: Boolean = true,
     val scenario: DemoScenario = DemoScenario.WAKING,
