@@ -39,14 +39,26 @@ class ArtworkMemory(budgetBytes: Int = 8 * 1024 * 1024) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.path, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth.toLong() * bounds.outHeight > 16_000_000) return@withPermit null
+            // Subsample only while the longest edge stays at or above the target, then filter down to it exactly:
+            // a power-of-two step alone can land at half the needed size and look blocky once stretched.
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
             val options = BitmapFactory.Options().apply {
                 inSampleSize = 1
-                while (bounds.outWidth / inSampleSize > maxEdge || bounds.outHeight / inSampleSize > maxEdge) inSampleSize *= 2
+                while (longest / (inSampleSize * 2) >= maxEdge) inSampleSize *= 2
             }
-            BitmapFactory.decodeFile(file.path, options)?.let { image ->
+            BitmapFactory.decodeFile(file.path, options)?.let { fitTo(it, maxEdge) }?.let { image ->
                 synchronized(cache) { if (started == generation) cache.put(key, image) }
                 image.asImageBitmap()
             }
         } } } finally { synchronized(keyLocks) { if (!lock.isLocked) keyLocks.remove(key) } }
+    }
+
+    private fun fitTo(image: Bitmap, maxEdge: Int): Bitmap {
+        val longest = maxOf(image.width, image.height)
+        if (longest <= maxEdge) return image
+        val scale = maxEdge.toFloat() / longest
+        val scaled = Bitmap.createScaledBitmap(image, maxOf(1, Math.round(image.width * scale)), maxOf(1, Math.round(image.height * scale)), true)
+        if (scaled !== image) image.recycle()
+        return scaled
     }
 }

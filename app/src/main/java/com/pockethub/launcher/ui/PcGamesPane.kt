@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -61,8 +62,10 @@ internal typealias ArtLoader = suspend (File, Int) -> ImageBitmap?
 @Composable
 internal fun rememberArtwork(file: File?, load: ArtLoader, maxEdge: Int): ImageBitmap? {
     var bitmap by remember(file?.path) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(file?.path) {
-        bitmap = try { file?.let { load(it, maxEdge) } } catch (e: Exception) { if (e is CancellationException) throw e; null }
+    // A new size reloads at that size, keeping the current picture until the sharper one is ready.
+    LaunchedEffect(file?.path, maxEdge) {
+        if (maxEdge <= 0) return@LaunchedEffect
+        bitmap = try { file?.let { load(it, maxEdge) } } catch (e: Exception) { if (e is CancellationException) throw e; null } ?: bitmap
     }
     return bitmap
 }
@@ -189,8 +192,11 @@ private fun CoverTile(game: PcGame, cover: File?, artwork: ArtLoader, selected: 
     val p = Console.palette
     val shape = Console.shapes.medium
     TileFocus(selected, onFocus, Modifier.fillMaxWidth().aspectRatio(0.75f).testTag("pc-game:${game.id}")) { base, focused ->
-        Box(base.cursor(focused, shape).clip(shape).background(p.surface).sheen(focused).clickable(role = Role.Button, onClick = open)) {
-            val image = rememberArtwork(cover, artwork, 360)
+        // Decode at the tile's real pixel size so covers stay sharp on dense screens.
+        var edge by remember { mutableStateOf(0) }
+        Box(base.cursor(focused, shape).clip(shape).background(p.surface).sheen(focused).clickable(role = Role.Button, onClick = open)
+            .onSizeChanged { edge = maxOf(it.width, it.height) }) {
+            val image = rememberArtwork(cover, artwork, edge)
             when {
                 game.desktop -> DesktopArt(Modifier.fillMaxSize())
                 image != null -> FadeInImage(image, game.name, Modifier.fillMaxSize())
