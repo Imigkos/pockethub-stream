@@ -69,6 +69,7 @@ import com.pockethub.launcher.platform.NetworkState
 import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.WallpaperStore
 import com.pockethub.launcher.platform.ThemeDownloads
+import com.pockethub.launcher.ui.title
 import com.pockethub.launcher.data.ThemeStoreState
 import com.pockethub.launcher.data.StoreTheme
 import com.pockethub.launcher.platform.NotificationFeed
