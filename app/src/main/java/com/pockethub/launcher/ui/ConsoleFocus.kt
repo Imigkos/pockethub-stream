@@ -3,6 +3,10 @@ package com.pockethub.launcher.ui
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -54,11 +58,21 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
         if (look.focus == FocusStyle.PRISM) LaunchedEffect(focused, reduced) {
             if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(1100, easing = Emphasized)) }
         }
+        // The glitch runs once as focus lands, then the frame holds still.
+        if (look.focus == FocusStyle.GLITCH) LaunchedEffect(focused, reduced) {
+            if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(420, easing = LinearEasing)) } else spin.snapTo(1f)
+        }
+        // Only the focused element bobs its arrow, so a still page still costs nothing but that one arrow.
+        val bob = if (look.focus == FocusStyle.POINTER && focused && !reduced)
+            rememberInfiniteTransition(label = "pointer").animateFloat(0f, 1f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "bob").value
+        else 0f
         val grow = if (!lift) 0f else when (look.focus) {
             FocusStyle.GLOW, FocusStyle.PRISM -> 0.04f
             FocusStyle.INK -> 0.03f
             FocusStyle.BRACKETS -> 0.02f
             FocusStyle.INVERT, FocusStyle.BLOCK -> 0f
+            FocusStyle.POINTER -> 0.03f
+            FocusStyle.GLITCH -> 0.015f
         }
         val rise = if (!lift) 0.dp else when (look.focus) {
             FocusStyle.BLOCK -> 2.dp
@@ -87,7 +101,7 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
                 val ring = outlineShape.createOutline(Size(size.width + 2 * inset, size.height + 2 * inset), layoutDirection, this)
                 onDrawBehind {
                     val t = progress.coerceIn(0f, 1f)
-                    if (t > 0.01f) drawCursor(look, ring, outlineShape, t, spin.value, gap.toPx())
+                    if (t > 0.01f) drawCursor(look, ring, outlineShape, t, spin.value, gap.toPx(), bob)
                 }
             }
     }
@@ -105,7 +119,7 @@ private fun prismHue(x: Float): Color {
     return lerp(PrismHues[i], PrismHues[i + 1], pos - i)
 }
 
-private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape, t: Float, spin: Float, gap: Float) {
+private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape, t: Float, spin: Float, gap: Float, bob: Float) {
     val p = look.palette
     when (look.focus) {
         FocusStyle.GLOW -> around(gap) {
@@ -155,6 +169,36 @@ private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape,
         }
         FocusStyle.INK -> around(gap) {
             drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(2.dp.toPx()))
+        }
+        FocusStyle.POINTER -> {
+            around(gap) {
+                drawOutline(ring, p.accent.copy(alpha = 0.16f * t), style = Stroke(9.dp.toPx()))
+                drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(3.dp.toPx()))
+            }
+            // The menu arrow, pointing in from the left and bobbing toward its target.
+            val tipX = -gap - 4.dp.toPx() - bob * 4.dp.toPx() - (1f - t) * 10.dp.toPx()
+            val cy = size.height / 2
+            val half = 7.dp.toPx()
+            val depth = 11.dp.toPx()
+            val arrow = Path().apply { moveTo(tipX, cy); lineTo(tipX - depth, cy - half); lineTo(tipX - depth, cy + half); close() }
+            translate(1.5f.dp.toPx(), 1.5f.dp.toPx()) { drawPath(arrow, p.foreground.copy(alpha = 0.25f * t)) }
+            drawPath(arrow, p.accent.copy(alpha = t))
+        }
+        FocusStyle.GLITCH -> {
+            // While the glitch runs the ghosts jump between fixed offsets; afterwards they sit a pixel or two out, like misregistered print.
+            val running = spin < 1f
+            val k = (spin * 7f).toInt()
+            val jump = if (running) listOf(5f, -3f, 6f, -5f, 2f, -4f, 3f)[k % 7] else 1.5f
+            val px = 1.dp.toPx()
+            around(gap) {
+                translate(-jump * px, 0.6f * jump * px) { drawOutline(ring, p.secondary.copy(alpha = 0.55f * t), style = Stroke(2.dp.toPx())) }
+                translate(jump * px, -0.4f * jump * px) { drawOutline(ring, p.warning.copy(alpha = 0.45f * t), style = Stroke(2.dp.toPx())) }
+                drawOutline(ring, p.accent.copy(alpha = 0.10f * t), style = Stroke(10.dp.toPx()))
+                if (!running || k % 2 == 0) drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(2.5f.dp.toPx()))
+            }
+            // A scan bar down the left edge, the HUD's mark for the active row.
+            val bar = 4.dp.toPx()
+            drawRect(p.accent.copy(alpha = t), Offset(-gap - bar - 3.dp.toPx(), size.height * 0.18f), Size(bar, size.height * 0.64f))
         }
     }
 }

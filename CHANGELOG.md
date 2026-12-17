@@ -4,6 +4,14 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.22
+
+### Added
+- **Theme store.** Settings › Appearance › Choose theme shows every theme as a card in its own look, with a live preview of the focused one (its font, corners, cursor and sounds). Game themes keep their pictures on hserver, not in the app: A downloads the picture and applies the theme, X deletes the download to free space. Needs hserver's home service updated (see bridge/README.md › Theme store).
+- **Seaside Town theme.** A sunny harbour town: sky and sea, bubbly Fredoka letters, speech-bubble corners, a life-ring red cursor with a bobbing menu arrow, and toy-like chimes.
+- **Night City theme.** Acid yellow on black: Rajdhani HUD letters, chamfered panels, a cursor that glitches in with cyan and red ghosts, and synth clicks.
+- **Wolf School** now downloads its picture from the theme store and plays its own sounds: ringing steel and a bell.
+
 ## PocketHub Stream 0.21
 
 ### Added

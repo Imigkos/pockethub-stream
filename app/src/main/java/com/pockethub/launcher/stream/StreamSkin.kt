@@ -97,6 +97,8 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
         ConsoleTheme.CARTRIDGE -> R.style.PocketHubStream_CARTRIDGE
         ConsoleTheme.AURORA -> R.style.PocketHubStream_AURORA
         ConsoleTheme.WOLF_SCHOOL -> R.style.PocketHubStream_WOLF_SCHOOL
+        ConsoleTheme.SEASIDE_TOWN -> R.style.PocketHubStream_SEASIDE_TOWN
+        ConsoleTheme.NIGHT_CITY -> R.style.PocketHubStream_NIGHT_CITY
     }
 }
 
@@ -107,7 +109,7 @@ private fun ConnectingCurtain(game: Game, session: StreamSkin.Session, remove: (
     var line by remember { mutableStateOf("Connecting to your PC…") }
     LaunchedEffect(game) {
         // Loaded now so the ready chime can play the moment the stream connects.
-        val audio = if (session.sounds) NavigationAudio(game).apply { active = true } else null
+        val audio = if (session.sounds) NavigationAudio(game, com.pockethub.launcher.ui.look(session.theme).sounds).apply { active = true } else null
         try {
             while (!game.connected && !game.isFinishing) {
                 game.connectionStage?.let { line = "Connecting · $it" }

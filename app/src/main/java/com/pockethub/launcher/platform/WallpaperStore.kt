@@ -20,6 +20,14 @@ class WallpaperStore(private val context: Context) {
     suspend fun load(): ImageBitmap? = load(file)
     suspend fun loadTheme(theme: String): ImageBitmap? = load(themeFile(theme))
     suspend fun importTheme(theme: String, uri: Uri): ImageBitmap = import(uri, themeFile(theme))
+    /** Keeps [bytes] (an already checked picture) as [theme]'s artwork, replacing any it had. */
+    fun saveTheme(theme: String, bytes: ByteArray) {
+        val target = themeFile(theme)
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.part")
+        temp.writeBytes(bytes)
+        check(temp.renameTo(target)) { "Could not save the theme artwork" }
+    }
     fun clearTheme(theme: String) {
         val target = themeFile(theme)
         check(!target.exists() || target.delete()) { "Could not remove the theme artwork" }

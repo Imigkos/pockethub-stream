@@ -109,3 +109,16 @@ internal fun AppArtworkPicker(model: HubViewModel, app: InstalledApp, browse: ()
     AppArtworkDialog(app, granted, pictures, model::thumbnail, { model.action { permission.launch(MediaImages.permission) } },
         browse, { model.setAppArt(app.component, it.id) }, { model.clearAppArt(app.component) }, dismiss)
 }
+
+@Composable
+internal fun ThemeStoreScreen(model: HubViewModel, current: com.pockethub.launcher.data.ConsoleTheme, onBack: () -> Unit, startPresses: Int) {
+    val state by model.themeStore.collectAsStateWithLifecycle()
+    val previews by model.themePreviews.collectAsStateWithLifecycle()
+    BackHandler { onBack() }
+    val startBaseline = remember { startPresses }
+    LaunchedEffect(startPresses) { if (startPresses != startBaseline) onBack() }
+    LaunchedEffect(Unit) { model.openThemeStore() }
+    DisposableEffect(Unit) { onDispose { model.closeThemeStore() } }
+    ThemeStorePane(current, state, previews, model::chooseTheme, model::removeTheme, model::openThemeStore,
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 10.dp), chrome = { ConsoleClock(); BatteryIndicator() })
+}

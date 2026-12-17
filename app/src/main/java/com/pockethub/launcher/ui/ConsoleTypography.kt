@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 /*
- * Type voices. Every theme writes with one of five voices; screens ask for a role (display, title,
+ * Type voices. Every theme writes with one of its voices; screens ask for a role (display, title,
  * label...) and never for a family or a size, so a theme can change how the whole console reads.
  * The scale is tuned for a 7" 1080p screen held at arm's length: nothing a player must read is
  * smaller than 11sp, and body text sits at 14sp.
@@ -124,6 +124,28 @@ internal fun consoleType(voice: TypeVoice): ConsoleType {
             caption = style(sans, FontWeight.Medium, 12.5f, 17f, 0.01.em),
             micro = style(sans, FontWeight.Bold, 11f, 14f, 0.08.em),
             numeral = style(narrow, FontWeight.SemiBold, 15f, 18f, features = "tnum"),
+        ).build()
+        // Fredoka for everything with a voice (titles, labels, numbers), Nunito for reading.
+        TypeVoice.ADVENTURE -> ConsoleTypeCore(
+            display = style(ConsoleFonts.fredoka, FontWeight.Bold, 44f, 50f),
+            title = style(ConsoleFonts.fredoka, FontWeight.Bold, 29f, 34f, 0.01.em),
+            heading = style(ConsoleFonts.fredoka, FontWeight.SemiBold, 21f, 26f, 0.01.em),
+            label = style(ConsoleFonts.fredoka, FontWeight.Medium, 15.5f, 20f, 0.01.em),
+            body = style(ConsoleFonts.nunito, FontWeight.SemiBold, 14f, 20f),
+            caption = style(ConsoleFonts.nunito, FontWeight.Bold, 12.5f, 17f),
+            micro = style(ConsoleFonts.fredoka, FontWeight.SemiBold, 11.5f, 14f, 0.04.em),
+            numeral = style(ConsoleFonts.fredoka, FontWeight.SemiBold, 15.5f, 18f, features = "tnum"),
+        ).build()
+        // Rajdhani is narrow and light-bodied, so it runs a size up, semi-bold at least, with open tracking on small text.
+        TypeVoice.NETRUNNER -> ConsoleTypeCore(
+            display = style(ConsoleFonts.rajdhani, FontWeight.Bold, 50f, 52f, 0.03.em),
+            title = style(ConsoleFonts.rajdhani, FontWeight.Bold, 32f, 34f, 0.06.em),
+            heading = style(ConsoleFonts.rajdhani, FontWeight.Bold, 22f, 26f, 0.04.em),
+            label = style(ConsoleFonts.rajdhani, FontWeight.Bold, 16.5f, 20f, 0.03.em),
+            body = style(ConsoleFonts.rajdhani, FontWeight.SemiBold, 15.5f, 20f, 0.01.em),
+            caption = style(ConsoleFonts.rajdhani, FontWeight.SemiBold, 13.5f, 17f, 0.02.em),
+            micro = style(ConsoleFonts.rajdhani, FontWeight.Bold, 12f, 14f, 0.12.em),
+            numeral = style(ConsoleFonts.rajdhani, FontWeight.Bold, 16.5f, 18f, 0.04.em, "tnum"),
         ).build()
     }
 }

@@ -68,6 +68,10 @@ import com.pockethub.launcher.platform.NetworkMonitor
 import com.pockethub.launcher.platform.NetworkState
 import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.platform.WallpaperStore
+import com.pockethub.launcher.platform.ThemeDownloads
+import com.pockethub.launcher.ui.title
+import com.pockethub.launcher.data.ThemeStoreState
+import com.pockethub.launcher.data.StoreTheme
 import com.pockethub.launcher.platform.NotificationFeed
 import com.pockethub.launcher.platform.PocketNotification
 import com.pockethub.launcher.platform.RecentApp
@@ -123,6 +127,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val builtInStream = BuiltInStream(application)
     private val catalog = AppCatalog(application)
     private val wallpaperStore = WallpaperStore(application)
+    private val themeDownloads = ThemeDownloads(application, wallpaperStore)
     /** The handheld's network; nothing is sent to the PC or hserver while it is offline. */
     private val network = NetworkMonitor(application).states().stateIn(viewModelScope, SharingStarted.Eagerly, NetworkState())
 
@@ -247,6 +252,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableThemeArt = MutableStateFlow<ImageBitmap?>(null)
     val themeArt = mutableThemeArt.asStateFlow()
     private var themeArtFor: ConsoleTheme? = null
+    /** The theme store: image themes on hserver, what is downloaded, and their previews (kept only while the store is open). */
+    private val mutableThemeStore = MutableStateFlow(ThemeStoreState())
+    val themeStore = mutableThemeStore.asStateFlow()
+    private val mutableThemePreviews = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    val themePreviews = mutableThemePreviews.asStateFlow()
 
     private val mutableInputs = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** Every controller press; drives idle-only hints. */
@@ -511,6 +521,74 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) { wallpaperStore.clearTheme(settings.value.theme.name) }
         mutableThemeArt.value = null
     }
+    // Theme store.
+    /** Reads what is downloaded, then the catalog and previews from hserver. Offline, downloaded themes still show. */
+    fun openThemeStore() {
+        mutableThemeStore.value = mutableThemeStore.value.copy(loading = true, error = null)
+        viewModelScope.launch {
+            refreshInstalledThemes()
+            val config = settings.value
+            catching { themeDownloads.catalog(config.updateUrl, vault.updateToken()) }
+                .onSuccess { catalog ->
+                    mutableThemeStore.value = mutableThemeStore.value.copy(loading = false, catalog = catalog)
+                    catalog.forEach { theme ->
+                        if (theme.id in mutableThemePreviews.value) return@forEach
+                        catching { themeDownloads.preview(config.updateUrl, vault.updateToken(), theme) }.getOrNull()?.let { image ->
+                            mutableThemePreviews.value = mutableThemePreviews.value + (theme.id to image)
+                        }
+                    }
+                }
+                .onFailure { mutableThemeStore.value = mutableThemeStore.value.copy(loading = false,
+                    error = com.pockethub.core.Failures.describe(it, "Couldn't reach the theme store on hserver")) }
+        }
+    }
+    fun closeThemeStore() { mutableThemePreviews.value = emptyMap() }
+    private suspend fun refreshInstalledThemes() {
+        val installed = catching { themeDownloads.installed() }.getOrDefault(emptyMap())
+        val bytes = catching { themeDownloads.installedBytes() }.getOrDefault(emptyMap())
+        mutableThemeStore.value = mutableThemeStore.value.copy(installed = installed, installedBytes = bytes)
+    }
+    /**
+     * Applies [theme]. An image theme that is not downloaded yet (or has a newer picture on hserver) downloads first,
+     * then applies; if hserver can't be reached it still applies, over its drawn backdrop.
+     */
+    fun chooseTheme(theme: ConsoleTheme) {
+        val store = mutableThemeStore.value
+        val entry = store.entry(theme)
+        if (entry == null || (store.isInstalled(theme) && !store.hasUpdate(theme)) || store.downloading != null) {
+            preferences { it.copy(theme = theme) }
+            return
+        }
+        downloadTheme(entry, apply = true)
+    }
+    fun downloadTheme(entry: StoreTheme, apply: Boolean = false) {
+        if (mutableThemeStore.value.downloading != null) return
+        mutableThemeStore.value = mutableThemeStore.value.copy(downloading = entry.id)
+        viewModelScope.launch {
+            val config = settings.value
+            catching { themeDownloads.install(config.updateUrl, vault.updateToken(), entry) }
+                .onSuccess { image ->
+                    wallpaperMutex.withLock {
+                        if (settings.value.theme.name == entry.id) { mutableThemeArt.value = image; themeArtFor = settings.value.theme }
+                        else if (themeArtFor?.name == entry.id) themeArtFor = null
+                    }
+                    if (apply) entry.theme?.let { theme -> preferences { it.copy(theme = theme) } }
+                    inform("${entry.name} downloaded")
+                }
+                .onFailure { notify(com.pockethub.core.Failures.describe(it, "Couldn't download ${entry.name}")) }
+            mutableThemeStore.value = mutableThemeStore.value.copy(downloading = null)
+            refreshInstalledThemes()
+        }
+    }
+    /** Deletes a downloaded theme's picture to free space; the theme keeps working over its drawn backdrop. */
+    fun removeTheme(theme: ConsoleTheme) = artwork {
+        themeDownloads.remove(theme.name)
+        if (settings.value.theme == theme) mutableThemeArt.value = null
+        if (themeArtFor == theme) themeArtFor = null
+        refreshInstalledThemes()
+        inform("${theme.title} artwork deleted")
+    }
+
     private suspend fun loadThemeArt(theme: ConsoleTheme) {
         if (themeArtFor == theme && mutableThemeArt.value != null) return
         mutableThemeArt.value = wallpaperStore.loadTheme(theme.name)
