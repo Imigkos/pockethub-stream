@@ -60,6 +60,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
@@ -509,7 +510,7 @@ internal fun FadeInImage(image: ImageBitmap, description: String?, modifier: Mod
     val reduced = Console.reducedMotion
     val alpha = remember(image) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(image) { alpha.animateTo(1f, tween(240)) }
-    Image(image, description, modifier.graphicsLayer { this.alpha = alpha.value }, contentScale = scale)
+    Image(image, description, modifier.graphicsLayer { this.alpha = alpha.value }, contentScale = scale, filterQuality = FilterQuality.High)
 }
 
 /** A status light. While something is in progress it breathes, with a soft halo; the animation stops with it. */
