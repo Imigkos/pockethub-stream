@@ -17,7 +17,8 @@ import com.pockethub.launcher.data.StreamPreset
 import com.pockethub.launcher.data.StreamQuality
 
 /**
- * Quick stream settings beside Play on a game's page: resolution, frame rate and bitrate. A steps each value;
+ * Quick stream settings beside Play on a game's page: resolution, frame rate, bitrate and SGSR upscaling (which locks
+ * the resolution at 720p). A steps each value;
  * a change is kept for this game on the current route ([location]), and Reset returns it to the route's preset.
  * Below them, the game's A/B X/Y swap ([flip]), kept for this game on every route; [ownFlip] says it differs from Settings.
  */
@@ -30,9 +31,10 @@ internal fun StreamQuickSettings(location: PlayLocation, preset: StreamPreset, o
         Text(if (own) "Stream · $route · this game's own settings" else "Stream · $route preset · A changes it for this game",
             style = Console.type.caption, color = p.muted, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickChip(StreamQuality.resolutionLabel(preset.resolution), "Resolution", "stream-quick-resolution", ConsoleIcons.Pc) { step(StreamField.RESOLUTION) }
+            QuickChip(preset.resolutionLabel(), "Resolution", "stream-quick-resolution", ConsoleIcons.Pc, enabled = !preset.upscale) { step(StreamField.RESOLUTION) }
             QuickChip(StreamQuality.fpsLabel(preset.fps), "Frame rate", "stream-quick-fps", ConsoleIcons.Bolt) { step(StreamField.FPS) }
             QuickChip(StreamQuality.bitrateLabel(preset.bitrateMbps), "Bitrate", "stream-quick-bitrate", ConsoleIcons.Signal) { step(StreamField.BITRATE) }
+            QuickChip(if (preset.upscale) "Upscale on" else "Upscale off", "Upscale", "stream-quick-upscale", ConsoleIcons.Sliders) { step(StreamField.UPSCALE) }
             if (own) ConsoleControl("Reset", reset, Modifier.testTag("stream-quick-reset").semantics { contentDescription = "Use the $route preset again" },
                 icon = ConsoleIcons.Refresh)
         }
@@ -47,6 +49,8 @@ internal fun StreamQuickSettings(location: PlayLocation, preset: StreamPreset, o
 }
 
 @Composable
-private fun QuickChip(value: String, name: String, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    ConsoleControl(value, onClick, Modifier.testTag(tag).semantics { contentDescription = "$name: $value. Press to change." }, icon = icon)
+private fun QuickChip(value: String, name: String, tag: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
+    ConsoleControl(value, onClick, Modifier.testTag(tag).semantics {
+        contentDescription = if (enabled) "$name: $value. Press to change." else "$name: $value. Locked while upscaling."
+    }, enabled = enabled, icon = icon)
 }

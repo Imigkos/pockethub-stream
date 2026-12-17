@@ -224,13 +224,16 @@ class BuiltInStream(private val context: Context) : PcHost {
                 .putBoolean("checkbox_enable_rumble", true)
                 .putBoolean("checkbox_gamepad_motion_sensors", true)
                 .putBoolean("checkbox_flip_face_buttons", flipButtons)
+                // SGSR: the 720p stream is upscaled to this screen on the GPU.
+                .putBoolean(Game.PREF_UPSCALE, preset.upscale)
                 .apply()
         }
 
         /** [preset]'s resolution ("WIDTHxHEIGHT") and frame rate, with Native and 0 fps read from this screen. */
         private fun resolutionAndFps(context: Context, preset: StreamPreset): Pair<String, Int> {
             val screen by lazy { nativeMode(context) }
-            val resolution = if (preset.resolution == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else preset.resolution
+            val chosen = preset.streamResolution()
+            val resolution = if (chosen == StreamQuality.NATIVE) "${screen.width}x${screen.height}" else chosen
             return resolution to if (preset.fps == 0) screen.refreshRate else preset.fps
         }
 

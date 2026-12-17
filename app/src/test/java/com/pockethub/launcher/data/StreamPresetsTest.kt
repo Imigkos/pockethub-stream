@@ -63,4 +63,20 @@ class StreamPresetsTest {
         assertEquals(35, StreamProfiles.step(p, StreamField.BITRATE, 1, s).bitrateMbps)
         assertEquals("720p · 60 fps · 10 Mbps", StreamPreset("1280x720", 60, 10).label())
     }
+
+    @Test fun upscaleLocksTheStreamAt720pAndIsKept() {
+        val s = HubSettings()
+        val p = StreamProfiles.step(StreamPreset("native", 120, 40), StreamField.UPSCALE, 1, s)
+        assertTrue(p.upscale)
+        assertEquals("1280x720", p.streamResolution())
+        assertEquals(p, StreamProfiles.step(p, StreamField.RESOLUTION, 1, s))
+        assertEquals(144, StreamProfiles.step(p, StreamField.FPS, 1, s).fps)
+        assertEquals("720p · Upscaled · 120 fps · 40 Mbps", p.label())
+        assertEquals("native", StreamProfiles.step(p, StreamField.UPSCALE, 1, s).streamResolution())
+        val key = StreamProfiles.key(PlayLocation.HOME, "game")
+        assertEquals(mapOf(key to p), StreamProfiles.decode(StreamProfiles.encode(mapOf(key to p))))
+        val saved = HubSettings.fromJson(s.withPreset(PlayLocation.REMOTE, s.preset(PlayLocation.REMOTE).copy(upscale = true)).copy(streamUpscale = true).json().toString())
+        assertTrue(saved.preset(PlayLocation.HOME).upscale && saved.preset(PlayLocation.REMOTE).upscale)
+        assertTrue(!HubSettings().streamUpscale && !HubSettings().remoteUpscale)
+    }
 }
