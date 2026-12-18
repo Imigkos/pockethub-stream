@@ -4,21 +4,24 @@ import org.json.JSONObject
 
 /**
  * The stream values that change with the network or the game: resolution, frame rate, bitrate and [upscaler].
- * With an upscaler on, the PC streams at [UPSCALE_RESOLUTION] and the handheld upscales it with SGSR or FSR 1; the
- * chosen [resolution] is kept for when it is turned off again.
+ * With an upscaler on, the PC streams at [upscaleSource] (720p, 540p or 360p) and the handheld upscales it with SGSR or
+ * FSR 1; the chosen [resolution] is kept for when it is turned off again.
  */
-data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int, val upscaler: Upscaler = Upscaler.OFF) {
+data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int, val upscaler: Upscaler = Upscaler.OFF,
+    val upscaleSource: String = UPSCALE_RESOLUTION) {
     /** Any upscaler is on. */
     val upscale: Boolean get() = upscaler != Upscaler.OFF
     fun valid() = StreamQuality.validResolution(resolution) && fps in StreamQuality.FRAME_RATES && StreamQuality.validBitrate(bitrateMbps)
-    /** The resolution the PC streams at: 720p while upscaling. */
-    fun streamResolution() = if (upscale) UPSCALE_RESOLUTION else resolution
+    /** The resolution the PC streams at: [upscaleSource] while upscaling. */
+    fun streamResolution() = if (upscale) upscaleSource else resolution
     /** Short words for a chip or a line, such as "720p · 60 fps · 10 Mbps". */
     fun label() = listOf(resolutionLabel(), StreamQuality.fpsLabel(fps), StreamQuality.bitrateLabel(bitrateMbps)).joinToString(" · ")
-    fun resolutionLabel() = if (upscale) "720p · ${upscaler.label}" else StreamQuality.resolutionLabel(resolution)
+    fun resolutionLabel() = if (upscale) "${StreamQuality.resolutionLabel(upscaleSource)} · ${upscaler.label}" else StreamQuality.resolutionLabel(resolution)
     companion object {
-        /** Upscaling streams at this size, so Apollo's virtual display renders at 720p on the PC too. */
+        /** Upscaling streams at this size by default, so Apollo's virtual display renders at 720p on the PC too. */
         const val UPSCALE_RESOLUTION = "1280x720"
+        /** The sizes upscaling can stream at: 720p, and 540p and 360p (exactly 2x and 3x to a 1080p screen) for weak connections. */
+        val UPSCALE_SOURCES = listOf("1280x720", "960x540", "640x360")
     }
 }
 
@@ -65,7 +68,7 @@ object StreamProfiles {
         val json = JSONObject(raw)
         json.keys().asSequence().mapNotNull { key ->
             val o = json.optJSONObject(key) ?: return@mapNotNull null
-            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1), Upscaler.parse(o.opt("u"))).takeIf { it.valid() }?.let { key to it }
+            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1), Upscaler.parse(o.opt("u")), o.optString("s").takeIf { it in StreamPreset.UPSCALE_SOURCES } ?: StreamPreset.UPSCALE_RESOLUTION).takeIf { it.valid() }?.let { key to it }
         }.toMap()
     }.getOrDefault(emptyMap())
 
@@ -82,14 +85,14 @@ object StreamProfiles {
     }.getOrDefault(emptyMap())
 
     fun encode(profiles: Map<String, StreamPreset>, flips: Map<String, Boolean> = emptyMap()): String = JSONObject().apply {
-        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps).apply { if (p.upscale) put("u", p.upscaler.name) }) }
+        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps).apply { if (p.upscale) put("u", p.upscaler.name); if (p.upscaleSource != StreamPreset.UPSCALE_RESOLUTION) put("s", p.upscaleSource) }) }
         flips.entries.toList().takeLast(MAX).forEach { (key, on) -> put(key, JSONObject().put("x", on)) }
     }.toString()
 
-    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows (Upscale: Off, SGSR, FSR); resolution is locked while upscaling. */
+    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows (Upscale: Off, SGSR, FSR); while upscaling, resolution steps the upscale source (720p, 540p, 360p). */
     fun step(preset: StreamPreset, field: StreamField, by: Int, settings: HubSettings): StreamPreset = when (field) {
         StreamField.UPSCALE -> preset.copy(upscaler = StreamQuality.step(Upscaler.entries, preset.upscaler, by))
-        StreamField.RESOLUTION -> if (preset.upscale) preset else preset.copy(resolution = StreamQuality.step(StreamQuality.QUICK_RESOLUTIONS, preset.resolution, by))
+        StreamField.RESOLUTION -> if (preset.upscale) preset.copy(upscaleSource = StreamQuality.step(StreamPreset.UPSCALE_SOURCES, preset.upscaleSource, by)) else preset.copy(resolution = StreamQuality.step(StreamQuality.QUICK_RESOLUTIONS, preset.resolution, by))
         StreamField.FPS -> preset.copy(fps = StreamQuality.step(StreamQuality.FRAME_RATES, preset.fps, by))
         StreamField.BITRATE -> preset.copy(bitrateMbps = StreamQuality.step(StreamQuality.bitrateChoices(settings.streamCustomBitrate), preset.bitrateMbps, by))
     }

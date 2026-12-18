@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.31
+
+### Added
+- **Lower upscale sources for weak connections.** With Upscale on SGSR or FSR, a Source row in Settings > Stream picks what the PC streams at: 720p (default), 540p or 360p, which scale to 1080p by exactly 2x and 3x. On a game's page, the Resolution chip steps the same three while upscaling.
+
 ## PocketHub Stream 0.30
 
 ### Added
