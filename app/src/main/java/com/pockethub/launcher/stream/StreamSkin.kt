@@ -35,7 +35,7 @@ import kotlinx.coroutines.delay
  */
 object StreamSkin : Application.ActivityLifecycleCallbacks {
     /** The game being started, set by PocketHub just before it opens the stream screen. */
-    data class Session(val card: LaunchCard, val theme: ConsoleTheme, val reducedMotion: Boolean, val sounds: Boolean, val artwork: ArtworkMemory)
+    data class Session(val card: LaunchCard, val theme: ConsoleTheme, val reducedMotion: Boolean, val sounds: Boolean, val artwork: ArtworkMemory, val soundVolume: Int = 100)
 
     @Volatile var session: Session? = null
     private var installed = false
@@ -111,7 +111,7 @@ private fun ConnectingCurtain(game: Game, session: StreamSkin.Session, remove: (
     var line by remember { mutableStateOf("Connecting to your PC…") }
     LaunchedEffect(game) {
         // Loaded now so the ready chime can play the moment the stream connects.
-        val audio = if (session.sounds) NavigationAudio(game, com.pockethub.launcher.ui.look(session.theme).sounds).apply { active = true } else null
+        val audio = if (session.sounds) NavigationAudio(game, com.pockethub.launcher.ui.look(session.theme).sounds).apply { active = true; volume = session.soundVolume / 100f } else null
         try {
             while (!game.connected && !game.isFinishing) {
                 game.connectionStage?.let { line = "Connecting · $it" }

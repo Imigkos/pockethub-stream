@@ -84,7 +84,7 @@ private val Overlay.app: String? get() = when (this) {
 @Composable
 fun HubApp(model: HubViewModel) {
     val config by model.settings.collectAsStateWithLifecycle()
-    ConsoleTheme(config.theme, config.reducedMotion, config.navigationSounds) {
+    ConsoleTheme(config.theme, config.reducedMotion, config.navigationSounds, config.uiSoundVolume) {
         val gba: GbaViewModel = viewModel()
         val apps by model.apps.collectAsStateWithLifecycle()
         val hiddenApps by model.hiddenApps.collectAsStateWithLifecycle()
@@ -106,8 +106,6 @@ fun HubApp(model: HubViewModel) {
         val themeArt by model.themeArt.collectAsStateWithLifecycle()
         val update by model.update.collectAsStateWithLifecycle()
         val pcLibrary by model.pcLibrary.collectAsStateWithLifecycle()
-        val streamProfiles by model.streamProfiles.collectAsStateWithLifecycle()
-        val streamFlips by model.streamFlips.collectAsStateWithLifecycle()
         val playRecords by model.playRecords.collectAsStateWithLifecycle()
         val whatsNew by model.whatsNew.collectAsStateWithLifecycle()
         val launching by model.launching.collectAsStateWithLifecycle()
@@ -285,10 +283,8 @@ fun HubApp(model: HubViewModel) {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
                                     model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header, plays = playRecords) { pcGame ->
-                                    val (preset, own) = model.streamFor(config, streamProfiles, route, pcGame.apolloUuid, pcGame.name)
-                                    val (flip, ownFlip) = model.flipFor(config, streamFlips, pcGame.apolloUuid, pcGame.name)
-                                    StreamQuickSettings(config.presetLocation(route), preset, own, { field -> model.stepGameStream(pcGame, field, 1) },
-                                        { model.resetGameStream(pcGame) }, flip = flip, ownFlip = ownFlip, toggleFlip = { model.toggleGameFlip(pcGame) })
+                                    StreamQuickSettings(config.presetLocation(route), model.currentStream(config, route), { field -> model.stepStream(field, 1) },
+                                        flip = config.streamFlipButtons, toggleFlip = model::toggleFlip)
                                 }
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {

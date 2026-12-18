@@ -247,6 +247,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("Use theme background", "Remove custom artwork", model::clearWallpaper, enabled = !wallpaperBusy && background != null, icon = ConsoleIcons.Refresh)
                             ToggleSetting("Reduced motion", "Quiet transitions and a still background.", config.reducedMotion, icon = ConsoleIcons.Layers) { on -> model.preferences { it.copy(reducedMotion = on) } }
                             ToggleSetting("Navigation sounds", "Subtle focus sounds. Uses media volume.", config.navigationSounds, icon = ConsoleIcons.Volume) { on -> model.preferences { it.copy(navigationSounds = on) } }
+                            SettingsAction("Sound volume", if (config.navigationSounds) "◀▶ sets how loud interface sounds are." else "Turn on navigation sounds first",
+                                {}, value = "${config.uiSoundVolume}%", enabled = config.navigationSounds,
+                                onAdjust = model::adjustSoundVolume, level = config.uiSoundVolume, icon = ConsoleIcons.Volume)
                         }
                         SettingsCategory.CONNECTION -> {
                             SettingsAction("Play location", "Automatic checks your home PC or hserver before choosing a route. Home and Remote always use that route.", { model.cycleConnectionMode(1) },
@@ -362,7 +365,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val found by model.resolvedLocation.collectAsState()
 
     SettingsHeading("Stream")
-    SettingsAction("Preset", "Auto uses Home Wi-Fi when the PC answers on your home network and Remote over Tailscale. Games can keep their own values from quick settings on their page.",
+    SettingsAction("Preset", "Auto uses Home Wi-Fi when the PC answers on your home network and Remote over Tailscale. A game's page changes these same values.",
         { mode(1) }, value = when (config.streamPresetMode) {
             StreamPresetMode.AUTO -> "Auto · now ${if (config.presetLocation(found) == PlayLocation.HOME) "Home Wi-Fi" else "Remote"}"
             StreamPresetMode.HOME -> "Always Home Wi-Fi"
@@ -398,7 +401,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     SettingsAction("Quick menu button", "A: press the controller button that should open the menu during a stream. ◀▶ turns it off. Swiping on the screen still works.",
         { capturing = true }, value = StreamQuality.keyLabel(config.streamMenuKey), onAdjust = { set { it.copy(streamMenuKey = 0) } }, icon = ConsoleIcons.Gamepad)
     if (capturing) ButtonCaptureDialog(onDismiss = { capturing = false }) { code -> capturing = false; set { it.copy(streamMenuKey = code) } }
-    ToggleSetting("Swap A/B and X/Y", "Default for every game. A game's page can swap it for that game alone.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
+    ToggleSetting("Swap A/B and X/Y", "For every game. A game's page changes this same setting.", config.streamFlipButtons, icon = ConsoleIcons.Gamepad) { on -> set { it.copy(streamFlipButtons = on) } }
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
 }
 

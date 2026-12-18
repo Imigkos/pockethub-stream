@@ -852,7 +852,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         // Display a message to the user if HEVC was forced on but we still didn't find a decoder
         if (decoderRenderer.isHevcDisabledAfterFailure()) {
-            StreamDialogs.notice(this, "HEVC failed on this device last time, streaming in H.264", true);
+            StreamDialogs.notice(this, "HEVC failed a few minutes ago, using H.264 for this stream", true);
         }
         else if (prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_HEVC && !decoderRenderer.isHevcSupported()) {
             StreamDialogs.notice(this, "No HEVC decoder found", true);
@@ -1987,6 +1987,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 }
             }
 
+            // PocketHub: a normal end means the codec is fine again.
+            if (!reportedCrash) {
+                MediaCodecDecoderRenderer.clearHevcFailure(this);
+            }
             // Clear the tombstone count if we terminated normally
             if (!reportedCrash && tombstonePrefs.getInt("CrashCount", 0) != 0) {
                 tombstonePrefs.edit()

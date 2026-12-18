@@ -73,7 +73,7 @@ private fun focusName(focus: FocusStyle) = when (focus) {
     FocusStyle.INK -> "Ink"
     FocusStyle.POINTER -> "Pointer"
     FocusStyle.GLITCH -> "Glitch"
-    FocusStyle.INSCRIPTION -> "Inscription"
+    FocusStyle.INSCRIPTION -> "Gilded"
     FocusStyle.SOUL -> "Soul"
 }
 private fun cornerName(corners: CornerStyle) = when (corners) {

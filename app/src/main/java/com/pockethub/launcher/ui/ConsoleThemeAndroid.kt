@@ -13,8 +13,8 @@ import com.pockethub.launcher.data.ConsoleTheme
  * The stream skin passes navigationSounds = false and plays its own.
  */
 @Composable
-internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigationSounds: Boolean = true, content: @Composable () -> Unit) {
-    NavigationSounds(navigationSounds, look(theme).sounds) { ProvideConsoleLook(theme, reducedMotion, content) }
+internal fun ConsoleTheme(theme: ConsoleTheme, reducedMotion: Boolean, navigationSounds: Boolean = true, soundVolume: Int = 100, content: @Composable () -> Unit) {
+    NavigationSounds(navigationSounds, look(theme).sounds, soundVolume / 100f) { ProvideConsoleLook(theme, reducedMotion, content) }
 }
 
 /** Every Material role mapped onto the palette, so stock components match the theme. */

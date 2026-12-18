@@ -74,6 +74,8 @@ data class HubSettings(
     val pcAppPort: Int = PocketHubPc.DEFAULT_PORT,
     /** With PocketHub PC paired: start the game on the PC first, at the stream's size, and open the stream once it is up. */
     val pcStartFirst: Boolean = true,
+    /** Interface sound volume in percent (10–100, steps of 10); [navigationSounds] turns them off. */
+    val uiSoundVolume: Int = 70,
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps, streamUpscale)
@@ -114,7 +116,7 @@ data class HubSettings(
         put("connectionMode", connectionMode.name); put("theme", theme.name); put("keepAwake", keepAwake)
         put("reducedMotion", reducedMotion); put("checkUpdatesOnStart", checkUpdatesOnStart)
         put("artworkDimPercent", artworkDimPercent)
-        put("navigationSounds", navigationSounds)
+        put("navigationSounds", navigationSounds); put("uiSoundVolume", uiSoundVolume)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamCustomResolution", streamCustomResolution); put("streamCustomBitrate", streamCustomBitrate)
         put("streamStats", streamStats)
@@ -168,6 +170,7 @@ data class HubSettings(
                     lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
                 .copy(pcAppPort = j.optInt("pcAppPort", PocketHubPc.DEFAULT_PORT).takeIf { it in 1..65535 } ?: PocketHubPc.DEFAULT_PORT,
                     pcStartFirst = j.optBoolean("pcStartFirst", true))
+                .copy(uiSoundVolume = (j.optInt("uiSoundVolume", 70) / 10 * 10).coerceIn(10, 100))
         }.getOrDefault(HubSettings())
     }
 }

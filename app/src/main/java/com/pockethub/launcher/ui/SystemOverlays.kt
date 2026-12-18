@@ -103,7 +103,7 @@ internal class SystemOverlays(private val context: Context, private val onTile: 
     @Composable
     private fun Themed(content: @Composable () -> Unit) {
         val settings by look
-        ConsoleTheme(settings.theme, settings.reducedMotion, settings.navigationSounds, content)
+        ConsoleTheme(settings.theme, settings.reducedMotion, settings.navigationSounds, settings.uiSoundVolume, content)
     }
 
     @Composable
