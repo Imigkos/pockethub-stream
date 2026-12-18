@@ -44,6 +44,7 @@ import com.pockethub.core.ArtEntry
 import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.StreamPreset
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.Sharpness
 import com.pockethub.launcher.data.Upscaler
@@ -362,14 +363,19 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
 
     SettingsHeading("Stream")
     val upscaling = config.streamUpscaler != Upscaler.OFF
-    SettingsAction("Resolution", if (upscaling) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
+    SettingsAction("Resolution", if (upscaling) "Set by Source while Upscale is on. Turn Upscale off to choose another."
             else "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
-        { resolution(1) }, value = if (upscaling) "720p · ${config.streamUpscaler.label}"
+        { resolution(1) }, value = if (upscaling) "${StreamQuality.resolutionLabel(config.streamUpscaleSource)} · ${config.streamUpscaler.label}"
             else if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
             else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, enabled = !upscaling, icon = ConsoleIcons.Pc)
     val upscaler = stepper(Upscaler.entries, { it.streamUpscaler }) { copy(streamUpscaler = it) }
     SettingsAction("Upscale", UPSCALE_DETAIL, { upscaler(1) }, value = config.streamUpscaler.label, onAdjust = upscaler, icon = ConsoleIcons.Sliders)
+    if (upscaling) {
+        val source = stepper(StreamPreset.UPSCALE_SOURCES, { it.streamUpscaleSource }) { copy(streamUpscaleSource = it) }
+        SettingsAction("Source", "What the PC streams at before upscaling. 540p and 360p use much less bandwidth for a weak connection, and scale to 1080p by exactly 2x and 3x.",
+            { source(1) }, value = StreamQuality.resolutionLabel(config.streamUpscaleSource), onAdjust = source, icon = ConsoleIcons.Pc)
+    }
     if (config.streamUpscaler == Upscaler.FSR) {
         var sliding by remember { mutableStateOf(false) }
         val sharpness: (Int) -> Unit = { by -> set { it.copy(streamSharpness = (it.streamSharpness + by.coerceIn(-1, 1)).coerceIn(Sharpness.MIN, Sharpness.MAX)) } }
