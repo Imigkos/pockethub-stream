@@ -118,6 +118,7 @@ fun HubApp(model: HubViewModel) {
         var page by rememberSaveable { mutableStateOf(Page.HOME) }
         var settingsReturn by rememberSaveable { mutableStateOf(Page.HOME) }
         var settingsCategory by rememberSaveable { mutableStateOf(SettingsCategory.DEVICE) }
+        var settingsStream by remember { mutableStateOf(false) }
         var homeFocus by rememberSaveable { mutableStateOf(HomeFocus.PLAYNITE) }
         var selectedApp by rememberSaveable { mutableStateOf<String?>(null) }
         var overlay by remember { mutableStateOf<Overlay?>(null) }
@@ -126,8 +127,8 @@ fun HubApp(model: HubViewModel) {
         val shortcutsEnabled = overlay == null && message == null
         val orderedPins = remember(libraryApps, pins, pinOrder) { orderedPinnedApps(libraryApps, pins, pinOrder) }
 
-        fun openSettings(category: SettingsCategory = SettingsCategory.DEVICE) {
-            settingsReturn = page; model.wake.cancel(); settingsCategory = category; overlay = null; page = Page.SETTINGS
+        fun openSettings(category: SettingsCategory = SettingsCategory.DEVICE, stream: Boolean = false) {
+            settingsStream = stream; settingsReturn = page; model.wake.cancel(); settingsCategory = category; overlay = null; page = Page.SETTINGS
         }
         // Status checks only run where the status is shown.
         LaunchedEffect(page) { model.showingStatus(page == Page.HOME || page == Page.SETTINGS || page == Page.PC_GAMES) }
@@ -235,7 +236,7 @@ fun HubApp(model: HubViewModel) {
                 val direction = remember(page) { (page.depth - lastDepth[0]).sign.also { lastDepth[0] = page.depth } }
                 Entrance(page, from = direction) {
                     if (page == Page.SETTINGS) SettingsScreen(model, config, game, { page = settingsReturn }, { picker.launch(arrayOf("*/*")) },
-                        { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart)
+                        { imagePicker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, settingsCategory, settingsStart, focusStream = settingsStream)
                     else Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         // Home shows the status bar on its own row; the other pages put it at the end of their title row.
                         if (page == Page.HOME) header()
@@ -277,7 +278,8 @@ fun HubApp(model: HubViewModel) {
                                     if (gba.core(played.platformSlug).isBlank()) openSettings(SettingsCategory.EMULATION) else gba.play(played)
                                 }, onApps = { page = Page.APPS }, onEmulation = { page = Page.EMULATION }, modifier = body, pc = runningHero ?: hero, artwork = model.pcArtwork,
                                     onQuit = if (running != null) model::quitRunning else null, apps = appsBay,
-                                    onForceClose = if (running != null && pcAppPaired != null) model::forceCloseRunning else null, onStayAwake = model::pcStayAwake)
+                                    onForceClose = if (running != null && pcAppPaired != null) model::forceCloseRunning else null, onStayAwake = model::pcStayAwake,
+                                    onStreamSettings = if (running != null) ({ openSettings(SettingsCategory.CONNECTION, stream = true) }) else null)
                             }
                             Page.PC_GAMES -> {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)

@@ -82,7 +82,8 @@ private val HomeFocus.bay: Bay get() = when (this) {
 
 @Composable
 internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, continueArt: (@Composable (Modifier) -> Unit)?, apps: AppsBay,
-    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onForceClose: (() -> Unit)?, onStayAwake: (() -> Unit)?, onContinue: () -> Unit,
+    focus: HomeFocus, onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?, onForceClose: (() -> Unit)?, onStayAwake: (() -> Unit)?,
+    onStreamSettings: (() -> Unit)? = null, onContinue: () -> Unit,
     onEmulation: () -> Unit, onApps: () -> Unit, modifier: Modifier = Modifier) {
     val open = focus.bay
     val reduced = Console.reducedMotion
@@ -93,7 +94,7 @@ internal fun HomeBays(pc: PcBay, pcArt: ImageBitmap?, emulation: ContinueBay, co
     val appsOpen by expansion(Bay.APPS)
     // Room below and around for the cursor's glow: the bays fill the page otherwise.
     Row(modifier.padding(start = 2.dp, end = 2.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit, onForceClose, onStayAwake,
+        PcBayCard(pc, pcArt, pcOpen, focus == HomeFocus.PLAYNITE, { onFocus(HomeFocus.PLAYNITE) }, onHero, onQuit, onForceClose, onStayAwake, onStreamSettings,
             Modifier.weight(1f + 1.35f * pcOpen).fillMaxHeight().zIndex(if (open == Bay.PC) 1f else 0f))
         EmulationBayCard(emulation, continueArt, emulationOpen, focus, onFocus, onContinue, onEmulation,
             Modifier.weight(1f + 1.35f * emulationOpen).fillMaxHeight().zIndex(if (open == Bay.EMULATION) 1f else 0f))
@@ -134,7 +135,7 @@ private fun powerLabel(power: PcPower) = when (power) {
 
 @Composable
 private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Boolean, onFocus: () -> Unit, onHero: () -> Unit, onQuit: (() -> Unit)?,
-    onForceClose: (() -> Unit)?, onStayAwake: (() -> Unit)?, modifier: Modifier) {
+    onForceClose: (() -> Unit)?, onStayAwake: (() -> Unit)?, onStreamSettings: (() -> Unit)?, modifier: Modifier) {
     val p = Console.palette
     val type = Console.type
     // X quits a running game; with none running, X stops the PC's coming sleep. Touch reaches both pills.
@@ -145,7 +146,8 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
     val tone = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
     TileFocus(selected, onFocus, modifier) { base, focused ->
         Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f))
-            .tileShortcuts(onX = onX, onY = onForceClose.takeIf { bay.running })
+            // Select opens the stream settings while a game runs, to change them before resuming.
+            .tileShortcuts(onX = onX, onY = onForceClose.takeIf { bay.running }, onSelect = onStreamSettings.takeIf { bay.running })
             .clickable(enabled = bay.action != HeroAction.PREPARING, role = Role.Button, onClick = onHero)) {
             if (art != null) {
                 FadeInImage(art, null, Modifier.fillMaxSize())
@@ -196,6 +198,13 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
                             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             ButtonGlyph("Y")
                             Text("Force close", style = type.label, color = p.warning, maxLines = 1)
+                        }
+                        if (bay.running && onStreamSettings != null && open > 0.5f) Row(Modifier.clip(Console.shapes.small).background(p.surface.copy(alpha = 0.5f))
+                            .clickable(role = Role.Button, onClickLabel = "Stream settings", onClick = onStreamSettings)
+                            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).testTag("home-stream-settings"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ButtonGlyph("Select")
+                            ConsoleIcon(ConsoleIcons.Settings, p.foreground, 18.dp, contentDescription = "Stream settings")
                         }
                         if (stayAwake != null && open > 0.5f) Row(Modifier.clip(Console.shapes.small).background(p.secondary.copy(alpha = 0.16f))
                             .clickable(role = Role.Button, onClickLabel = "Stop the PC's sleep at ${bay.sleepsAt}", onClick = stayAwake)

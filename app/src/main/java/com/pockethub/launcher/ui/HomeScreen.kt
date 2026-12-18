@@ -41,7 +41,7 @@ internal fun HomeScreen(gba: GbaViewModel, status: PcStatus, config: HubSettings
     onFocus: (HomeFocus) -> Unit, onHero: () -> Unit, onContinue: (GbaGame) -> Unit,
     onApps: () -> Unit, onEmulation: () -> Unit, modifier: Modifier = Modifier, pc: PcHero? = null, artwork: ArtworkMemory? = null,
     onQuit: (() -> Unit)? = null, apps: AppsBay = AppsBay(emptyList(), 0), onForceClose: (() -> Unit)? = null,
-    onStayAwake: (() -> Unit)? = null) {
+    onStayAwake: (() -> Unit)? = null, onStreamSettings: (() -> Unit)? = null) {
     val state by gba.state.collectAsStateWithLifecycle()
     val server by gba.server.collectAsStateWithLifecycle()
     LaunchedEffect(gba) { gba.warm() }
@@ -60,6 +60,6 @@ internal fun HomeScreen(gba: GbaViewModel, status: PcStatus, config: HubSettings
     val cover = if (found != null) coverArt else null
     val sleepsAt = if (config.demo) null else PocketHubPc.clock(status.pcApp?.sleepAt)
     HomeBays(PcBay(status, where, action, pc, onQuit != null, sleepsAt), art, emulation, cover, apps, focus, onFocus, onHero, onQuit, onForceClose, onStayAwake,
-        onContinue = { if (game == null) onEmulation() else onContinue(game) }, onEmulation = onEmulation, onApps = onApps,
+        onStreamSettings = onStreamSettings, onContinue = { if (game == null) onEmulation() else onContinue(game) }, onEmulation = onEmulation, onApps = onApps,
         modifier = modifier.padding(4.dp))
 }

@@ -85,7 +85,8 @@ private enum class SettingsDialog { TAILSCALE, CONNECTION_CHECK, ARRANGE_PINS, C
  */
 @Composable
 internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtEntry?, onBack: () -> Unit,
-    onImport: () -> Unit, onWallpaper: () -> Unit, initialCategory: SettingsCategory = SettingsCategory.DEVICE, startPresses: Int = 0) {
+    onImport: () -> Unit, onWallpaper: () -> Unit, initialCategory: SettingsCategory = SettingsCategory.DEVICE, startPresses: Int = 0,
+    focusStream: Boolean = false) {
     var category by rememberSaveable { mutableStateOf(initialCategory) }
     var advanced by rememberSaveable { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<SettingsDialog?>(null) }
@@ -111,6 +112,9 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     val wake by model.wake.state.collectAsStateWithLifecycle()
     val pane = remember { SettingsPane() }
     val contentFocus = remember { FocusRequester() }
+    // Opened from a running game's gear: the cursor starts on the Stream rows (once).
+    val streamFocus = remember { FocusRequester() }
+    var wantStream by remember { mutableStateOf(focusStream) }
     var enterContent by remember { mutableStateOf(true) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
@@ -146,7 +150,8 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
     // The cursor always lands on a row: the last one used in this section, else the first.
     LaunchedEffect(category, enterContent, advanced) { if (enterContent && advanced == null) {
         inputMode.requestInputMode(InputMode.Keyboard); withFrameNanos { }
-        if (!pane.restore(category.name)) runCatching { contentFocus.requestFocus() }
+        if (wantStream && category == SettingsCategory.CONNECTION) { wantStream = false; runCatching { streamFocus.requestFocus() } }
+        else if (!pane.restore(category.name)) runCatching { contentFocus.requestFocus() }
         enterContent = false
     } }
     BackHandler(enabled = advanced == null && dialog == null) { onBack() }
@@ -260,7 +265,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             }, enabled = !wake.busy, icon = ConsoleIcons.Signal)
                             SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn, icon = ConsoleIcons.Route)
                             SettingsAction("PC & network setup", "Addresses and wake configuration", { advanced = "PC" }, icon = ConsoleIcons.Pc)
-                            StreamQualitySettings(model, config)
+                            StreamQualitySettings(model, config, streamFocus)
                         }
                         SettingsCategory.UPDATES -> {
                             SettingsAction(if (update.busy) "Working…" else "Check for updates", update.message, model::checkUpdates, Modifier.focusRequester(contentFocus),
@@ -349,7 +354,7 @@ private fun PermissionRow(label: String, detail: String, granted: Boolean, allow
  * the two Custom rows take any resolution or bitrate, typed with the on-screen keyboard.
  */
 @Composable
-private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
+private fun StreamQualitySettings(model: HubViewModel, config: HubSettings, focus: FocusRequester) {
     val context = LocalContext.current
     val screen = remember(context) { runCatching { com.pockethub.launcher.stream.BuiltInStream.nativeMode(context) }.getOrNull() }
     fun set(change: (HubSettings) -> HubSettings) = model.preferences(change)
@@ -365,7 +370,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val upscaling = config.streamUpscaler != Upscaler.OFF
     SettingsAction("Resolution", if (upscaling) "Set by Source while Upscale is on. Turn Upscale off to choose another."
             else "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
-        { resolution(1) }, value = if (upscaling) "${StreamQuality.resolutionLabel(config.streamUpscaleSource)} · ${config.streamUpscaler.label}"
+        { resolution(1) }, Modifier.focusRequester(focus), value = if (upscaling) "${StreamQuality.resolutionLabel(config.streamUpscaleSource)} · ${config.streamUpscaler.label}"
             else if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
             else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, enabled = !upscaling, icon = ConsoleIcons.Pc)
