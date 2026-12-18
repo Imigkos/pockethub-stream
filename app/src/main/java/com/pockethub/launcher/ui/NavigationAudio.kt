@@ -26,6 +26,8 @@ internal class NavigationAudio(context: Context, set: SoundSet = SoundSet.STANDA
     private val streams = IntArray(4)
     private var next = 0
     var enabled = true
+    /** The interface sound volume from Settings, 0.1 to 1. */
+    var volume = 1f
     var active = false
         set(value) { if (field != value) { policy.reset(); if (!value) stopAll() }; field = value }
     private fun load(context: Context, res: Int) = runCatching { pool?.load(context, res, 1) ?: 0 }.getOrDefault(0)
@@ -40,7 +42,8 @@ internal class NavigationAudio(context: Context, set: SoundSet = SoundSet.STANDA
     }
     private fun play(id: Int, volume: Float, rate: Float = 1f) {
         if (released || id == 0 || synchronized(ready) { id !in ready }) return
-        val stream = pool?.play(id, volume, volume, 1, 0, rate) ?: 0
+        val v = (volume * this.volume).coerceIn(0f, 1f)
+        val stream = pool?.play(id, v, v, 1, 0, rate) ?: 0
         if (stream != 0) { streams[next] = stream; next = (next + 1) % streams.size }
     }
     private fun stopAll() { if (released) return; streams.forEach { if (it != 0) pool?.stop(it) }; streams.fill(0) }
@@ -82,12 +85,12 @@ private fun soundPack(set: SoundSet): IntArray = when (set) {
 }
 
 @Composable
-internal fun NavigationSounds(enabled: Boolean, set: SoundSet = SoundSet.STANDARD, content: @Composable () -> Unit) {
+internal fun NavigationSounds(enabled: Boolean, set: SoundSet = SoundSet.STANDARD, volume: Float = 1f, content: @Composable () -> Unit) {
     val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // A new theme's sounds load into a fresh pool; the old one is released by the effect below.
     val audio = remember(context, set) { NavigationAudio(context, set) }
-    SideEffect { audio.enabled = enabled; audio.active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+    SideEffect { audio.enabled = enabled; audio.volume = volume; audio.active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
     DisposableEffect(audio, lifecycle) {
         val observer = LifecycleEventObserver { _, _ -> audio.active = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         lifecycle.addObserver(observer)

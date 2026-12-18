@@ -297,19 +297,36 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
     }
 
-    // PocketHub: remember (until the app is next updated) that HEVC failed on this device.
+    private static final String HEVC_FAIL_AT_KEY = "HevcFailedAt";
+    // PocketHub: a failure only steers the streams that follow it closely (the reconnect right after a
+    // crash). A day later HEVC is tried again, so one bad session doesn't stick until the next update.
+    private static final long HEVC_FAIL_WINDOW_MS = 15 * 60 * 1000L;
+
+    // PocketHub: remember for a short while that HEVC failed on this device.
     private void markHevcFailed(String why) {
-        LimeLog.warning("Disabling HEVC for future streams: " + why);
+        LimeLog.warning("Using H.264 for the next streams: " + why);
         try {
             context.getSharedPreferences(HEVC_FAIL_PREFS, 0).edit()
-                    .putLong(HEVC_FAIL_KEY, currentInstallStamp()).commit();
+                    .putLong(HEVC_FAIL_KEY, currentInstallStamp())
+                    .putLong(HEVC_FAIL_AT_KEY, System.currentTimeMillis()).commit();
         } catch (Exception ignored) {
         }
     }
 
     private boolean hevcPreviouslyFailed() {
-        long stamp = context.getSharedPreferences(HEVC_FAIL_PREFS, 0).getLong(HEVC_FAIL_KEY, -1);
-        return stamp != -1 && stamp == currentInstallStamp();
+        android.content.SharedPreferences prefs = context.getSharedPreferences(HEVC_FAIL_PREFS, 0);
+        long stamp = prefs.getLong(HEVC_FAIL_KEY, -1);
+        long at = prefs.getLong(HEVC_FAIL_AT_KEY, 0);
+        long age = System.currentTimeMillis() - at;
+        return stamp != -1 && stamp == currentInstallStamp() && age >= 0 && age < HEVC_FAIL_WINDOW_MS;
+    }
+
+    /** PocketHub: a stream that ended normally clears any earlier HEVC failure. */
+    public static void clearHevcFailure(Context context) {
+        try {
+            context.getSharedPreferences(HEVC_FAIL_PREFS, 0).edit().remove(HEVC_FAIL_KEY).remove(HEVC_FAIL_AT_KEY).apply();
+        } catch (Exception ignored) {
+        }
     }
 
     public boolean isHevcDisabledAfterFailure() {

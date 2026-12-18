@@ -4,6 +4,19 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.28
+
+### Added
+- **Sound volume.** Settings > Appearance > Sound volume sets how loud interface sounds are (10–100%, ◀▶).
+
+### Changed
+- **One stream setup for every game.** A game's page shows the Settings stream values and A/B X/Y swap and changes them for every game; per-game Home/Remote profiles are gone.
+- **Calmer One Ring cursor.** The animated inscription is replaced by a still gold band with a small gem.
+
+### Fixed
+- **Theme picture after reopening.** A game theme's picture no longer drops to the drawn backdrop when PocketHub comes back from the background.
+- **HEVC fallback.** A failed HEVC stream now switches to H.264 only for streams in the next 15 minutes, and a normal stream clears it, instead of until the next update.
+
 ## PocketHub Stream 0.27
 
 ### Added

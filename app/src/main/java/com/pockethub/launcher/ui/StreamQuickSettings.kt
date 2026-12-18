@@ -18,32 +18,28 @@ import com.pockethub.launcher.data.StreamQuality
 
 /**
  * Quick stream settings beside Play on a game's page: resolution, frame rate, bitrate and SGSR upscaling (which locks
- * the resolution at 720p). A steps each value;
- * a change is kept for this game on the current route ([location]), and Reset returns it to the route's preset.
- * Below them, the game's A/B X/Y swap ([flip]), kept for this game on every route; [ownFlip] says it differs from Settings.
+ * the resolution at 720p). They are the Settings values themselves (the preset for the route in use, [location]):
+ * A steps one, and the change applies to every game. Below them, the A/B X/Y swap ([flip]), also the Settings row.
  */
 @Composable
-internal fun StreamQuickSettings(location: PlayLocation, preset: StreamPreset, own: Boolean, step: (StreamField) -> Unit, reset: () -> Unit,
-    modifier: Modifier = Modifier, flip: Boolean = false, ownFlip: Boolean = false, toggleFlip: (() -> Unit)? = null) {
+internal fun StreamQuickSettings(location: PlayLocation, preset: StreamPreset, step: (StreamField) -> Unit,
+    modifier: Modifier = Modifier, flip: Boolean = false, toggleFlip: (() -> Unit)? = null) {
     val p = Console.palette
     val route = if (location == PlayLocation.HOME) "Home Wi-Fi" else "Remote"
     Column(modifier.testTag("stream-quick-settings"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(if (own) "Stream · $route · this game's own settings" else "Stream · $route preset · A changes it for this game",
+        Text("Stream · $route · same as Settings",
             style = Console.type.caption, color = p.muted, maxLines = 1)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickChip(preset.resolutionLabel(), "Resolution", "stream-quick-resolution", ConsoleIcons.Pc, enabled = !preset.upscale) { step(StreamField.RESOLUTION) }
             QuickChip(StreamQuality.fpsLabel(preset.fps), "Frame rate", "stream-quick-fps", ConsoleIcons.Bolt) { step(StreamField.FPS) }
             QuickChip(StreamQuality.bitrateLabel(preset.bitrateMbps), "Bitrate", "stream-quick-bitrate", ConsoleIcons.Signal) { step(StreamField.BITRATE) }
             QuickChip(if (preset.upscale) "Upscale on" else "Upscale off", "Upscale", "stream-quick-upscale", ConsoleIcons.Sliders) { step(StreamField.UPSCALE) }
-            if (own) ConsoleControl("Reset", reset, Modifier.testTag("stream-quick-reset").semantics { contentDescription = "Use the $route preset again" },
-                icon = ConsoleIcons.Refresh)
         }
         if (toggleFlip != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = if (flip) "A/B X/Y swapped" else "A/B X/Y normal"
             ConsoleControl(label, toggleFlip, Modifier.testTag("stream-quick-flip").semantics {
-                contentDescription = "Buttons: $label${if (ownFlip) " for this game" else ", as in Settings"}. Press to change for this game."
+                contentDescription = "Buttons: $label. Press to change."
             }, icon = ConsoleIcons.Gamepad)
-            Text(if (ownFlip) "This game's own" else "As in Settings", style = Console.type.caption, color = p.muted, maxLines = 1)
         }
     }
 }

@@ -121,8 +121,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val hiddenApps = repository.hiddenApps.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
     val libraryShelf = repository.libraryShelf.stateIn(viewModelScope, SharingStarted.Eagerly, AppShelf.ALL)
     /** Per-game stream values from a game's quick settings, by route. */
-    val streamProfiles = repository.streamProfiles.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-    val streamFlips = repository.streamFlips.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val vault = SecretVault(application)
     val external = ExternalApps(application)
     val deviceControls = DeviceControls(application)
@@ -300,8 +298,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshDevice()
         refreshPcLibrary(quiet = true)
         sendStreamStats()
-        if (mutableWallpaper.value == null && wallpaperOperations == 0) artwork { mutableWallpaper.value = wallpaperStore.load() }
-        if (mutableThemeArt.value == null && wallpaperOperations == 0) artwork { loadThemeArt(settings.value.theme) }
+        // Artwork released in the background comes back here. One queued step reloads both: the theme's picture used to be
+        // skipped when the wallpaper reload had just started (the busy count was no longer 0), leaving the drawn backdrop.
+        if (mutableWallpaper.value == null || mutableThemeArt.value == null) artwork {
+            if (mutableWallpaper.value == null) mutableWallpaper.value = wallpaperStore.load()
+            if (mutableThemeArt.value == null) loadThemeArt(settings.value.theme)
+        }
     }
 
     fun onBackground() { foreground.value = false; status.stop(); cancelConnectionCheck() }
@@ -325,38 +327,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (!config.demo && !pcGame.desktop) { pcGames.played(pcGame); plays.start(com.pockethub.launcher.data.PlayLog.pcKey(pcGame.id)) }
         launcher.play(true, target, card)
     }
-    /**
-     * The stream values [game] will use: its own for the route in use when quick settings changed them, else the
-     * route's preset. The flag says whether they are the game's own.
-     */
-    fun streamFor(config: HubSettings, profiles: Map<String, StreamPreset>, found: PlayLocation?, appUuid: String?, appName: String): Pair<StreamPreset, Boolean> {
-        val location = config.presetLocation(found)
-        val own = profiles[StreamProfiles.key(location, StreamProfiles.gameKey(appUuid, appName))]
-        return (own ?: config.preset(location)) to (own != null)
+    /** The stream values every game uses now: the preset for the route in use. */
+    fun currentStream(config: HubSettings, found: PlayLocation?): StreamPreset = config.preset(config.presetLocation(found))
+    /** Quick settings on a game's page: the same Settings values, stepped in place for every game. */
+    fun stepStream(field: StreamField, by: Int) = preferences { s ->
+        val location = s.presetLocation(route.location.value)
+        s.withPreset(location, StreamProfiles.step(s.preset(location), field, by, s))
     }
-    /** Quick settings on a game's page: steps one value and keeps it for this game on the route in use. */
-    fun stepGameStream(pcGame: PcGame, field: StreamField, by: Int) = launchCatching("Could not save the game's stream settings") {
-        val config = settings.value
-        val location = config.presetLocation(route.location.value)
-        val (current, _) = streamFor(config, streamProfiles.value, route.location.value, pcGame.apolloUuid, pcGame.name)
-        repository.setStreamProfile(StreamProfiles.key(location, StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), StreamProfiles.step(current, field, by, config))
-    }
-    /** Whether [appName]'s stream swaps A/B and X/Y: its own choice, else the Settings row. The flag says whether it is the game's own. */
-    fun flipFor(config: HubSettings, flips: Map<String, Boolean>, appUuid: String?, appName: String): Pair<Boolean, Boolean> {
-        val own = flips[StreamProfiles.flipKey(StreamProfiles.gameKey(appUuid, appName))]
-        return (own ?: config.streamFlipButtons) to (own != null)
-    }
-    /** Turns the A/B X/Y swap over for one game; matching the Settings row again forgets the game's own choice. */
-    fun toggleGameFlip(pcGame: PcGame) = launchCatching("Could not save the game's button layout") {
-        val config = settings.value
-        val next = !flipFor(config, streamFlips.value, pcGame.apolloUuid, pcGame.name).first
-        repository.setStreamFlip(StreamProfiles.flipKey(StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), next.takeIf { it != config.streamFlipButtons })
-    }
-    /** Forgets the game's own values on the route in use, so it follows the preset again. */
-    fun resetGameStream(pcGame: PcGame) = launchCatching("Could not reset the game's stream settings") {
-        val location = settings.value.presetLocation(route.location.value)
-        repository.setStreamProfile(StreamProfiles.key(location, StreamProfiles.gameKey(pcGame.apolloUuid, pcGame.name)), null)
-    }
+    /** The A/B X/Y swap from a game's page: the same Settings row. */
+    fun toggleFlip() = preferences { it.copy(streamFlipButtons = !it.streamFlipButtons) }
     /** Streams the game already running on the PC. */
     fun resumeRunning() {
         val now = running.state.value ?: return
@@ -426,6 +405,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun cycleConnectionMode(delta: Int) = preferences {
         it.copy(connectionMode = ConnectionMode.entries[Math.floorMod(it.connectionMode.ordinal + delta, ConnectionMode.entries.size)])
+    }
+    fun adjustSoundVolume(delta: Int) = preferences {
+        it.copy(uiSoundVolume = (it.uiSoundVolume + delta.coerceIn(-1, 1) * 10).coerceIn(10, 100))
     }
     fun adjustArtworkDimming(delta: Int) = preferences {
         it.copy(artworkDimPercent = (it.artworkDimPercent + delta.coerceIn(-1, 1) * 5).coerceIn(20, 85))
@@ -769,8 +751,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
         val found = route.location.value ?: profile.location
-        val preset = streamFor(config, streamProfiles.value, found, target.appUuid, target.appName).first
-        BuiltInStream.applyQuality(app, config, preset, flipFor(config, streamFlips.value, target.appUuid, target.appName).first)
+        val preset = currentStream(config, found)
+        BuiltInStream.applyQuality(app, config, preset, config.streamFlipButtons)
         // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
         val shownTitle = card?.title ?: entry.title
         if (!target.appName.equals("Desktop", ignoreCase = true)) BuiltInStream.streamSize(app, preset)?.let { size ->
@@ -779,7 +761,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val intent = builtInStream.prepare(profile, target, progress)
         intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
-        StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork)
+        StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork, config.uiSoundVolume)
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
         return "Streaming ${if (shown.desktop) "your Desktop" else shown.title} · end the stream to come back here"
     }

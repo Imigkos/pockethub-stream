@@ -65,10 +65,6 @@ internal fun Modifier.cursor(focused: Boolean, shape: Shape? = null, pressed: Bo
         if (look.focus == FocusStyle.GLITCH) LaunchedEffect(focused, reduced) {
             if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(420, easing = LinearEasing)) } else spin.snapTo(1f)
         }
-        // The inscription writes itself once as focus lands, then glows still.
-        if (look.focus == FocusStyle.INSCRIPTION) LaunchedEffect(focused, reduced) {
-            if (focused && !reduced) { spin.snapTo(0f); spin.animateTo(1f, tween(900, easing = LinearEasing)) } else spin.snapTo(1f)
-        }
         // Only the focused element loops (the pointer's bob, the soul's rising motes), so a still page costs nothing but that one element.
         val bob = if (look.focus == FocusStyle.POINTER && focused && !reduced)
             rememberInfiniteTransition(label = "pointer").animateFloat(0f, 1f, infiniteRepeatable(tween(520), RepeatMode.Reverse), label = "bob").value
@@ -218,10 +214,10 @@ private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape,
                 drawOutline(ring, p.accent.copy(alpha = 0.38f * t), style = Stroke(6.dp.toPx()))
                 drawOutline(ring, p.accent.copy(alpha = t), style = Stroke(1.5f.dp.toPx()))
             }
-            // The inscription runs along the band's top and bottom, written left to right as focus lands.
-            val ink = lerp(p.accent, Color.White, 0.55f).copy(alpha = t)
-            drawInscription(-gap, gap, spin, ink)
-            drawInscription(size.height + gap, gap, spin, ink, seed = 11)
+            // A small gold gem set in the band at the top and bottom centre; it fades in with the glow and holds still.
+            val gem = lerp(p.accent, Color.White, 0.4f).copy(alpha = 0.85f * t)
+            drawGem(Offset(size.width / 2, -gap), gem)
+            drawGem(Offset(size.width / 2, size.height + gap), gem)
         }
         FocusStyle.SOUL -> {
             around(gap) {
@@ -250,32 +246,11 @@ private fun DrawScope.drawCursor(look: ConsoleLook, ring: Outline, shape: Shape,
     }
 }
 
-/**
- * A line of flowing, script-like strokes centred on [y]: bows, stems and dots, the same for every element.
- * [reveal] from 0 to 1 writes it from left to right.
- */
-private fun DrawScope.drawInscription(y: Float, gap: Float, reveal: Float, ink: Color, seed: Int = 3) {
-    val px = 1.dp.toPx()
-    val left = size.width * 0.14f
-    val right = size.width * 0.86f
-    val step = 6.5f * px
-    val count = ((right - left) / step).toInt()
-    if (count < 3) return
-    val shown = (count * reveal).toInt().coerceAtMost(count)
-    val h = 2.2f * px
-    val path = Path()
-    for (j in 0 until shown) {
-        val x = left + j * step
-        val k = (j * 7 + seed) % 11
-        // A bow: the round stroke most letters are built on.
-        path.moveTo(x, y + h * 0.6f)
-        path.cubicTo(x + step * 0.1f, y - h * 1.3f, x + step * 0.75f, y - h * 1.3f, x + step * 0.8f, y + h * 0.2f)
-        // Some letters carry a stem, rising or descending past the line.
-        if (k % 3 == 0) { path.moveTo(x + step * 0.1f, y - h * 1.5f); path.lineTo(x + step * 0.05f, y + h * 1.1f) }
-        if (k % 4 == 1) { path.moveTo(x + step * 0.7f, y - h * 0.2f); path.cubicTo(x + step * 0.8f, y + h * 1.2f, x + step * 0.95f, y + h * 1.5f, x + step * 1.05f, y + h * 0.9f) }
-    }
-    drawPath(path, ink, style = Stroke(1.1f * px, cap = StrokeCap.Round))
-    for (j in 0 until shown) if ((j * 7 + seed) % 5 == 2) drawCircle(ink, 0.8f * px, Offset(left + j * step + step * 0.45f, y - h * 2f))
+/** A small diamond centred on [c], for the One Ring's focus band. */
+private fun DrawScope.drawGem(c: Offset, color: Color) {
+    val r = 3.dp.toPx()
+    val gem = Path().apply { moveTo(c.x, c.y - r); lineTo(c.x + r * 1.4f, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r * 1.4f, c.y); close() }
+    drawPath(gem, color)
 }
 
 /** A horn-like hook whose tip sits at ([tipX], [cy]), curling up and back to the left. */
