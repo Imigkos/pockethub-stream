@@ -44,10 +44,6 @@ import com.pockethub.core.ArtEntry
 import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.HubSettings
-import com.pockethub.launcher.data.PlayLocation
-import com.pockethub.launcher.data.StreamField
-import com.pockethub.launcher.data.StreamPresetMode
-import com.pockethub.launcher.data.StreamProfiles
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.SystemCombo
 import com.pockethub.launcher.platform.ScreenTimeout
@@ -361,17 +357,8 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val bitrate = stepper(StreamQuality.bitrateChoices(config.streamCustomBitrate), { it.streamBitrateMbps }) { copy(streamBitrateMbps = it) }
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
-    val mode = stepper(StreamPresetMode.entries, { it.streamPresetMode }) { copy(streamPresetMode = it) }
-    val found by model.presetRoute.collectAsState()
 
     SettingsHeading("Stream")
-    SettingsAction("Preset", "Auto uses Home Wi-Fi when the PC answers on your home network and Remote over Tailscale. A game's page changes these same values.",
-        { mode(1) }, value = when (config.streamPresetMode) {
-            StreamPresetMode.AUTO -> "Auto · now ${if (config.presetLocation(found) == PlayLocation.HOME) "Home Wi-Fi" else "Remote"}"
-            StreamPresetMode.HOME -> "Always Home Wi-Fi"
-            StreamPresetMode.REMOTE -> "Always Remote"
-        }, onAdjust = mode, icon = ConsoleIcons.Route)
-    SettingsHeading("Home Wi-Fi preset")
     SettingsAction("Resolution", if (config.streamUpscale) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
             else "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
         { resolution(1) }, value = if (config.streamUpscale) "720p · Upscaled"
@@ -386,13 +373,12 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     SettingsAction("Frame rate", "Native follows this screen${screen?.let { " (${it.refreshRate} Hz)" } ?: ""}. Higher needs a strong connection and a PC that keeps up.",
         { fps(1) }, value = if (config.streamFps == 0 && screen != null) "Native · ${screen.refreshRate} fps" else StreamQuality.fpsLabel(config.streamFps), onAdjust = fps,
         icon = ConsoleIcons.Bolt)
-    SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters away from home.",
+    SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters. The same values are used at home and away.",
         { bitrate(1) }, value = if (config.streamBitrateMbps !in StreamQuality.BITRATES) "Custom · ${config.streamBitrateMbps} Mbps"
             else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate, icon = ConsoleIcons.Signal)
     TextSetting("Custom bitrate (Mbps)", if (config.streamCustomBitrate == 0) "" else config.streamCustomBitrate.toString(),
         { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value, streamCustomBitrate = value) } } },
         hint = "1 to 500, such as 35", icon = ConsoleIcons.Sliders)
-    RemotePresetSettings(config, nativeSize, screen?.refreshRate, ::set)
     SettingsHeading("Stream options")
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec, icon = ConsoleIcons.Layers)
@@ -406,27 +392,6 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
 }
 
 private const val UPSCALE_DETAIL = "Streams at 720p and sharpens it to this screen with Snapdragon Game Super Resolution. Eases the PC and the network; frame rate and bitrate stay yours."
-
-/** The Remote (Tailscale) preset's rows; the custom resolution and bitrate typed above are choices here too. */
-@Composable
-private fun RemotePresetSettings(config: HubSettings, nativeSize: String?, nativeFps: Int?, set: ((HubSettings) -> HubSettings) -> Unit) {
-    fun change(field: StreamField): (Int) -> Unit = { by ->
-        set { s -> s.withPreset(PlayLocation.REMOTE, StreamProfiles.step(s.preset(PlayLocation.REMOTE), field, by, s)) }
-    }
-    val remote = config.preset(PlayLocation.REMOTE)
-    SettingsHeading("Remote preset")
-    SettingsAction("Remote resolution", if (remote.upscale) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
-            else "Used over Tailscale. 720p keeps a mobile or hotel connection smooth.", { change(StreamField.RESOLUTION)(1) },
-        value = if (remote.upscale) remote.resolutionLabel()
-            else if (remote.resolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize" else StreamQuality.resolutionLabel(remote.resolution),
-        onAdjust = change(StreamField.RESOLUTION), enabled = !remote.upscale, icon = ConsoleIcons.Pc)
-    ToggleSetting("Remote upscale", UPSCALE_DETAIL, remote.upscale, icon = ConsoleIcons.Sliders) { on -> set { s -> s.withPreset(PlayLocation.REMOTE, s.preset(PlayLocation.REMOTE).copy(upscale = on)) } }
-    SettingsAction("Remote frame rate", "Used over Tailscale.", { change(StreamField.FPS)(1) },
-        value = if (remote.fps == 0 && nativeFps != null) "Native · $nativeFps fps" else StreamQuality.fpsLabel(remote.fps),
-        onAdjust = change(StreamField.FPS), icon = ConsoleIcons.Bolt)
-    SettingsAction("Remote bitrate", "Used over Tailscale. Around 10 Mbps suits most connections away from home.", { change(StreamField.BITRATE)(1) },
-        value = StreamQuality.bitrateLabel(remote.bitrateMbps), onAdjust = change(StreamField.BITRATE), icon = ConsoleIcons.Signal)
-}
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */
 @Composable

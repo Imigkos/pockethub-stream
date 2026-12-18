@@ -99,7 +99,6 @@ fun HubApp(model: HubViewModel) {
         val wake by model.wake.state.collectAsStateWithLifecycle()
         val status by model.pcStatus.collectAsStateWithLifecycle()
         val route by model.resolvedLocation.collectAsStateWithLifecycle()
-        val presetRoute by model.presetRoute.collectAsStateWithLifecycle()
         val device by model.device.collectAsStateWithLifecycle()
         val message by model.message.collectAsStateWithLifecycle()
         val toast by model.toast.collectAsStateWithLifecycle()
@@ -284,7 +283,7 @@ fun HubApp(model: HubViewModel) {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
                                     model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header, plays = playRecords) { pcGame ->
-                                    val preset = model.currentStream(config, presetRoute)
+                                    val preset = model.currentStream(config)
                                     var slider by remember { mutableStateOf(false) }
                                     StreamQuickSettings(preset, { field -> model.stepStream(field, 1) }, { slider = true },
                                         flip = config.streamFlipButtons, toggleFlip = model::toggleFlip)
