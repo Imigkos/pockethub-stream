@@ -45,6 +45,8 @@ import com.pockethub.core.ConnectionMode
 import com.pockethub.launcher.HubViewModel
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.StreamQuality
+import com.pockethub.launcher.data.Sharpness
+import com.pockethub.launcher.data.Upscaler
 import com.pockethub.launcher.data.SystemCombo
 import com.pockethub.launcher.platform.ScreenTimeout
 import com.pockethub.launcher.platform.curatedApps
@@ -359,13 +361,23 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
 
     SettingsHeading("Stream")
-    SettingsAction("Resolution", if (config.streamUpscale) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
+    val upscaling = config.streamUpscaler != Upscaler.OFF
+    SettingsAction("Resolution", if (upscaling) "Locked at 720p while Upscale is on. Turn Upscale off to choose another."
             else "Native matches this screen${nativeSize?.let { " ($it)" } ?: ""}. Lower eases a weak connection; higher looks sharper on a big PC screen.",
-        { resolution(1) }, value = if (config.streamUpscale) "720p · Upscaled"
+        { resolution(1) }, value = if (upscaling) "720p · ${config.streamUpscaler.label}"
             else if (config.streamResolution == StreamQuality.NATIVE && nativeSize != null) "Native · $nativeSize"
             else if (config.streamResolution !in StreamQuality.RESOLUTIONS) "Custom · ${config.streamResolution}"
-            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, enabled = !config.streamUpscale, icon = ConsoleIcons.Pc)
-    ToggleSetting("Upscale", UPSCALE_DETAIL, config.streamUpscale, icon = ConsoleIcons.Sliders) { on -> set { it.copy(streamUpscale = on) } }
+            else StreamQuality.resolutionLabel(config.streamResolution), onAdjust = resolution, enabled = !upscaling, icon = ConsoleIcons.Pc)
+    val upscaler = stepper(Upscaler.entries, { it.streamUpscaler }) { copy(streamUpscaler = it) }
+    SettingsAction("Upscale", UPSCALE_DETAIL, { upscaler(1) }, value = config.streamUpscaler.label, onAdjust = upscaler, icon = ConsoleIcons.Sliders)
+    if (config.streamUpscaler == Upscaler.FSR) {
+        var sliding by remember { mutableStateOf(false) }
+        val sharpness: (Int) -> Unit = { by -> set { it.copy(streamSharpness = (it.streamSharpness + by.coerceIn(-1, 1)).coerceIn(Sharpness.MIN, Sharpness.MAX)) } }
+        SettingsAction("Sharpness", "How much FSR sharpens after upscaling. A opens a slider; ◀▶ steps it. Higher is crisper; too high outlines edges.",
+            { sliding = true }, value = if (config.streamSharpness == 0) "Off" else "${config.streamSharpness} / ${Sharpness.MAX}", onAdjust = sharpness,
+            icon = ConsoleIcons.Sliders)
+        if (sliding) SharpnessSliderDialog(config.streamSharpness, { v -> sliding = false; set { it.copy(streamSharpness = v) } }, { sliding = false })
+    }
     TextSetting("Custom resolution", config.streamCustomResolution,
         { text -> model.action { val value = StreamQuality.parseResolution(text)
             set { it.copy(streamResolution = value, streamCustomResolution = if (value == StreamQuality.NATIVE) it.streamCustomResolution else value) } } },
@@ -391,7 +403,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     ToggleSetting("Stream stats", "Show frame rate, latency and bitrate over the stream.", config.streamStats, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamStats = on) } }
 }
 
-private const val UPSCALE_DETAIL = "Streams at 720p and sharpens it to this screen with Snapdragon Game Super Resolution. Eases the PC and the network; frame rate and bitrate stay yours."
+private const val UPSCALE_DETAIL = "Streams at 720p and upscales it to this screen: SGSR (Snapdragon, light sharpening) or FSR (AMD FSR 1, sharper, with a Sharpness setting). Eases the PC and the network; frame rate and bitrate stay yours."
 
 /** An On / Off row: A toggles it and left / right does too, so the D-pad never has to leave the list. */
 @Composable

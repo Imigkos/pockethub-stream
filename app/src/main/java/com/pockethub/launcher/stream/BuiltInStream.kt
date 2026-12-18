@@ -224,8 +224,9 @@ class BuiltInStream(private val context: Context) : PcHost {
                 .putBoolean("checkbox_enable_rumble", true)
                 .putBoolean("checkbox_gamepad_motion_sensors", true)
                 .putBoolean("checkbox_flip_face_buttons", flipButtons)
-                // SGSR: the 720p stream is upscaled to this screen on the GPU.
-                .putBoolean(Game.PREF_UPSCALE, preset.upscale)
+                // Upscaling: the 720p stream is upscaled to this screen on the GPU, with SGSR or FSR 1 (and its sharpness).
+                .putString(Game.PREF_UPSCALER, preset.upscaler.name)
+                .putInt(Game.PREF_SHARPNESS, settings.streamSharpness)
                 .apply()
         }
 
