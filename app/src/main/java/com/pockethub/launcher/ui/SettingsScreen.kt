@@ -362,7 +362,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings) {
     val codec = stepper(StreamQuality.CODECS, { it.streamCodec }) { copy(streamCodec = it) }
     val nativeSize = screen?.let { "${it.width}x${it.height}" }
     val mode = stepper(StreamPresetMode.entries, { it.streamPresetMode }) { copy(streamPresetMode = it) }
-    val found by model.resolvedLocation.collectAsState()
+    val found by model.presetRoute.collectAsState()
 
     SettingsHeading("Stream")
     SettingsAction("Preset", "Auto uses Home Wi-Fi when the PC answers on your home network and Remote over Tailscale. A game's page changes these same values.",

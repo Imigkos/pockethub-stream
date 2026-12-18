@@ -67,7 +67,7 @@ object StreamProfiles {
     /** [preset] with [field] stepped by [by] through the same choices as the Settings rows; resolution is locked while upscaling. */
     fun step(preset: StreamPreset, field: StreamField, by: Int, settings: HubSettings): StreamPreset = when (field) {
         StreamField.UPSCALE -> preset.copy(upscale = !preset.upscale)
-        StreamField.RESOLUTION -> if (preset.upscale) preset else preset.copy(resolution = StreamQuality.step(StreamQuality.resolutionChoices(settings.streamCustomResolution), preset.resolution, by))
+        StreamField.RESOLUTION -> if (preset.upscale) preset else preset.copy(resolution = StreamQuality.step(StreamQuality.QUICK_RESOLUTIONS, preset.resolution, by))
         StreamField.FPS -> preset.copy(fps = StreamQuality.step(StreamQuality.FRAME_RATES, preset.fps, by))
         StreamField.BITRATE -> preset.copy(bitrateMbps = StreamQuality.step(StreamQuality.bitrateChoices(settings.streamCustomBitrate), preset.bitrateMbps, by))
     }

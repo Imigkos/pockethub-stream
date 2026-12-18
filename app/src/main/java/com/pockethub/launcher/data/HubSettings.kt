@@ -219,6 +219,12 @@ object StreamQuality {
     }
     fun codecLabel(value: String) = when (value) { "neverh265" -> "H.264"; "forceh265" -> "HEVC"; "forceav1" -> "AV1"; else -> "Auto" }
     /** The Resolution row's choices: the presets, then the saved custom size if there is one. */
+    /** A game page's resolution choices. */
+    val QUICK_RESOLUTIONS = listOf("1280x720", "1920x1080", "2560x1440", NATIVE)
+    /** A game page's bitrate slider range, in steps of [SLIDER_STEP]. */
+    const val SLIDER_MIN = 5
+    const val SLIDER_MAX = 150
+    const val SLIDER_STEP = 5
     fun resolutionChoices(custom: String) = if (custom.isEmpty()) RESOLUTIONS else RESOLUTIONS + custom
     /** The Bitrate row's choices: the presets, then the saved custom bitrate if there is one. */
     fun bitrateChoices(custom: Int) = if (custom == 0 || custom in BITRATES) BITRATES else BITRATES + custom

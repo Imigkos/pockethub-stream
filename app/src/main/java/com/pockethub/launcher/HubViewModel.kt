@@ -34,6 +34,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
 import com.pockethub.launcher.data.PcLibraryStore
 import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.StreamField
@@ -95,7 +96,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -150,6 +153,14 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val route = ActiveRoute()
     /** The play location the PC was last found on, or null before the first check. */
     val resolvedLocation = route.location
+    private val mutablePresetRoute = MutableStateFlow<PlayLocation?>(null)
+    /**
+     * The route the stream presets follow: [resolvedLocation] without its jitter. Each check probes home with a 1 s
+     * timeout and clears the route while it runs, so the raw value flips Home/Remote/null and the game page's
+     * values jumped between the two presets. Home is a positive answer and wins at once; Remote must hold for
+     * [REMOTE_SETTLE_MS] first, and a cleared route keeps the last one.
+     */
+    val presetRoute = mutablePresetRoute.asStateFlow()
     val wake = WakeCoordinator(viewModelScope)
     private val pcAppAccess = PcAppAccess(vault, notices)
     /** The PC's name while paired with the PocketHub PC app, else null. */
@@ -280,6 +291,12 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         status.watch(settings, game.map { it?.hostUuid }, combine(foreground, statusShown) { visible, shown -> visible && shown }, authRevision, network)
         updates.watch(settings, foreground, network.map { it.online })
         artwork { mutableWallpaper.value = wallpaperStore.load() }
+        viewModelScope.launch {
+            route.location.filterNotNull().collectLatest { at ->
+                if (at == PlayLocation.REMOTE && mutablePresetRoute.value == PlayLocation.HOME) delay(REMOTE_SETTLE_MS)
+                mutablePresetRoute.value = at
+            }
+        }
         viewModelScope.launch { settings.map { it.theme }.distinctUntilChanged().collect { theme -> artwork { loadThemeArt(theme) } } }
         viewModelScope.launch(Dispatchers.IO) { runCatching { apkUpdates.dueNotes() }.getOrNull()?.let { mutableWhatsNew.value = it } }
     }
@@ -331,8 +348,13 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun currentStream(config: HubSettings, found: PlayLocation?): StreamPreset = config.preset(config.presetLocation(found))
     /** Quick settings on a game's page: the same Settings values, stepped in place for every game. */
     fun stepStream(field: StreamField, by: Int) = preferences { s ->
-        val location = s.presetLocation(route.location.value)
+        val location = s.presetLocation(presetRoute.value)
         s.withPreset(location, StreamProfiles.step(s.preset(location), field, by, s))
+    }
+    /** The bitrate picked on a game's page slider, kept in the preset in use. */
+    fun setStreamBitrate(mbps: Int) = preferences { s ->
+        val location = s.presetLocation(presetRoute.value)
+        s.withPreset(location, s.preset(location).copy(bitrateMbps = mbps.coerceIn(StreamQuality.SLIDER_MIN, StreamQuality.SLIDER_MAX)))
     }
     /** The A/B X/Y swap from a game's page: the same Settings row. */
     fun toggleFlip() = preferences { it.copy(streamFlipButtons = !it.streamFlipButtons) }
@@ -751,7 +773,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
         val found = route.location.value ?: profile.location
-        val preset = currentStream(config, found)
+        val preset = currentStream(config, presetRoute.value ?: found)
         BuiltInStream.applyQuality(app, config, preset, config.streamFlipButtons)
         // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
         val shownTitle = card?.title ?: entry.title
@@ -776,5 +798,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (config.demo || config.updateUrl.isBlank() || !network.value.online) return
         val pending = File(getApplication<Application>().filesDir, Game.SESSION_STATS_FILE)
         viewModelScope.launch { catching { StreamStatsUploader.upload(pending, config.updateUrl, vault.updateToken()) } }
+    }
+    private companion object {
+        /** How long Remote must hold before the stream presets leave Home (two status checks). */
+        const val REMOTE_SETTLE_MS = 45_000L
     }
 }
