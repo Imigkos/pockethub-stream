@@ -334,9 +334,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun stepStream(field: StreamField, by: Int) = preferences { s ->
         s.withPreset(PlayLocation.HOME, StreamProfiles.step(s.preset(PlayLocation.HOME), field, by, s))
     }
-    /** The bitrate picked on a game's page slider, kept in the preset in use. */
+    /** The bitrate picked on a game's page slider; 0 is Auto. */
     fun setStreamBitrate(mbps: Int) = preferences { s ->
-        s.withPreset(PlayLocation.HOME, s.preset(PlayLocation.HOME).copy(bitrateMbps = mbps.coerceIn(StreamQuality.SLIDER_MIN, StreamQuality.SLIDER_MAX)))
+        s.withPreset(PlayLocation.HOME, s.preset(PlayLocation.HOME).copy(bitrateMbps = if (mbps == 0) 0 else mbps.coerceIn(StreamQuality.SLIDER_MIN, StreamQuality.SLIDER_MAX)))
     }
     /** The A/B X/Y swap from a game's page: the same Settings row. */
     fun toggleFlip() = preferences { it.copy(streamFlipButtons = !it.streamFlipButtons) }

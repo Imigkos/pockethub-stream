@@ -7,7 +7,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ## PocketHub Stream 0.29
 
 ### Added
-- **Bitrate slider.** On a game's page, A on Bitrate opens a slider from 5 to 150 Mbps in steps of 5.
+- **Bitrate slider.** On a game's page, A on Bitrate opens a slider from 5 to 150 Mbps in steps of 5, with an Auto bitrate check below it that locks the slider.
 
 ### Changed
 - **One set of stream settings.** The Home Wi-Fi and Remote presets and the Preset row are gone: the Stream rows in Settings are used at home and away, and a game's page changes those.
