@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.32
+
+### Added
+- **Stream settings from a running game.** While a game runs, the PC card on Home shows a gear next to Resume, Quit on PC and Force close. The gear (or Select) opens Settings > Stream with the cursor on the stream rows; B returns to Home to resume.
+
 ## PocketHub Stream 0.31
 
 ### Added
