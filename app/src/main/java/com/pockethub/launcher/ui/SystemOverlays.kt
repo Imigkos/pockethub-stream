@@ -33,6 +33,7 @@ import com.pockethub.launcher.platform.DeviceState
 import com.pockethub.launcher.platform.NotificationFeed
 import com.pockethub.launcher.platform.SystemControls
 import com.pockethub.launcher.platform.SystemSnapshot
+import com.pockethub.launcher.platform.WallpaperStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,7 +153,14 @@ internal class SystemOverlays(private val context: Context, private val onTile: 
             val pattern = android.text.format.DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEdMMMM")
             java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(now))
         }
-        Themed { LockScreen(time, date, battery, notes, ::icon, ::unlock) }
+        // The same picture Home shows: a game theme's downloaded picture, else the custom background for built-in themes.
+        val theme = look.value.theme
+        var art by remember { mutableStateOf<ImageBitmap?>(null) }
+        LaunchedEffect(theme) {
+            val store = WallpaperStore(context)
+            art = runCatching { if (theme in StoreThemes) store.loadTheme(theme.name) else store.load() }.getOrNull()
+        }
+        Themed { LockScreen(time, date, battery, notes, ::icon, ::unlock, art) }
     }
 
     /** One overlay window with its own lifecycle, so Compose runs in it outside an activity. */
