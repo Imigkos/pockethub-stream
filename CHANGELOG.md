@@ -4,6 +4,18 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.29
+
+### Added
+- **Bitrate slider.** On a game's page, A on Bitrate opens a slider from 5 to 150 Mbps in steps of 5, with an Auto bitrate check below it that locks the slider.
+
+### Changed
+- **One set of stream settings.** The Home Wi-Fi and Remote presets and the Preset row are gone: the Stream rows in Settings are used at home and away, and a game's page changes those.
+- **Fewer resolutions.** A game's page steps through 720p, 1080p, 1440p and Native only.
+
+### Fixed
+- **Stream values jumping.** Frame rate and bitrate on a game's page no longer flip while you browse (they switched between the Home and Remote presets on every connection check).
+
 ## PocketHub Stream 0.28
 
 ### Added

@@ -34,6 +34,7 @@ import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
 import com.pockethub.launcher.data.PcLibraryStore
 import com.pockethub.launcher.data.PlayLocation
+import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.SecretVault
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.StreamField
@@ -327,12 +328,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (!config.demo && !pcGame.desktop) { pcGames.played(pcGame); plays.start(com.pockethub.launcher.data.PlayLog.pcKey(pcGame.id)) }
         launcher.play(true, target, card)
     }
-    /** The stream values every game uses now: the preset for the route in use. */
-    fun currentStream(config: HubSettings, found: PlayLocation?): StreamPreset = config.preset(config.presetLocation(found))
+    /** The stream values every game uses, at home or away: one set, the Settings rows (the stream* fields). */
+    fun currentStream(config: HubSettings): StreamPreset = config.preset(PlayLocation.HOME)
     /** Quick settings on a game's page: the same Settings values, stepped in place for every game. */
     fun stepStream(field: StreamField, by: Int) = preferences { s ->
-        val location = s.presetLocation(route.location.value)
-        s.withPreset(location, StreamProfiles.step(s.preset(location), field, by, s))
+        s.withPreset(PlayLocation.HOME, StreamProfiles.step(s.preset(PlayLocation.HOME), field, by, s))
+    }
+    /** The bitrate picked on a game's page slider; 0 is Auto. */
+    fun setStreamBitrate(mbps: Int) = preferences { s ->
+        s.withPreset(PlayLocation.HOME, s.preset(PlayLocation.HOME).copy(bitrateMbps = if (mbps == 0) 0 else mbps.coerceIn(StreamQuality.SLIDER_MIN, StreamQuality.SLIDER_MAX)))
     }
     /** The A/B X/Y swap from a game's page: the same Settings row. */
     fun toggleFlip() = preferences { it.copy(streamFlipButtons = !it.streamFlipButtons) }
@@ -750,8 +754,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun openStream(profile: HubSettings, config: HubSettings, entry: ArtEntry, card: LaunchCard?, progress: (String) -> Unit): String {
         val app = getApplication<Application>()
         val target = BuiltInStream.Target(entry.appUuid, entry.appName ?: "Desktop")
-        val found = route.location.value ?: profile.location
-        val preset = currentStream(config, found)
+        val preset = currentStream(config)
         BuiltInStream.applyQuality(app, config, preset, config.streamFlipButtons)
         // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
         val shownTitle = card?.title ?: entry.title

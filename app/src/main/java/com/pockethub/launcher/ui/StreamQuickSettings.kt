@@ -17,16 +17,16 @@ import com.pockethub.launcher.data.StreamQuality
 /**
  * Quick stream settings beside Play on a game's page: resolution, frame rate, bitrate and SGSR upscaling (which locks
  * the resolution at 720p). They are the Settings values themselves (the preset for the route in use):
- * A steps one, and the change applies to every game. Below them, the A/B X/Y swap ([flip]), also the Settings row.
+ * A steps one ([onBitrate] opens the bitrate slider instead), and the change applies to every game. Below them, the A/B X/Y swap ([flip]), also the Settings row.
  */
 @Composable
-internal fun StreamQuickSettings(preset: StreamPreset, step: (StreamField) -> Unit,
+internal fun StreamQuickSettings(preset: StreamPreset, step: (StreamField) -> Unit, onBitrate: () -> Unit,
     modifier: Modifier = Modifier, flip: Boolean = false, toggleFlip: (() -> Unit)? = null) {
     Column(modifier.testTag("stream-quick-settings"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             QuickChip(preset.resolutionLabel(), "Resolution", "stream-quick-resolution", ConsoleIcons.Pc, enabled = !preset.upscale) { step(StreamField.RESOLUTION) }
             QuickChip(StreamQuality.fpsLabel(preset.fps), "Frame rate", "stream-quick-fps", ConsoleIcons.Bolt) { step(StreamField.FPS) }
-            QuickChip(StreamQuality.bitrateLabel(preset.bitrateMbps), "Bitrate", "stream-quick-bitrate", ConsoleIcons.Signal) { step(StreamField.BITRATE) }
+            QuickChip(StreamQuality.bitrateLabel(preset.bitrateMbps), "Bitrate", "stream-quick-bitrate", ConsoleIcons.Signal, onClick = onBitrate)
             QuickChip(if (preset.upscale) "Upscale on" else "Upscale off", "Upscale", "stream-quick-upscale", ConsoleIcons.Sliders) { step(StreamField.UPSCALE) }
         }
         if (toggleFlip != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

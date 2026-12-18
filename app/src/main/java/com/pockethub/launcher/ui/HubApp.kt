@@ -283,8 +283,11 @@ fun HubApp(model: HubViewModel) {
                                 val action = heroAction(status, config, route, wake.busy, game != null, device.vpnActive)
                                 PcGamesPane(pcLibrary, status, action, model::pcImage, model.pcArtwork::load, selectedPcGame, { selectedPcGame = it },
                                     model::playPcGame, { model.refreshPcLibrary() }, { model.tailscale(true) }, body, chrome = header, plays = playRecords) { pcGame ->
-                                    StreamQuickSettings(model.currentStream(config, route), { field -> model.stepStream(field, 1) },
+                                    val preset = model.currentStream(config)
+                                    var slider by remember { mutableStateOf(false) }
+                                    StreamQuickSettings(preset, { field -> model.stepStream(field, 1) }, { slider = true },
                                         flip = config.streamFlipButtons, toggleFlip = model::toggleFlip)
+                                    if (slider) BitrateSliderDialog(preset.bitrateMbps, { model.setStreamBitrate(it); slider = false }, { slider = false })
                                 }
                             }
                             Page.EMULATION -> pageStates.SaveableStateProvider("emulation") {
