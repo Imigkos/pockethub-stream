@@ -28,18 +28,23 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * PocketHub Stream: GPU upscaling of the decoded stream with Snapdragon Game Super Resolution (SGSR v1, BSD-3-Clause,
- * shader in assets/sgsr). The decoder renders into {@link #getInputSurface()}, a SurfaceTexture; every new frame is
- * copied to an RGBA texture at stream size, then drawn to the window at its own size with SGSR.
+ * PocketHub Stream: GPU upscaling of the decoded stream, with Snapdragon Game Super Resolution (SGSR v1, BSD-3-Clause,
+ * shader in assets/sgsr) or AMD FidelityFX Super Resolution 1 (EASU then RCAS sharpening, MIT, shaders in assets/fsr).
+ * The decoder renders into {@link #getInputSurface()}, a SurfaceTexture; every new frame is copied to an RGBA texture
+ * at stream size, then drawn to the window at its own size: SGSR in one pass, or FSR's EASU into a texture at the
+ * window's size and RCAS from there to the window.
  * <p>
  * Latency: frames are drawn as soon as they arrive, only the newest of any that queued up, and the window swaps
  * with interval 0, so Android keeps only the newest buffer for the next vsync (no extra queued frame).
  * <p>
  * Fallback: {@link #start} returns false when GL can't be set up (the caller then renders straight to the window);
- * if the SGSR shader fails to build or errors while drawing, a plain bilinear pass is used instead.
+ * if the chosen shaders fail to build or error while drawing, a plain bilinear pass is used instead.
  */
-public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
+public class StreamUpscaler implements SurfaceTexture.OnFrameAvailableListener {
     private static final int EGL_OPENGL_ES3_BIT = 0x40;
+
+    /** Which upscaler: the saved names PocketHub writes to {@code Game.PREF_UPSCALER}. */
+    public enum Mode { SGSR, FSR }
 
     private static final String COPY_VS =
             "#version 300 es\n" +
@@ -88,7 +93,11 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
 
     private final Context context;
     private final int inWidth, inHeight;
-    private final HandlerThread thread = new HandlerThread("SGSR upscaler", android.os.Process.THREAD_PRIORITY_DISPLAY);
+    private final Mode mode;
+    /** RCAS sharpness as FSR's linear amount (1 strongest, 0 none). */
+    private final float fsrSharpness;
+    private final int sharpnessSetting;
+    private final HandlerThread thread = new HandlerThread("Stream upscaler", android.os.Process.THREAD_PRIORITY_DISPLAY);
     private Handler handler;
 
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
@@ -97,24 +106,41 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
     private EGLSurface pbuffer = EGL14.EGL_NO_SURFACE;
 
     private int oesTexture, frameTexture, framebuffer, quadBuffer;
-    private int copyProgram, sgsrProgram, plainProgram;
+    private int copyProgram, sgsrProgram, plainProgram, easuProgram, rcasProgram;
     private int copyTexMatrix, copySampler, sgsrViewport, sgsrSampler, plainSampler;
+    private int easuSampler, easuOut, rcasSampler, rcasSharp;
+    /** FSR: EASU's output at the window's size, which RCAS reads; 0 until the first FSR frame. */
+    private int fsrTexture, fsrFramebuffer, fsrWidth, fsrHeight;
     private SurfaceTexture surfaceTexture;
     private Surface inputSurface;
     private final float[] texMatrix = new float[16];
 
     private final AtomicBoolean drawPosted = new AtomicBoolean();
     private final AtomicInteger pendingFrames = new AtomicInteger();
-    private volatile boolean useSgsr;
+    private volatile boolean useSgsr, useFsr;
     private int errorFrames;
     private volatile boolean released;
     private volatile int outWidth, outHeight;
     private volatile boolean windowGone;
 
-    public SgsrUpscaler(Context context, int streamWidth, int streamHeight) {
+    /**
+     * [sharpness] is the Settings value, 0 (none) to 10 (FSR's strongest, 0 stops), used by FSR only: each step
+     * below 10 is 0.2 stops less.
+     */
+    public StreamUpscaler(Context context, int streamWidth, int streamHeight, Mode mode, int sharpness) {
         this.context = context.getApplicationContext();
         this.inWidth = streamWidth;
         this.inHeight = streamHeight;
+        this.mode = mode;
+        this.sharpnessSetting = Math.max(0, Math.min(10, sharpness));
+        this.fsrSharpness = sharpnessSetting == 0 ? 0f : (float) Math.pow(2.0, -0.2 * (10 - sharpnessSetting));
+    }
+
+    /** The saved upscaler name, or null for off (or anything unknown). */
+    public static Mode parseMode(String name) {
+        if ("SGSR".equals(name)) return Mode.SGSR;
+        if ("FSR".equals(name)) return Mode.FSR;
+        return null;
     }
 
     /** Sets up GL on [window]; false (with everything released) when it can't, so the caller renders directly. */
@@ -128,14 +154,14 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
                 setUp(window);
                 ok[0] = true;
             } catch (Throwable t) {
-                LimeLog.warning("SGSR: setup failed, streaming without upscaling: " + t);
+                LimeLog.warning("Upscaler: setup failed, streaming without upscaling: " + t);
                 tearDown();
             }
             done.countDown();
         });
         try {
             if (!done.await(3, TimeUnit.SECONDS)) {
-                LimeLog.warning("SGSR: setup timed out, streaming without upscaling");
+                LimeLog.warning("Upscaler: setup timed out, streaming without upscaling");
                 release();
                 return false;
             }
@@ -148,10 +174,11 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
         return ok[0];
     }
 
-    /** A short line for the stats overlay, such as "SGSR 1280x720→1920x1080", or what it fell back to. */
+    /** A short line for the stats overlay, such as "FSR 1280x720→1920x1080 · sharpness 8", or what it fell back to. */
     public String status() {
         if (windowGone) return "Upscale: stopped";
         String size = inWidth + "x" + inHeight + (outWidth == 0 ? "" : "→" + outWidth + "x" + outHeight);
+        if (useFsr) return "FSR " + size + " · sharpness " + sharpnessSetting;
         return (useSgsr ? "SGSR " : "Upscale: bilinear fallback ") + size;
     }
 
@@ -249,25 +276,44 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
         copyTexMatrix = GLES30.glGetUniformLocation(copyProgram, "uTex");
         copySampler = GLES30.glGetUniformLocation(copyProgram, "uSrc");
         plainSampler = GLES30.glGetUniformLocation(plainProgram, "ps0");
-        try {
-            sgsrProgram = program(SGSR_VS, asset("sgsr/sgsr1_shader_mobile.frag"));
-        } catch (Throwable t) {
-            LimeLog.warning("SGSR: shader unavailable: " + t);
-            sgsrProgram = 0;
-        }
-        useSgsr = sgsrProgram != 0;
-        if (useSgsr) {
-            sgsrViewport = GLES30.glGetUniformLocation(sgsrProgram, "ViewportInfo");
-            sgsrSampler = GLES30.glGetUniformLocation(sgsrProgram, "ps0");
+        if (mode == Mode.FSR) {
+            try {
+                easuProgram = program(PLAIN_VS, asset("fsr/easu.frag"));
+                rcasProgram = program(PLAIN_VS, asset("fsr/rcas.frag"));
+            } catch (Throwable t) {
+                LimeLog.warning("FSR: shaders unavailable: " + t);
+            }
+            useFsr = easuProgram != 0 && rcasProgram != 0;
+            if (useFsr) {
+                easuSampler = GLES30.glGetUniformLocation(easuProgram, "uSrc");
+                easuOut = GLES30.glGetUniformLocation(easuProgram, "uOut");
+                rcasSampler = GLES30.glGetUniformLocation(rcasProgram, "uSrc");
+                rcasSharp = GLES30.glGetUniformLocation(rcasProgram, "uSharp");
+            } else {
+                LimeLog.warning("FSR: shaders did not build, using bilinear upscaling");
+            }
         } else {
-            LimeLog.warning("SGSR: shader did not build, using bilinear upscaling");
+            try {
+                sgsrProgram = program(SGSR_VS, asset("sgsr/sgsr1_shader_mobile.frag"));
+            } catch (Throwable t) {
+                LimeLog.warning("SGSR: shader unavailable: " + t);
+                sgsrProgram = 0;
+            }
+            useSgsr = sgsrProgram != 0;
+            if (useSgsr) {
+                sgsrViewport = GLES30.glGetUniformLocation(sgsrProgram, "ViewportInfo");
+                sgsrSampler = GLES30.glGetUniformLocation(sgsrProgram, "ps0");
+            } else {
+                LimeLog.warning("SGSR: shader did not build, using bilinear upscaling");
+            }
         }
 
         surfaceTexture = new SurfaceTexture(oesTexture);
         surfaceTexture.setDefaultBufferSize(inWidth, inHeight);
         surfaceTexture.setOnFrameAvailableListener(this, handler);
         inputSurface = new Surface(surfaceTexture);
-        LimeLog.info("SGSR: upscaling " + inWidth + "x" + inHeight + " to the window, GL " + version[0] + "." + version[1]);
+        LimeLog.info("Upscaler: " + (useFsr ? "FSR" : useSgsr ? "SGSR" : "bilinear") + " from " + inWidth + "x" + inHeight
+                + " to the window, EGL " + version[0] + "." + version[1]);
     }
 
     private static void setFilters(int target) {
@@ -301,40 +347,90 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
             GLES30.glUniformMatrix4fv(copyTexMatrix, 1, false, texMatrix, 0);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
 
-            // 2. SGSR (or bilinear) to the window at its own size.
+            // 2. SGSR, FSR (EASU, then RCAS) or bilinear to the window at its own size.
             int[] size = new int[2];
             EGL14.eglQuerySurface(display, windowSurface, EGL14.EGL_WIDTH, size, 0);
             EGL14.eglQuerySurface(display, windowSurface, EGL14.EGL_HEIGHT, size, 1);
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
-            GLES30.glViewport(0, 0, size[0], size[1]);
             outWidth = size[0];
             outHeight = size[1];
-            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTexture);
-            if (useSgsr) {
-                GLES30.glUseProgram(sgsrProgram);
-                GLES30.glUniform1i(sgsrSampler, 0);
-                GLES30.glUniform4f(sgsrViewport, 1f / inWidth, 1f / inHeight, inWidth, inHeight);
+            if (useFsr && fsrTarget(size[0], size[1])) {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fsrFramebuffer);
+                GLES30.glViewport(0, 0, size[0], size[1]);
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTexture);
+                GLES30.glUseProgram(easuProgram);
+                GLES30.glUniform1i(easuSampler, 0);
+                GLES30.glUniform2f(easuOut, size[0], size[1]);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fsrTexture);
+                GLES30.glUseProgram(rcasProgram);
+                GLES30.glUniform1i(rcasSampler, 0);
+                GLES30.glUniform1f(rcasSharp, fsrSharpness);
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
             } else {
-                GLES30.glUseProgram(plainProgram);
-                GLES30.glUniform1i(plainSampler, 0);
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+                GLES30.glViewport(0, 0, size[0], size[1]);
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, frameTexture);
+                if (useSgsr) {
+                    GLES30.glUseProgram(sgsrProgram);
+                    GLES30.glUniform1i(sgsrSampler, 0);
+                    GLES30.glUniform4f(sgsrViewport, 1f / inWidth, 1f / inHeight, inWidth, inHeight);
+                } else {
+                    GLES30.glUseProgram(plainProgram);
+                    GLES30.glUniform1i(plainSampler, 0);
+                }
+                GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
             }
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4);
 
             int error = GLES30.glGetError();
-            if (error != GLES30.GL_NO_ERROR && useSgsr && ++errorFrames >= 3) {
-                LimeLog.warning("SGSR: GL error " + error + " while upscaling, using bilinear upscaling");
+            if (error != GLES30.GL_NO_ERROR && (useSgsr || useFsr) && ++errorFrames >= 3) {
+                LimeLog.warning("Upscaler: GL error " + error + " while upscaling, using bilinear upscaling");
                 useSgsr = false;
+                useFsr = false;
             }
             if (!EGL14.eglSwapBuffers(display, windowSurface)) {
-                LimeLog.warning("SGSR: swap failed (" + EGL14.eglGetError() + "), the window is gone");
+                LimeLog.warning("Upscaler: swap failed (" + EGL14.eglGetError() + "), the window is gone");
                 EGL14.eglMakeCurrent(display, pbuffer, pbuffer, eglContext);
                 EGL14.eglDestroySurface(display, windowSurface);
                 windowSurface = EGL14.EGL_NO_SURFACE;
                 windowGone = true;
             }
         } catch (Throwable t) {
-            LimeLog.warning("SGSR: frame failed: " + t);
+            LimeLog.warning("Upscaler: frame failed: " + t);
         }
+    }
+
+    /** FSR's intermediate texture at [w]x[h], made or remade when the window's size changes; false if it can't be. */
+    private boolean fsrTarget(int w, int h) {
+        if (fsrTexture != 0 && w == fsrWidth && h == fsrHeight) return true;
+        deleteFsrTarget();
+        int[] ids = new int[1];
+        GLES30.glGenTextures(1, ids, 0);
+        fsrTexture = ids[0];
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, fsrTexture);
+        GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, w, h);
+        setFilters(GLES30.GL_TEXTURE_2D);
+        GLES30.glGenFramebuffers(1, ids, 0);
+        fsrFramebuffer = ids[0];
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fsrFramebuffer);
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, fsrTexture, 0);
+        boolean ok = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE;
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0);
+        if (!ok) {
+            LimeLog.warning("FSR: no " + w + "x" + h + " target, using bilinear upscaling");
+            deleteFsrTarget();
+            useFsr = false;
+            return false;
+        }
+        fsrWidth = w;
+        fsrHeight = h;
+        return true;
+    }
+
+    private void deleteFsrTarget() {
+        if (fsrFramebuffer != 0) GLES30.glDeleteFramebuffers(1, new int[] { fsrFramebuffer }, 0);
+        if (fsrTexture != 0) GLES30.glDeleteTextures(1, new int[] { fsrTexture }, 0);
+        fsrFramebuffer = fsrTexture = fsrWidth = fsrHeight = 0;
     }
 
     private void tearDown() {
@@ -347,7 +443,8 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
                     GLES30.glDeleteTextures(2, new int[] { oesTexture, frameTexture }, 0);
                     GLES30.glDeleteFramebuffers(1, new int[] { framebuffer }, 0);
                     GLES30.glDeleteBuffers(1, new int[] { quadBuffer }, 0);
-                    for (int p : new int[] { copyProgram, sgsrProgram, plainProgram }) if (p != 0) GLES30.glDeleteProgram(p);
+                    deleteFsrTarget();
+                    for (int p : new int[] { copyProgram, sgsrProgram, plainProgram, easuProgram, rcasProgram }) if (p != 0) GLES30.glDeleteProgram(p);
                 }
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
                 EGL14.eglDestroyContext(display, eglContext);
@@ -382,7 +479,7 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
         int[] status = new int[1];
         GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0);
         if (status[0] == 0) {
-            LimeLog.warning("SGSR: link failed: " + GLES30.glGetProgramInfoLog(p));
+            LimeLog.warning("Upscaler: link failed: " + GLES30.glGetProgramInfoLog(p));
             GLES30.glDeleteProgram(p);
             return 0;
         }
@@ -396,7 +493,7 @@ public class SgsrUpscaler implements SurfaceTexture.OnFrameAvailableListener {
         int[] status = new int[1];
         GLES30.glGetShaderiv(s, GLES30.GL_COMPILE_STATUS, status, 0);
         if (status[0] == 0) {
-            LimeLog.warning("SGSR: compile failed: " + GLES30.glGetShaderInfoLog(s));
+            LimeLog.warning("Upscaler: compile failed: " + GLES30.glGetShaderInfoLog(s));
             GLES30.glDeleteShader(s);
             return 0;
         }

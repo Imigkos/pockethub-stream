@@ -3,21 +3,43 @@ package com.pockethub.launcher.data
 import org.json.JSONObject
 
 /**
- * The stream values that change with the network or the game: resolution, frame rate, bitrate and [upscale].
- * With [upscale] on the PC streams at [UPSCALE_RESOLUTION] and the handheld upscales it with SGSR; the chosen
- * [resolution] is kept for when it is turned off again.
+ * The stream values that change with the network or the game: resolution, frame rate, bitrate and [upscaler].
+ * With an upscaler on, the PC streams at [UPSCALE_RESOLUTION] and the handheld upscales it with SGSR or FSR 1; the
+ * chosen [resolution] is kept for when it is turned off again.
  */
-data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int, val upscale: Boolean = false) {
+data class StreamPreset(val resolution: String, val fps: Int, val bitrateMbps: Int, val upscaler: Upscaler = Upscaler.OFF) {
+    /** Any upscaler is on. */
+    val upscale: Boolean get() = upscaler != Upscaler.OFF
     fun valid() = StreamQuality.validResolution(resolution) && fps in StreamQuality.FRAME_RATES && StreamQuality.validBitrate(bitrateMbps)
     /** The resolution the PC streams at: 720p while upscaling. */
     fun streamResolution() = if (upscale) UPSCALE_RESOLUTION else resolution
     /** Short words for a chip or a line, such as "720p · 60 fps · 10 Mbps". */
     fun label() = listOf(resolutionLabel(), StreamQuality.fpsLabel(fps), StreamQuality.bitrateLabel(bitrateMbps)).joinToString(" · ")
-    fun resolutionLabel() = if (upscale) "720p · Upscaled" else StreamQuality.resolutionLabel(resolution)
+    fun resolutionLabel() = if (upscale) "720p · ${upscaler.label}" else StreamQuality.resolutionLabel(resolution)
     companion object {
         /** Upscaling streams at this size, so Apollo's virtual display renders at 720p on the PC too. */
         const val UPSCALE_RESOLUTION = "1280x720"
     }
+}
+
+/** How the handheld upscales a 720p stream to its screen: off, Snapdragon GSR 1, or AMD FSR 1 (EASU + RCAS). */
+enum class Upscaler(val label: String) {
+    OFF("Off"), SGSR("SGSR"), FSR("FSR");
+    companion object {
+        /** A saved value: a name, or true / false from before FSR (true was SGSR). */
+        fun parse(value: Any?): Upscaler = when (value) {
+            true -> SGSR
+            is String -> entries.firstOrNull { it.name == value } ?: if (value == "true") SGSR else OFF
+            else -> OFF
+        }
+    }
+}
+
+/** RCAS sharpness for FSR, 0 (none) to 10 (strongest). */
+object Sharpness {
+    const val MIN = 0
+    const val MAX = 10
+    const val DEFAULT = 8
 }
 
 /** Which preset a stream uses: the one for the network the PC was found on, or always one of them. */
@@ -43,7 +65,7 @@ object StreamProfiles {
         val json = JSONObject(raw)
         json.keys().asSequence().mapNotNull { key ->
             val o = json.optJSONObject(key) ?: return@mapNotNull null
-            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1), o.optBoolean("u", false)).takeIf { it.valid() }?.let { key to it }
+            StreamPreset(o.optString("r"), o.optInt("f", -1), o.optInt("b", -1), Upscaler.parse(o.opt("u"))).takeIf { it.valid() }?.let { key to it }
         }.toMap()
     }.getOrDefault(emptyMap())
 
@@ -60,13 +82,13 @@ object StreamProfiles {
     }.getOrDefault(emptyMap())
 
     fun encode(profiles: Map<String, StreamPreset>, flips: Map<String, Boolean> = emptyMap()): String = JSONObject().apply {
-        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps).apply { if (p.upscale) put("u", true) }) }
+        profiles.entries.toList().takeLast(MAX).forEach { (key, p) -> put(key, JSONObject().put("r", p.resolution).put("f", p.fps).put("b", p.bitrateMbps).apply { if (p.upscale) put("u", p.upscaler.name) }) }
         flips.entries.toList().takeLast(MAX).forEach { (key, on) -> put(key, JSONObject().put("x", on)) }
     }.toString()
 
-    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows; resolution is locked while upscaling. */
+    /** [preset] with [field] stepped by [by] through the same choices as the Settings rows (Upscale: Off, SGSR, FSR); resolution is locked while upscaling. */
     fun step(preset: StreamPreset, field: StreamField, by: Int, settings: HubSettings): StreamPreset = when (field) {
-        StreamField.UPSCALE -> preset.copy(upscale = !preset.upscale)
+        StreamField.UPSCALE -> preset.copy(upscaler = StreamQuality.step(Upscaler.entries, preset.upscaler, by))
         StreamField.RESOLUTION -> if (preset.upscale) preset else preset.copy(resolution = StreamQuality.step(StreamQuality.QUICK_RESOLUTIONS, preset.resolution, by))
         StreamField.FPS -> preset.copy(fps = StreamQuality.step(StreamQuality.FRAME_RATES, preset.fps, by))
         StreamField.BITRATE -> preset.copy(bitrateMbps = StreamQuality.step(StreamQuality.bitrateChoices(settings.streamCustomBitrate), preset.bitrateMbps, by))

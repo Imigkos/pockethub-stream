@@ -386,10 +386,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
     /** PocketHub Stream: the controller button (an Android key code, 0 for none) that opens the quick menu. */
     public static final String PREF_MENU_KEY = "pockethub_menu_key";
-    /** PocketHub: upscale the (720p) stream to the window with SGSR on the GPU. */
-    public static final String PREF_UPSCALE = "pockethub_upscale";
+    /** PocketHub: upscale the (720p) stream to the window on the GPU: "SGSR", "FSR", or "OFF". */
+    public static final String PREF_UPSCALER = "pockethub_upscaler";
+    /** PocketHub: FSR's RCAS sharpness, 0 (none) to 10. */
+    public static final String PREF_SHARPNESS = "pockethub_sharpness";
     private boolean upscaleRequested;
-    private volatile com.limelight.binding.video.SgsrUpscaler upscaler;
+    private com.limelight.binding.video.StreamUpscaler.Mode upscaleMode;
+    private int upscaleSharpness;
+    private volatile com.limelight.binding.video.StreamUpscaler upscaler;
     private int menuKeyCode;
     public volatile String connectionStage;
 
@@ -506,7 +510,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         clipboardManager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
 
         menuKeyCode = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(PREF_MENU_KEY, 0);
-        upscaleRequested = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getBoolean(PREF_UPSCALE, false);
+        SharedPreferences pocketPrefs = android.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        upscaleMode = com.limelight.binding.video.StreamUpscaler.parseMode(pocketPrefs.getString(PREF_UPSCALER, "OFF"));
+        upscaleSharpness = pocketPrefs.getInt(PREF_SHARPNESS, 8);
+        upscaleRequested = upscaleMode != null;
 
 
 
@@ -1011,8 +1018,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 // Der Decoder erhält die jeweils aktive Oberfläche vom Container
                 Surface target = streamContainer.getSurface();
                 if (upscaleRequested) {
-                    // SGSR: the decoder renders into the upscaler, which draws to the window; direct if GL can't start.
-                    com.limelight.binding.video.SgsrUpscaler u = new com.limelight.binding.video.SgsrUpscaler(Game.this, displayWidth, displayHeight);
+                    // SGSR or FSR: the decoder renders into the upscaler, which draws to the window; direct if GL can't start.
+                    com.limelight.binding.video.StreamUpscaler u = new com.limelight.binding.video.StreamUpscaler(Game.this, displayWidth, displayHeight,
+                            upscaleMode, upscaleSharpness);
                     if (u.start(target)) {
                         upscaler = u;
                         target = u.getInputSurface();
@@ -3640,7 +3648,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             new Thread() {
                 public void run() {
                     conn.stop();
-                    com.limelight.binding.video.SgsrUpscaler u = upscaler;
+                    com.limelight.binding.video.StreamUpscaler u = upscaler;
                     if (u != null) u.release();
                     if (httpConn != null && quitOnStop) {
                         try {

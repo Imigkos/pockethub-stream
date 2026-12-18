@@ -67,16 +67,32 @@ class StreamPresetsTest {
     @Test fun upscaleLocksTheStreamAt720pAndIsKept() {
         val s = HubSettings()
         val p = StreamProfiles.step(StreamPreset("native", 120, 40), StreamField.UPSCALE, 1, s)
+        assertEquals(Upscaler.SGSR, p.upscaler)
         assertTrue(p.upscale)
         assertEquals("1280x720", p.streamResolution())
         assertEquals(p, StreamProfiles.step(p, StreamField.RESOLUTION, 1, s))
         assertEquals(144, StreamProfiles.step(p, StreamField.FPS, 1, s).fps)
-        assertEquals("720p · Upscaled · 120 fps · 40 Mbps", p.label())
-        assertEquals("native", StreamProfiles.step(p, StreamField.UPSCALE, 1, s).streamResolution())
+        assertEquals("720p · SGSR · 120 fps · 40 Mbps", p.label())
+        val fsr = StreamProfiles.step(p, StreamField.UPSCALE, 1, s)
+        assertEquals(Upscaler.FSR, fsr.upscaler)
+        assertEquals("1280x720", fsr.streamResolution())
+        assertEquals("native", StreamProfiles.step(fsr, StreamField.UPSCALE, 1, s).streamResolution())
         val key = StreamProfiles.key(PlayLocation.HOME, "game")
         assertEquals(mapOf(key to p), StreamProfiles.decode(StreamProfiles.encode(mapOf(key to p))))
-        val saved = HubSettings.fromJson(s.withPreset(PlayLocation.REMOTE, s.preset(PlayLocation.REMOTE).copy(upscale = true)).copy(streamUpscale = true).json().toString())
-        assertTrue(saved.preset(PlayLocation.HOME).upscale && saved.preset(PlayLocation.REMOTE).upscale)
-        assertTrue(!HubSettings().streamUpscale && !HubSettings().remoteUpscale)
+        assertEquals(mapOf(key to fsr), StreamProfiles.decode(StreamProfiles.encode(mapOf(key to fsr))))
+        val saved = HubSettings.fromJson(s.withPreset(PlayLocation.REMOTE, s.preset(PlayLocation.REMOTE).copy(upscaler = Upscaler.SGSR))
+            .copy(streamUpscaler = Upscaler.FSR, streamSharpness = 3).json().toString())
+        assertEquals(Upscaler.FSR, saved.preset(PlayLocation.HOME).upscaler)
+        assertEquals(Upscaler.SGSR, saved.preset(PlayLocation.REMOTE).upscaler)
+        assertEquals(3, saved.streamSharpness)
+        assertEquals(Upscaler.OFF, HubSettings().streamUpscaler)
+        assertEquals(Sharpness.DEFAULT, HubSettings().streamSharpness)
+    }
+
+    @Test fun upscaleSavedBeforeFsrReadsAsSgsr() {
+        val old = HubSettings.fromJson("""{"streamUpscale":true,"remoteUpscale":false,"remoteResolution":"1280x720","remoteFps":60,"remoteBitrateMbps":10}""")
+        assertEquals(Upscaler.SGSR, old.streamUpscaler)
+        assertEquals(Upscaler.OFF, old.remoteUpscaler)
+        assertEquals(Upscaler.SGSR, StreamProfiles.decode("""{"HOME|game":{"r":"native","f":60,"b":20,"u":true}}""").values.single().upscaler)
     }
 }

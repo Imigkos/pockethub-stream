@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.30
+
+### Added
+- **FSR upscaling.** Upscale is now Off, SGSR or FSR, in Settings > Stream and on a game's Upscale chip. FSR is AMD FidelityFX Super Resolution 1: an edge-aware upscale, then sharpening. With FSR chosen, a Sharpness row appears (0 to 10, default 8; A opens a slider, ◀▶ steps it). Stream stats show "FSR 1280x720→1920x1080 · sharpness 8". An Upscale that was On before is SGSR.
+
 ## PocketHub Stream 0.29
 
 ### Added

@@ -58,9 +58,11 @@ data class HubSettings(
     val remoteResolution: String = "1280x720",
     val remoteFps: Int = StreamQuality.DEFAULT_FPS,
     val remoteBitrateMbps: Int = 10,
-    /** SGSR upscaling per preset: streams at 720p and upscales on the handheld. */
-    val streamUpscale: Boolean = false,
-    val remoteUpscale: Boolean = false,
+    /** Upscaling per preset (Off, SGSR or FSR 1): streams at 720p and upscales on the handheld. */
+    val streamUpscaler: Upscaler = Upscaler.OFF,
+    val remoteUpscaler: Upscaler = Upscaler.OFF,
+    /** FSR's RCAS sharpness, [Sharpness.MIN] (none) to [Sharpness.MAX]. */
+    val streamSharpness: Int = Sharpness.DEFAULT,
     /** Auto uses the preset for the network the PC was found on. */
     val streamPresetMode: StreamPresetMode = StreamPresetMode.AUTO,
     /** The held buttons that open PocketHub's quick panel over any app (needs PocketHub controls in Accessibility). */
@@ -78,11 +80,11 @@ data class HubSettings(
     val uiSoundVolume: Int = 70,
 ) {
     fun preset(target: PlayLocation): StreamPreset =
-        if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps, streamUpscale)
-        else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps, remoteUpscale)
+        if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps, streamUpscaler)
+        else StreamPreset(remoteResolution, remoteFps, remoteBitrateMbps, remoteUpscaler)
     fun withPreset(target: PlayLocation, p: StreamPreset): HubSettings =
-        if (target == PlayLocation.HOME) copy(streamResolution = p.resolution, streamFps = p.fps, streamBitrateMbps = p.bitrateMbps, streamUpscale = p.upscale)
-        else copy(remoteResolution = p.resolution, remoteFps = p.fps, remoteBitrateMbps = p.bitrateMbps, remoteUpscale = p.upscale)
+        if (target == PlayLocation.HOME) copy(streamResolution = p.resolution, streamFps = p.fps, streamBitrateMbps = p.bitrateMbps, streamUpscaler = p.upscaler)
+        else copy(remoteResolution = p.resolution, remoteFps = p.fps, remoteBitrateMbps = p.bitrateMbps, remoteUpscaler = p.upscaler)
     /** The preset a stream uses now, given the route the PC was last found on ([found], null before any check). */
     fun presetLocation(found: PlayLocation?): PlayLocation = when (streamPresetMode) {
         StreamPresetMode.AUTO -> found ?: location
@@ -122,7 +124,7 @@ data class HubSettings(
         put("streamStats", streamStats)
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
-        put("streamUpscale", streamUpscale); put("remoteUpscale", remoteUpscale)
+        put("streamUpscaler", streamUpscaler.name); put("remoteUpscaler", remoteUpscaler.name); put("streamSharpness", streamSharpness)
         put("streamPresetMode", streamPresetMode.name)
         put("startupPage", startupPage.name)
         put("pcAppPort", pcAppPort); put("pcStartFirst", pcStartFirst)
@@ -152,7 +154,9 @@ data class HubSettings(
                 streamMenuKey = j.optInt("streamMenuKey", 0).coerceIn(0, 1_000),
                 streamCustomResolution = j.optString("streamCustomResolution").takeIf { it.isNotEmpty() && it != StreamQuality.NATIVE && StreamQuality.validResolution(it) } ?: "",
                 streamCustomBitrate = j.optInt("streamCustomBitrate", 0).takeIf { it in 1..500 } ?: 0,
-                streamUpscale = j.optBoolean("streamUpscale", false))
+                // Saved before FSR: streamUpscale was On / Off, and On meant SGSR.
+                streamUpscaler = Upscaler.parse(j.opt("streamUpscaler") ?: j.opt("streamUpscale")),
+                streamSharpness = j.optInt("streamSharpness", Sharpness.DEFAULT).coerceIn(Sharpness.MIN, Sharpness.MAX))
                 .let { s ->
                     // Settings saved before the custom choice was kept: the active custom value becomes the saved one.
                     s.copy(streamCustomResolution = s.streamCustomResolution.ifEmpty { s.streamResolution.takeIf { it !in StreamQuality.RESOLUTIONS }.orEmpty() },
@@ -161,7 +165,7 @@ data class HubSettings(
                 .let { s ->
                     // Settings saved before presets: the Remote preset starts as the values in use, so nothing changes until it's edited.
                     val remote = if (!j.has("remoteResolution")) s.preset(PlayLocation.HOME)
-                        else StreamPreset(j.optString("remoteResolution"), j.optInt("remoteFps", -1), j.optInt("remoteBitrateMbps", -1), j.optBoolean("remoteUpscale", false))
+                        else StreamPreset(j.optString("remoteResolution"), j.optInt("remoteFps", -1), j.optInt("remoteBitrateMbps", -1), Upscaler.parse(j.opt("remoteUpscaler") ?: j.opt("remoteUpscale")))
                     s.withPreset(PlayLocation.REMOTE, if (remote.valid()) remote else HubSettings().preset(PlayLocation.REMOTE)).copy(
                         streamPresetMode = runCatching { StreamPresetMode.valueOf(j.optString("streamPresetMode", "AUTO")) }.getOrDefault(StreamPresetMode.AUTO))
                 }
