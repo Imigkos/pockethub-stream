@@ -7,6 +7,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 ## PocketHub Stream 0.32
 
 ### Added
+- **Type a bitrate.** The game page's bitrate slider has a Type a bitrate row below it for any value from 1 to 500 Mbps, such as 2 or 3 on a weak connection.
 - **Stream settings from a running game.** While a game runs, the PC card on Home shows a gear next to Resume, Quit on PC and Force close. The gear (or Select) opens Settings > Stream with the cursor on the stream rows; B returns to Home to resume.
 
 ## PocketHub Stream 0.31

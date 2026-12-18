@@ -57,6 +57,10 @@ internal fun BitrateSliderDialog(current: Int, onDone: (Int) -> Unit, onDismiss:
                 style = Console.type.caption, color = p.muted)
             ToggleSetting("Auto bitrate", "Locks the slider and lets PocketHub choose.", auto, Modifier.focusRequester(autoFocus).testTag("bitrate-auto"),
                 icon = ConsoleIcons.Signal) { on -> auto = on }
+            // Any bitrate from 1 to 500 Mbps, such as 2 or 3 on a weak connection: saved as soon as it's typed.
+            TextSetting("Type a bitrate", if (auto) "" else value.toString(),
+                { text -> runCatching { StreamQuality.parseBitrate(text) }.onSuccess { onDone(it) } },
+                Modifier.testTag("bitrate-type"), hint = "1 to 500 Mbps, such as 3", icon = ConsoleIcons.Signal)
         }
     }, confirmButton = { DialogButton(onClick = { onDone(if (auto) 0 else value) }) { Text("Done") } },
         dismissButton = { DialogButton(onClick = onDismiss) { Text("Cancel") } })
