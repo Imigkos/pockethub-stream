@@ -279,7 +279,7 @@ private fun RecentCard(app: InstalledApp, used: String, open: () -> Unit, close:
  */
 @Composable
 internal fun LockScreen(time: String, date: String, battery: BatteryDetail, notifications: List<PocketNotification>, icon: (String) -> ImageBitmap?,
-    onUnlock: () -> Unit) {
+    onUnlock: () -> Unit, art: ImageBitmap? = null) {
     val p = Console.palette
     val reduced = Console.reducedMotion
     val pulse = if (reduced) 1f else rememberInfiniteTransition(label = "lock").animateFloat(0.55f, 1f,
@@ -291,7 +291,8 @@ internal fun LockScreen(time: String, date: String, battery: BatteryDetail, noti
                 dragged += amount
             }
         }) {
-        if (p.backdrop != Backdrop.NONE) Canvas(Modifier.fillMaxSize()) { drawBackdrop(p) }
+        if (art != null) FadeInImage(art, null, Modifier.fillMaxSize())
+        else if (p.backdrop != Backdrop.NONE) Canvas(Modifier.fillMaxSize()) { drawBackdrop(p) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(p.background.copy(alpha = 0.55f), p.background.copy(alpha = 0.2f),
             p.background.copy(alpha = 0.9f)))))
         Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 32.dp).graphicsLayer { translationY = dragged.coerceAtMost(0f) / 3 },
