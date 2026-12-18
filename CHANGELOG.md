@@ -15,6 +15,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ### Fixed
 - **Theme picture after reopening.** A game theme's picture no longer drops to the drawn backdrop when PocketHub comes back from the background.
+- **Quieter game page.** The "Stream · Home Wi-Fi / Remote" line above a game's stream settings is gone.
 - **Lock screen picture.** The lock screen shows the theme's picture (or your custom background) instead of the drawn backdrop.
 - **HEVC fallback.** A failed HEVC stream now switches to H.264 only for streams in the next 15 minutes, and a normal stream clears it, instead of until the next update.
 
