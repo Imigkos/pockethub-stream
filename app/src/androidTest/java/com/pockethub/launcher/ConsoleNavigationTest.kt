@@ -272,6 +272,8 @@ class ConsoleNavigationTest {
             check(intent.getStringExtra("IME") == "test.keyboard/.Keyboard")
             check(!intent.hasExtra("QUITFOCUS") && !intent.hasExtra("VULKAN_DRIVER"))
             check(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+            check(intent.flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK != 0)
+            check(com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator, fresh = false).flags and android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK == 0)
             check(!com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator.copy(configPath = null)).hasExtra("CONFIGFILE"))
             val custom = com.pockethub.launcher.platform.GbaLibrary.launchIntent(game, emulator.copy(configPath = "/storage/emulated/10/RetroArch/Custom.cfg"))
             check(custom.getStringExtra("CONFIGFILE") == "/storage/emulated/10/RetroArch/Custom.cfg")

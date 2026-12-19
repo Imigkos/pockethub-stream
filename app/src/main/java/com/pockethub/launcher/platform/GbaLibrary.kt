@@ -33,10 +33,16 @@ class GbaLibrary(private val context: Context) {
     companion object {
         const val PREFERENCES = "gba-library"
         const val ROOT_KEY = "rootTree"
+        private const val LAST_LAUNCH = "lastLaunch"
         const val RETRO_ACTIVITY = "com.retroarch.browser.retroactivity.RetroActivityFuture"
         private val PACKAGES = RetroArchPaths.packages
         private const val PROVIDER = "com.android.externalstorage.documents"
-        internal fun launchIntent(game: GbaGame, emulator: GbaEmulator, inputMethod: String = ""): Intent {
+        /**
+         * [fresh] starts RetroArch in a new task, closing a copy that is still open. Handing a new game to a
+         * running RetroArch makes it restart itself and exit in the same moment, which can leave a black, frozen screen.
+         * Only the game RetroArch already runs is resumed in place.
+         */
+        internal fun launchIntent(game: GbaGame, emulator: GbaEmulator, inputMethod: String = "", fresh: Boolean = true): Intent {
             require(emulator.packageName in PACKAGES)
             val external = RetroArchPaths.external(emulator.storageDir, emulator.packageName)
             return Intent(Intent.ACTION_MAIN).setComponent(ComponentName(emulator.packageName, RETRO_ACTIVITY))
@@ -48,7 +54,7 @@ class GbaLibrary(private val context: Context) {
                     if (emulator.apkPath.isNotBlank()) putExtra("APK", emulator.apkPath)
                     if (inputMethod.isNotBlank()) putExtra("IME", inputMethod)
                 }
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or (if (fresh) Intent.FLAG_ACTIVITY_CLEAR_TASK else 0))
         }
     }
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -170,9 +176,8 @@ class GbaLibrary(private val context: Context) {
         require(ConsoleLibrary.validCore(core)) { "Use a RetroArch core name with letters, digits and underscores." }
         preferences.edit().putString("core:${ConsoleLibrary.slug(platform)}", core).apply()
     }
-    @Suppress("DEPRECATION")
-    fun configuration(packageName: String): String = preferences.getString("config:$packageName",
-        RetroArchPaths.configuration(Environment.getExternalStorageDirectory().absolutePath, packageName)).orEmpty()
+    /** Empty (Automatic) unless chosen: RetroArch then finds its own config, as when it is opened directly. */
+    fun configuration(packageName: String): String = preferences.getString("config:$packageName", "").orEmpty()
     fun chooseConfiguration(packageName: String, path: String?) {
         require(packageName in PACKAGES)
         require(path == null || RetroArchPaths.validConfiguration(path)) { "Use an absolute .cfg file path from RetroArch." }
@@ -197,12 +202,20 @@ class GbaLibrary(private val context: Context) {
         val core = core(game.platformSlug)
         check(core.isNotBlank()) { "Choose an emulator core for ${ConsoleLibrary.name(game.platformSlug)} in Settings > Emulation." }
         val inputMethod = android.provider.Settings.Secure.getString(resolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
-        context.startActivity(launchIntent(game, emulator.copy(corePath = emulator.corePath.substringBeforeLast('/') + "/${core}_libretro_android.so"), inputMethod))
+        val target = emulator.copy(corePath = emulator.corePath.substringBeforeLast('/') + "/${core}_libretro_android.so")
+        val key = "${target.packageName}|${target.corePath}|${game.path}"
+        // Picking the game PocketHub last handed to RetroArch resumes it; anything else starts clean.
+        val fresh = preferences.getString(LAST_LAUNCH, null) != key
+        // A RetroArch left open in the background is closed first, so the game starts in a clean copy.
+        if (fresh) runCatching { context.getSystemService(android.app.ActivityManager::class.java)?.killBackgroundProcesses(target.packageName) }
+        preferences.edit().putString(LAST_LAUNCH, key).apply()
+        context.startActivity(launchIntent(game, target, inputMethod, fresh))
     }
 
     fun openEmulator(packageName: String) {
         require(packageName in PACKAGES)
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: error("Install RetroArch first.")
+        preferences.edit().remove(LAST_LAUNCH).apply()
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     suspend fun hash(game: GbaGame, algorithm: String): String = withContext(Dispatchers.IO) {
