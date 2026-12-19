@@ -26,15 +26,15 @@ internal fun RetroArchConfiguration(model: GbaViewModel) {
         var path by remember { mutableStateOf(configured.ifBlank { defaultPath }) }
         ConsoleAlertDialog(onDismissRequest = { editing = false }, title = { Text("RetroArch configuration") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Saved config uses this RetroArch installation's normal Android configuration. PocketHub does not change it. Save Current Configuration inside RetroArch after changing its video driver or directories.", style = Console.type.caption, color = Console.palette.muted)
+                Text("Automatic lets RetroArch use the same configuration as when you open it yourself. Saved config forces this installation's Android/data configuration. PocketHub does not change either file.", style = Console.type.caption, color = Console.palette.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Saved config", "Automatic", "Custom").forEach { label -> HubButton(label, { mode = label }, selected = mode == label) }
+                    listOf("Automatic", "Saved config", "Custom").forEach { label -> HubButton(label, { mode = label }, selected = mode == label) }
                 }
                 if (mode == "Custom") OutlinedTextField(path, { path = it.take(1024) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Existing .cfg file path") })
                 else Text(if (mode == "Saved config") defaultPath else "Let RetroArch choose its configuration.", style = Console.type.caption, color = Console.palette.muted)
             }
         }, confirmButton = { DialogButton(onClick = {
-            model.chooseConfiguration(when (mode) { "Automatic" -> ""; "Custom" -> path.trim(); else -> null }); editing = false
+            model.chooseConfiguration(when (mode) { "Automatic" -> null; "Custom" -> path.trim(); else -> defaultPath }); editing = false
         }, enabled = !state.busy && (mode != "Custom" || (path.isNotBlank() && RetroArchPaths.validConfiguration(path.trim())))) { Text("Save") } },
             dismissButton = { DialogButton(onClick = { editing = false }) { Text("Cancel") } })
     }
