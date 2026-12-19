@@ -374,6 +374,22 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun cancelConnectionCheck() = checks.cancel()
 
+    private val mutableSpeed = MutableStateFlow(com.pockethub.launcher.data.SpeedState())
+    /** The last connection speed test and the bitrate it suggests. */
+    val speed: kotlinx.coroutines.flow.StateFlow<com.pockethub.launcher.data.SpeedState> = mutableSpeed
+    private var speedJob: kotlinx.coroutines.Job? = null
+    fun runSpeedTest() {
+        if (mutableSpeed.value.busy) return
+        val config = settings.value
+        mutableSpeed.value = com.pockethub.launcher.data.SpeedState(busy = true)
+        speedJob = viewModelScope.launch {
+            mutableSpeed.value = catching { com.pockethub.launcher.data.ConnectionSpeed.measure(config.updateUrl, vault.updateToken()) }.fold(
+                { mbps -> com.pockethub.launcher.data.SpeedState(mbps = mbps, recommendedMbps = com.pockethub.launcher.data.ConnectionSpeed.recommend(mbps)) },
+                { com.pockethub.launcher.data.SpeedState(message = com.pockethub.core.Failures.describe(it, "Couldn't reach the home server")) })
+        }
+    }
+    fun cancelSpeedTest() { speedJob?.cancel(); if (mutableSpeed.value.busy) mutableSpeed.value = com.pockethub.launcher.data.SpeedState() }
+
     // Settings.
     fun preferences(change: (HubSettings) -> HubSettings) {
         // Appearance and device preferences apply at any time; only route changes wait for a running wake.

@@ -80,6 +80,8 @@ data class HubSettings(
     val pcStartFirst: Boolean = true,
     /** Interface sound volume in percent (10–100, steps of 10); [navigationSounds] turns them off. */
     val uiSoundVolume: Int = 70,
+    /** Bad connection mode: the stream lowers its bitrate on its own when frames keep getting lost, per network. */
+    val streamBadConnection: Boolean = false,
 ) {
     fun preset(target: PlayLocation): StreamPreset =
         if (target == PlayLocation.HOME) StreamPreset(streamResolution, streamFps, streamBitrateMbps, streamUpscaler, streamUpscaleSource)
@@ -123,7 +125,7 @@ data class HubSettings(
         put("navigationSounds", navigationSounds); put("uiSoundVolume", uiSoundVolume)
         put("streamResolution", streamResolution); put("streamFps", streamFps); put("streamBitrateMbps", streamBitrateMbps)
         put("streamCustomResolution", streamCustomResolution); put("streamCustomBitrate", streamCustomBitrate)
-        put("streamStats", streamStats)
+        put("streamStats", streamStats); put("streamBadConnection", streamBadConnection)
         put("streamCodec", streamCodec); put("streamHostAudio", streamHostAudio); put("streamFlipButtons", streamFlipButtons); put("streamMenuKey", streamMenuKey)
         put("remoteResolution", remoteResolution); put("remoteFps", remoteFps); put("remoteBitrateMbps", remoteBitrateMbps)
         put("streamUpscaler", streamUpscaler.name); put("remoteUpscaler", remoteUpscaler.name); put("streamSharpness", streamSharpness); put("streamUpscaleSource", streamUpscaleSource)
@@ -177,7 +179,8 @@ data class HubSettings(
                     lockScreen = j.optBoolean("lockScreen", true), replaceRecents = j.optBoolean("replaceRecents", true))
                 .copy(pcAppPort = j.optInt("pcAppPort", PocketHubPc.DEFAULT_PORT).takeIf { it in 1..65535 } ?: PocketHubPc.DEFAULT_PORT,
                     pcStartFirst = j.optBoolean("pcStartFirst", true))
-                .copy(uiSoundVolume = (j.optInt("uiSoundVolume", 70) / 10 * 10).coerceIn(10, 100))
+                .copy(uiSoundVolume = (j.optInt("uiSoundVolume", 70) / 10 * 10).coerceIn(10, 100),
+                    streamBadConnection = j.optBoolean("streamBadConnection", false))
         }.getOrDefault(HubSettings())
     }
 }

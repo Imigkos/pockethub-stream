@@ -232,3 +232,12 @@ test('themes: listed and served with the read token only, from fixed file names'
     assert.equal((await fetch(`${url}/v1/themes/${path}`, { headers: auth(tokens.readToken) })).status, 404, path);
   assert.equal((await fetch(`${url}/v1/themes`, { method: 'POST', headers: auth(tokens.readToken), body: '{}' })).status, 405);
 });
+
+test('speedtest needs the read token and sends exactly the asked size', async t => {
+  const { url } = await fixture(t);
+  assert.equal((await fetch(`${url}/v1/speedtest?mb=1`)).status, 401);
+  assert.equal((await fetch(`${url}/v1/speedtest?mb=99`, { headers: auth(tokens.readToken) })).status, 400);
+  const ok = await fetch(`${url}/v1/speedtest?mb=2`, { headers: auth(tokens.readToken) });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.arrayBuffer()).byteLength, 2 * 1048576);
+});

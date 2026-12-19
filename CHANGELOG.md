@@ -4,6 +4,12 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.33
+
+### Added
+- **Bad connection mode.** Settings > Stream options. When a stream keeps losing frames for about 12 seconds, it reconnects at a 30% lower bitrate (not under 3 Mbps) and remembers that for the network (home or remote). After a clean stream of 2 minutes or more it steps back up by 25% until it reaches your bitrate. Apollo can't change bitrate during a stream, so the change is a quick reconnect.
+- **Test connection speed.** Settings > Stream times a few seconds of download from the home server and suggests a bitrate (60% of the measured speed); A uses it. Needs the updated home server (`/v1/speedtest`).
+
 ## PocketHub Stream 0.32
 
 ### Added
