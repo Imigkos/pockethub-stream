@@ -90,6 +90,18 @@ function send(response, status, value) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   response.end(JSON.stringify(value));
 }
+const SPEEDTEST_CHUNK = Buffer.alloc(65536, 0x5a);
+/** Sends N MiB (1-64, default 16) of filler so the handheld can time its download from home: a bitrate hint for streaming. */
+function speedtest(request, response, route, config) {
+  if (!bearerMatches(request, config.readToken)) throw failure(401, 'Read token required');
+  const asked = Number(new URL(route, 'http://local').searchParams.get('mb') || 16);
+  if (!Number.isInteger(asked) || asked < 1 || asked > 64) throw failure(400, 'mb must be 1-64');
+  let left = asked * 16;
+  response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': asked * 1048576, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  const pump = () => { while (left > 0) { left--; if (!response.write(SPEEDTEST_CHUNK)) return response.once('drain', pump); } response.end(); };
+  response.on('close', () => { left = 0; });
+  pump();
+}
 export function createPocketServer(config, { requestUpstream = upstream, githubGet } = {}) {
   let waking = false;
   let lastWake = -Infinity;
@@ -103,6 +115,7 @@ export function createPocketServer(config, { requestUpstream = upstream, githubG
       if (await pcUpdate(request, response, route)) return;
       if (await themes(request, response, route)) return;
       if (request.method === 'GET' && route === '/health') return send(response, 200, { service: 'pocket-hub', ready: true });
+      if (request.method === 'GET' && route.split('?')[0] === '/v1/speedtest') return speedtest(request, response, route, config);
       if (request.method === 'POST' && route === '/v1/wake') {
         if (!config.wakeEnabled) throw failure(503, 'Wake integration is disabled');
         if (!bearerMatches(request, config.wakeToken)) throw failure(401, 'Wake token required');

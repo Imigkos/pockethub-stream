@@ -18,6 +18,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.InetAddress
 import java.net.NoRouteToHostException
 import java.net.PortUnreachableException
 import java.net.SocketException
@@ -27,6 +28,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** The PocketHub PC app's pairing, kept encrypted on the handheld. One PC: home and remote reach the same app. */
 data class PcAppPairing(val token: String, val pcName: String)
@@ -152,6 +154,8 @@ interface PocketHubPcLink {
     suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit): Unit = throw IOException("This PC app can't send events")
     /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
     suspend fun cancelSleep(token: String): Boolean
+    /** How this handheld reaches the PC: home network, or Tailscale direct or relayed. Null from a PC app too old to say. */
+    suspend fun connection(token: String): PcConnection? = null
     /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
     suspend fun unpair(token: String)
 }
@@ -451,6 +455,25 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             }
             val raw = response.body?.byteStream()?.use { String(it.readBytesBounded(4_096), Charsets.UTF_8) }.orEmpty()
             runCatching { JSONObject(raw).optBoolean("cancelled", true) }.getOrDefault(true)
+        }
+    }
+
+    override suspend fun connection(token: String): PcConnection? = withContext(Dispatchers.IO) {
+        val local = AtomicReference<InetAddress?>()
+        val watching = client.newBuilder().addNetworkInterceptor { chain ->
+            local.set(chain.connection()?.socket()?.localAddress)
+            chain.proceed(chain.request())
+        }.build()
+        val request = Request.Builder().url(endpoint("/v1/connection")).header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build()
+        PrivateHttp.response(watching, request).use { response ->
+            when {
+                response.code == 401 -> throw PocketHubPc.Unpaired()
+                response.code == 404 -> null
+                !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
+                else -> response.json().let { json ->
+                    PcConnection.of(json.optString("path"), json.optString("relayRegion").takeIf { !json.isNull("relayRegion") }, local.get())
+                }
+            }
         }
     }
 

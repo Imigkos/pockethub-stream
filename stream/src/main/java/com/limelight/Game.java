@@ -316,12 +316,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     .put("framesLostNetwork", t[3])
                     .put("networkLossEvents", t[4])
                     .put("framesDroppedDecoder", Math.max(0, t[1] - t[2]))
+                    .put("badConnection", badConnection)
+                    .put("chosenBitrateKbps", chosenBitrateKbps)
                     .put("endCode", lastTerminationCode)
                     .put("device", Build.MODEL);
             try (java.io.FileWriter out = new java.io.FileWriter(new java.io.File(getFilesDir(), SESSION_STATS_FILE), true)) {
                 out.write(row.toString());
                 out.write('\n');
             }
+            adaptAfterSession(row.getLong("durationSec"), t[0], t[3]);
         } catch (Exception e) {
             LimeLog.warning("PocketHub: couldn't record stream stats: " + e);
         }
@@ -390,6 +393,65 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     public static final String PREF_UPSCALER = "pockethub_upscaler";
     /** PocketHub: FSR's RCAS sharpness, 0 (none) to 10. */
     public static final String PREF_SHARPNESS = "pockethub_sharpness";
+    /** PocketHub: "Bad connection" mode: lower the bitrate on its own when frames keep getting lost (see {@link AdaptiveBitrate}). */
+    public static final String PREF_BAD_CONNECTION = "pockethub_bad_connection";
+    /** PocketHub: the bitrate cap (kbps) that mode learned, per network: this prefix plus HOME or REMOTE. */
+    public static final String PREF_ADAPTIVE_CAP = "pockethub_adaptive_kbps_";
+    /** How long the stream must stay poor before reconnecting lower. */
+    private static final long DOWNSHIFT_AFTER_MS = 12_000;
+    /** At least this long between two reconnects to a lower bitrate. */
+    private static final long DOWNSHIFT_GAP_MS = 60_000;
+    /** When the last lower-bitrate reconnect happened (elapsed realtime); static so it survives {@link #recreate}. */
+    private static long lastDownshiftAt;
+    private boolean badConnection;
+    /** The bitrate chosen in Settings (kbps), before any cap. */
+    private int chosenBitrateKbps;
+    /** This session already reconnected lower, so its loss isn't counted again when it ends. */
+    private boolean downshifted;
+    private final Runnable downshift = new Runnable() {
+        @Override
+        public void run() {
+            if (!connected || isFinishing() || SystemClock.elapsedRealtime() - lastDownshiftAt < DOWNSHIFT_GAP_MS) return;
+            int next = AdaptiveBitrate.lower(prefConfig.bitrate);
+            if (next >= prefConfig.bitrate) return;
+            lastDownshiftAt = SystemClock.elapsedRealtime();
+            downshifted = true;
+            android.preference.PreferenceManager.getDefaultSharedPreferences(Game.this).edit().putInt(adaptiveCapKey(), next).apply();
+            notificationOverlayView.setText("Weak connection: reconnecting at " + (next / 1000) + " Mbps");
+            notificationOverlayView.setVisibility(View.VISIBLE);
+            statsHandler.postDelayed(() -> restartStream(1), 1500);
+        }
+    };
+
+    private String adaptiveCapKey() {
+        String route = getIntent().getStringExtra(EXTRA_ROUTE);
+        return PREF_ADAPTIVE_CAP + (route == null ? "UNKNOWN" : route);
+    }
+
+    /** Bad connection mode: start at the bitrate this network last held, never above the chosen one. */
+    private void applyAdaptiveBitrate() {
+        SharedPreferences p = android.preference.PreferenceManager.getDefaultSharedPreferences(this);
+        badConnection = p.getBoolean(PREF_BAD_CONNECTION, false);
+        chosenBitrateKbps = prefConfig.bitrate;
+        if (!badConnection) return;
+        int cap = p.getInt(adaptiveCapKey(), 0);
+        if (cap > 0 && cap < prefConfig.bitrate) {
+            prefConfig.bitrate = cap;
+            prefConfig.meteredBitrate = Math.min(prefConfig.meteredBitrate, cap);
+            LimeLog.info("PocketHub: bad connection mode, bitrate capped at " + cap + " kbps");
+        }
+    }
+
+    /** Bad connection mode: move this network's cap after a finished session. */
+    private void adaptAfterSession(long durationSec, int framesTotal, int framesLost) {
+        if (!badConnection || downshifted) return;
+        int next = AdaptiveBitrate.afterSession(prefConfig.bitrate, chosenBitrateKbps, durationSec, framesTotal, framesLost);
+        if (next < 0) return;
+        SharedPreferences.Editor edit = android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit();
+        if (next == 0) edit.remove(adaptiveCapKey()); else edit.putInt(adaptiveCapKey(), next);
+        edit.apply();
+    }
+
     private boolean upscaleRequested;
     private com.limelight.binding.video.StreamUpscaler.Mode upscaleMode;
     private int upscaleSharpness;
@@ -482,6 +544,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        applyAdaptiveBitrate();
         tombstonePrefs = Game.this.getSharedPreferences("DecoderTombstone", 0);
 
         if (prefConfig.fullScreen) {
@@ -3630,6 +3693,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
     private void stopConnection() {
         statsHandler.removeCallbacks(rttSampler);
+        statsHandler.removeCallbacks(downshift);
         if (connected) recordSessionStats();
         if (connecting || connected) {
             connecting = connected = false;
@@ -3833,6 +3897,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                // Bad connection mode: a stream that stays poor reconnects at a lower bitrate.
+                statsHandler.removeCallbacks(downshift);
+                if (badConnection && connectionStatus == MoonBridge.CONN_STATUS_POOR) {
+                    statsHandler.postDelayed(downshift, DOWNSHIFT_AFTER_MS);
+                }
+
                 if (prefConfig.disableWarnings) {
                     return;
                 }

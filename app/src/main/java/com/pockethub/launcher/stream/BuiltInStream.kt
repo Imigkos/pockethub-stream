@@ -227,6 +227,7 @@ class BuiltInStream(private val context: Context) : PcHost {
                 // Upscaling: the 720p stream is upscaled to this screen on the GPU, with SGSR or FSR 1 (and its sharpness).
                 .putString(Game.PREF_UPSCALER, preset.upscaler.name)
                 .putInt(Game.PREF_SHARPNESS, settings.streamSharpness)
+                .putBoolean(Game.PREF_BAD_CONNECTION, settings.streamBadConnection)
                 .apply()
         }
 
