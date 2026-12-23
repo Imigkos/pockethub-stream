@@ -399,10 +399,18 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings, focu
     SettingsAction("Bitrate", "Auto picks one from resolution and frame rate. Lower it if the picture stutters. The same values are used at home and away.",
         { bitrate(1) }, value = if (config.streamBitrateMbps !in StreamQuality.BITRATES) "Custom · ${config.streamBitrateMbps} Mbps"
             else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate, icon = ConsoleIcons.Signal)
+    val speed by model.speed.collectAsStateWithLifecycle()
+    var testingSpeed by remember { mutableStateOf(false) }
+    SettingsAction("Test connection speed", "Times a download from your PC, shows if Tailscale is direct or relayed, and suggests a bitrate. Run it on the network you'll play on.",
+        { testingSpeed = true; model.runSpeedTest() }, value = speed.recommendedMbps?.let { "Suggests $it Mbps" } ?: "Test", icon = ConsoleIcons.Signal)
+    if (testingSpeed) SpeedTestDialog(speed, config.streamBitrateMbps, model::runSpeedTest,
+        use = { mbps -> testingSpeed = false; model.setStreamBitrate(mbps) }) { testingSpeed = false; model.cancelSpeedTest() }
     TextSetting("Custom bitrate (Mbps)", if (config.streamCustomBitrate == 0) "" else config.streamCustomBitrate.toString(),
         { text -> model.action { val value = StreamQuality.parseBitrate(text); set { it.copy(streamBitrateMbps = value, streamCustomBitrate = value) } } },
         hint = "1 to 500, such as 35", icon = ConsoleIcons.Sliders)
     SettingsHeading("Stream options")
+    ToggleSetting("Bad connection mode", "For weak Wi-Fi or mobile data. When frames keep getting lost, the stream reconnects at a lower bitrate and remembers it for this network; clean streams step it back up to yours.",
+        config.streamBadConnection, icon = ConsoleIcons.Signal) { on -> set { it.copy(streamBadConnection = on) } }
     SettingsAction("Video codec", "Auto lets the PC and this device agree. HEVC and AV1 look better at the same bitrate if both support them.",
         { codec(1) }, value = StreamQuality.codecLabel(config.streamCodec), onAdjust = codec, icon = ConsoleIcons.Layers)
     ToggleSetting("Play audio on the PC too", "Keeps the PC's speakers on while you stream.", config.streamHostAudio, icon = ConsoleIcons.Volume) { on -> set { it.copy(streamHostAudio = on) } }
@@ -474,3 +482,27 @@ private fun ButtonCaptureDialog(onDismiss: () -> Unit, onButton: (Int) -> Unit) 
     }
 }
 
+
+/** The speed test's progress and result, with a button to use the suggested bitrate. */
+@Composable
+private fun SpeedTestDialog(state: com.pockethub.launcher.data.SpeedState, currentMbps: Int, runAgain: () -> Unit, use: (Int) -> Unit, dismiss: () -> Unit) {
+    val p = Console.palette
+    ConsoleAlertDialog(onDismissRequest = dismiss, title = { Text("Connection speed") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (state.busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(Console.shapes.pill), color = p.accent, trackColor = p.raised)
+                Text("Downloading from your PC for a few seconds…", style = Console.type.caption, color = p.muted)
+            }
+            state.mbps?.let { mbps ->
+                Text("${"%.0f".format(mbps)} Mbps from ${if (state.fromPc) "your PC" else "your home server"}", style = Console.type.label, color = p.foreground)
+                state.connection?.let { Text(it.describe(), style = Console.type.caption, color = if (it.relayed) p.warning else p.muted) }
+                state.recommendedMbps?.let { Text("Suggested bitrate: $it Mbps (60% of it, so loss bursts and other traffic have room). Now: ${StreamQuality.bitrateLabel(currentMbps)}.", style = Console.type.caption, color = p.muted) }
+            }
+            if (state.message.isNotBlank()) Text(state.message, style = Console.type.caption, color = p.warning)
+            SettingsNote("Away from home this is roughly your home upload, the limit for a stream. Doesn't wake the PC.")
+        }
+    }, confirmButton = {
+        val rec = state.recommendedMbps
+        if (rec != null && !state.busy) DialogButton(onClick = { use(rec) }) { Text("Use $rec Mbps") } else DialogButton(onClick = dismiss) { Text("Close") }
+    }, dismissButton = { DialogButton(onClick = runAgain, enabled = !state.busy) { Text("Test again") } })
+}

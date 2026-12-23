@@ -31,6 +31,7 @@ In PocketHub Stream, open **Settings > Advanced > Home server** and enter `http:
 | `GET /v1/stream-stats?limit=500` | Read token | Read recent stream stats back |
 | `GET /v1/pc-update/latest` | Read token | Newest PocketHub PC release: version, size, SHA-256, notes |
 | `GET /v1/pc-update/download` | Read token | The newest `PocketHubPc.exe`, passed through from GitHub |
+| `GET /v1/speedtest?mb=16` | Read token | 1–64 MiB of filler, so the handheld can time its download from home (bitrate recommendation) |
 | `GET /v1/themes` | Read token | The theme store: image themes in `data/themes` |
 | `GET /v1/themes/<ID>/preview.jpg` or `backdrop.jpg` | Read token | A theme's thumbnail or full picture |
 

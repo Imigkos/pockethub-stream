@@ -18,6 +18,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.InetAddress
 import java.net.NoRouteToHostException
 import java.net.PortUnreachableException
 import java.net.SocketException
@@ -27,6 +28,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** The PocketHub PC app's pairing, kept encrypted on the handheld. One PC: home and remote reach the same app. */
 data class PcAppPairing(val token: String, val pcName: String)
@@ -115,7 +117,8 @@ data class PocketHubPcStatus(
 }
 
 /** One game of the PC library as `GET /v1/library` serves it. [cover] is the SHA-256 of its box art. */
-data class PcAppGame(val id: String, val name: String, val uuid: String?, val playniteId: String?, val cover: String?, val desktop: Boolean)
+data class PcAppGame(val id: String, val name: String, val uuid: String?, val playniteId: String?, val cover: String?, val desktop: Boolean,
+    val playnite: PlayniteFacts? = null)
 
 /** The PC game library from the PocketHub PC app. [revision] changes whenever the list or a cover does. */
 data class PcAppLibrary(val revision: String, val games: List<PcAppGame>)
@@ -151,6 +154,8 @@ interface PocketHubPcLink {
     suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit): Unit = throw IOException("This PC app can't send events")
     /** Calls off the idle sleep the PC counts down to after a stream. True when one was coming, false when none was. */
     suspend fun cancelSleep(token: String): Boolean
+    /** How this handheld reaches the PC: home network, or Tailscale direct or relayed. Null from a PC app too old to say. */
+    suspend fun connection(token: String): PcConnection? = null
     /** Asks the PC to forget this handheld (`DELETE /v1/pair`). Returns normally when it did, or already had. */
     suspend fun unpair(token: String)
 }
@@ -223,9 +228,24 @@ object PocketHubPc {
             val name = g.optString("name").takeIf { !g.isNull("name") && it.isNotBlank() && it.length <= 200 } ?: return@mapNotNull null
             if (!seen.add(id)) return@mapNotNull null
             fun text(key: String) = g.optString(key).takeIf { !g.isNull(key) && it.isNotBlank() }
-            PcAppGame(id, name, text("uuid"), text("playniteId"), text("cover")?.lowercase()?.takeIf { sha256.matches(it) }, g.optBoolean("desktop"))
+            PcAppGame(id, name, text("uuid"), text("playniteId"), text("cover")?.lowercase()?.takeIf { sha256.matches(it) }, g.optBoolean("desktop"),
+                g.optJSONObject("playnite")?.let(::playnite))
         }
         return PcAppLibrary(revision, games)
+    }
+
+    /** What Playnite says about a game; missing fields count as unknown. */
+    private fun playnite(json: JSONObject): PlayniteFacts {
+        val genres = json.optJSONArray("genres")
+        return PlayniteFacts(
+            installed = json.optBoolean("installed", true),
+            installing = json.optBoolean("installing", false),
+            playtime = json.optLong("playtimeSec").coerceIn(0, MAX_PLAYTIME_SEC) * 1000,
+            lastPlayed = json.optString("lastPlayed").takeIf { !json.isNull("lastPlayed") }
+                ?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }?.takeIf { it > 0 },
+            genres = (0 until minOf(genres?.length() ?: 0, 12)).map { genres!!.optString(it).trim().take(60) }.filter { it.isNotBlank() },
+            source = json.optString("source").takeIf { !json.isNull("source") && it.isNotBlank() }?.take(60),
+        )
     }
 
     /** One server-sent event as a [PcAppEvent]; null for events this handheld doesn't know or can't read. */
@@ -272,6 +292,8 @@ object PocketHubPc {
 
     const val MAX_GAMES = 5000
     private const val MAX_EVENT = 256 * 1024
+    /** A century: enough for any game, and safe to turn into milliseconds. */
+    private const val MAX_PLAYTIME_SEC = 100L * 366 * 24 * 3600
 
     /** The PC removed this handheld, or it was never paired: pair again. */
     class Unpaired : IOException("Your PC doesn't know this handheld any more. Pair again in Settings > Advanced > PocketHub PC.")
@@ -433,6 +455,25 @@ class LivePocketHubPc(private val baseUrl: String, timeoutSeconds: Int = 5, priv
             }
             val raw = response.body?.byteStream()?.use { String(it.readBytesBounded(4_096), Charsets.UTF_8) }.orEmpty()
             runCatching { JSONObject(raw).optBoolean("cancelled", true) }.getOrDefault(true)
+        }
+    }
+
+    override suspend fun connection(token: String): PcConnection? = withContext(Dispatchers.IO) {
+        val local = AtomicReference<InetAddress?>()
+        val watching = client.newBuilder().addNetworkInterceptor { chain ->
+            local.set(chain.connection()?.socket()?.localAddress)
+            chain.proceed(chain.request())
+        }.build()
+        val request = Request.Builder().url(endpoint("/v1/connection")).header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build()
+        PrivateHttp.response(watching, request).use { response ->
+            when {
+                response.code == 401 -> throw PocketHubPc.Unpaired()
+                response.code == 404 -> null
+                !response.isSuccessful -> throw IOException("PocketHub PC answered HTTP ${response.code}")
+                else -> response.json().let { json ->
+                    PcConnection.of(json.optString("path"), json.optString("relayRegion").takeIf { !json.isNull("relayRegion") }, local.get())
+                }
+            }
         }
     }
 
