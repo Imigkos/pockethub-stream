@@ -401,7 +401,7 @@ private fun StreamQualitySettings(model: HubViewModel, config: HubSettings, focu
             else StreamQuality.bitrateLabel(config.streamBitrateMbps), onAdjust = bitrate, icon = ConsoleIcons.Signal)
     val speed by model.speed.collectAsStateWithLifecycle()
     var testingSpeed by remember { mutableStateOf(false) }
-    SettingsAction("Test connection speed", "Times a download from your home server and suggests a bitrate. Run it on the network you'll play on.",
+    SettingsAction("Test connection speed", "Times a download from your PC, shows if Tailscale is direct or relayed, and suggests a bitrate. Run it on the network you'll play on.",
         { testingSpeed = true; model.runSpeedTest() }, value = speed.recommendedMbps?.let { "Suggests $it Mbps" } ?: "Test", icon = ConsoleIcons.Signal)
     if (testingSpeed) SpeedTestDialog(speed, config.streamBitrateMbps, model::runSpeedTest,
         use = { mbps -> testingSpeed = false; model.setStreamBitrate(mbps) }) { testingSpeed = false; model.cancelSpeedTest() }
@@ -488,13 +488,14 @@ private fun ButtonCaptureDialog(onDismiss: () -> Unit, onButton: (Int) -> Unit) 
 private fun SpeedTestDialog(state: com.pockethub.launcher.data.SpeedState, currentMbps: Int, runAgain: () -> Unit, use: (Int) -> Unit, dismiss: () -> Unit) {
     val p = Console.palette
     ConsoleAlertDialog(onDismissRequest = dismiss, title = { Text("Connection speed") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp).clip(Console.shapes.pill), color = p.accent, trackColor = p.raised)
-                Text("Downloading from your home server for a few seconds…", style = Console.type.caption, color = p.muted)
+                Text("Downloading from your PC for a few seconds…", style = Console.type.caption, color = p.muted)
             }
             state.mbps?.let { mbps ->
-                Text("${"%.0f".format(mbps)} Mbps from home", style = Console.type.label, color = p.foreground)
+                Text("${"%.0f".format(mbps)} Mbps from ${if (state.fromPc) "your PC" else "your home server"}", style = Console.type.label, color = p.foreground)
+                state.connection?.let { Text(it.describe(), style = Console.type.caption, color = if (it.relayed) p.warning else p.muted) }
                 state.recommendedMbps?.let { Text("Suggested bitrate: $it Mbps (60% of it, so loss bursts and other traffic have room). Now: ${StreamQuality.bitrateLabel(currentMbps)}.", style = Console.type.caption, color = p.muted) }
             }
             if (state.message.isNotBlank()) Text(state.message, style = Console.type.caption, color = p.warning)

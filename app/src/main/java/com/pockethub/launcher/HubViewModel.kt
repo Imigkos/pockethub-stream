@@ -375,7 +375,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun cancelConnectionCheck() = checks.cancel()
 
     private val mutableSpeed = MutableStateFlow(com.pockethub.launcher.data.SpeedState())
-    /** The last connection speed test and the bitrate it suggests. */
+    /** The last connection speed test, how the PC is reached and the bitrate it suggests. */
     val speed: kotlinx.coroutines.flow.StateFlow<com.pockethub.launcher.data.SpeedState> = mutableSpeed
     private var speedJob: kotlinx.coroutines.Job? = null
     fun runSpeedTest() {
@@ -383,9 +383,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val config = settings.value
         mutableSpeed.value = com.pockethub.launcher.data.SpeedState(busy = true)
         speedJob = viewModelScope.launch {
-            mutableSpeed.value = catching { com.pockethub.launcher.data.ConnectionSpeed.measure(config.updateUrl, vault.updateToken()) }.fold(
-                { mbps -> com.pockethub.launcher.data.SpeedState(mbps = mbps, recommendedMbps = com.pockethub.launcher.data.ConnectionSpeed.recommend(mbps)) },
-                { com.pockethub.launcher.data.SpeedState(message = com.pockethub.core.Failures.describe(it, "Couldn't reach the home server")) })
+            mutableSpeed.value = catching {
+                val active = config.activeProfile(links.route(config, game.value?.hostUuid)())
+                com.pockethub.launcher.data.SpeedCheck(links.pcApp(active), active.pcAppUrl(), pcAppAccess.token(),
+                    config.updateUrl, vault.updateToken(), pcAppAccess::revoked).run()
+            }.getOrElse { com.pockethub.launcher.data.SpeedState(message = com.pockethub.core.Failures.describe(it, "Couldn't test the connection")) }
         }
     }
     fun cancelSpeedTest() { speedJob?.cancel(); if (mutableSpeed.value.busy) mutableSpeed.value = com.pockethub.launcher.data.SpeedState() }

@@ -8,7 +8,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 
 ### Added
 - **Bad connection mode.** Settings > Stream options. When a stream keeps losing frames for about 12 seconds, it reconnects at a 30% lower bitrate (not under 3 Mbps) and remembers that for the network (home or remote). After a clean stream of 2 minutes or more it steps back up by 25% until it reaches your bitrate. Apollo can't change bitrate during a stream, so the change is a quick reconnect.
-- **Test connection speed.** Settings > Stream times a few seconds of download from the home server and suggests a bitrate (60% of the measured speed); A uses it. Needs the updated home server (`/v1/speedtest`).
+- **Test connection speed.** Settings > Stream times a few seconds of download from the PC itself, shows whether Tailscale is direct or relayed, and suggests a bitrate (60% of the measured speed); A uses it. Needs PocketHub PC paired and updated. If the PC is asleep or can't be tested, it says why and times the home server instead (needs the updated home server).
 
 ## PocketHub Stream 0.32
 
