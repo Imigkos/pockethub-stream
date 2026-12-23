@@ -4,6 +4,11 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.33
+
+### Added
+- **What Playnite knows about your PC games.** With PocketHub's add-on in Playnite (added from the PocketHub PC window), PC games shows each game's total playtime, including at your desk, when it was last played anywhere, its genres, and whether it's installed or installing. Genre and Installed filters sit next to Sort, and Recent and Most played count play on the PC too.
+
 ## PocketHub Stream 0.32
 
 ### Added

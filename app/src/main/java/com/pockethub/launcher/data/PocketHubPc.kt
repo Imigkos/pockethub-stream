@@ -115,7 +115,8 @@ data class PocketHubPcStatus(
 }
 
 /** One game of the PC library as `GET /v1/library` serves it. [cover] is the SHA-256 of its box art. */
-data class PcAppGame(val id: String, val name: String, val uuid: String?, val playniteId: String?, val cover: String?, val desktop: Boolean)
+data class PcAppGame(val id: String, val name: String, val uuid: String?, val playniteId: String?, val cover: String?, val desktop: Boolean,
+    val playnite: PlayniteFacts? = null)
 
 /** The PC game library from the PocketHub PC app. [revision] changes whenever the list or a cover does. */
 data class PcAppLibrary(val revision: String, val games: List<PcAppGame>)
@@ -223,9 +224,24 @@ object PocketHubPc {
             val name = g.optString("name").takeIf { !g.isNull("name") && it.isNotBlank() && it.length <= 200 } ?: return@mapNotNull null
             if (!seen.add(id)) return@mapNotNull null
             fun text(key: String) = g.optString(key).takeIf { !g.isNull(key) && it.isNotBlank() }
-            PcAppGame(id, name, text("uuid"), text("playniteId"), text("cover")?.lowercase()?.takeIf { sha256.matches(it) }, g.optBoolean("desktop"))
+            PcAppGame(id, name, text("uuid"), text("playniteId"), text("cover")?.lowercase()?.takeIf { sha256.matches(it) }, g.optBoolean("desktop"),
+                g.optJSONObject("playnite")?.let(::playnite))
         }
         return PcAppLibrary(revision, games)
+    }
+
+    /** What Playnite says about a game; missing fields count as unknown. */
+    private fun playnite(json: JSONObject): PlayniteFacts {
+        val genres = json.optJSONArray("genres")
+        return PlayniteFacts(
+            installed = json.optBoolean("installed", true),
+            installing = json.optBoolean("installing", false),
+            playtime = json.optLong("playtimeSec").coerceIn(0, MAX_PLAYTIME_SEC) * 1000,
+            lastPlayed = json.optString("lastPlayed").takeIf { !json.isNull("lastPlayed") }
+                ?.let { runCatching { OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull() }?.takeIf { it > 0 },
+            genres = (0 until minOf(genres?.length() ?: 0, 12)).map { genres!!.optString(it).trim().take(60) }.filter { it.isNotBlank() },
+            source = json.optString("source").takeIf { !json.isNull("source") && it.isNotBlank() }?.take(60),
+        )
     }
 
     /** One server-sent event as a [PcAppEvent]; null for events this handheld doesn't know or can't read. */
@@ -272,6 +288,8 @@ object PocketHubPc {
 
     const val MAX_GAMES = 5000
     private const val MAX_EVENT = 256 * 1024
+    /** A century: enough for any game, and safe to turn into milliseconds. */
+    private const val MAX_PLAYTIME_SEC = 100L * 366 * 24 * 3600
 
     /** The PC removed this handheld, or it was never paired: pair again. */
     class Unpaired : IOException("Your PC doesn't know this handheld any more. Pair again in Settings > Advanced > PocketHub PC.")

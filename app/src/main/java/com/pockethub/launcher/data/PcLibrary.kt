@@ -7,7 +7,20 @@ import java.security.MessageDigest
 
 /** One app in Apollo's app list on the PC. Apollo's Playnite sync puts every Playnite game there. */
 data class PcGame(val id: String, val name: String, val apolloUuid: String?, val cover: String?, val lastPlayed: Long? = null,
-    val desktop: Boolean = false)
+    val desktop: Boolean = false, val playnite: PlayniteFacts? = null)
+
+/**
+ * What Playnite on the PC knows about a game, through PocketHub's Playnite add-on. [playtime] (milliseconds) and
+ * [lastPlayed] count every session, at the desk and streamed.
+ */
+data class PlayniteFacts(val installed: Boolean, val installing: Boolean = false, val playtime: Long = 0, val lastPlayed: Long? = null,
+    val genres: List<String> = emptyList(), val source: String? = null)
+
+/** How long this game was played in all: Playnite's total when it is known, never less than what this handheld counted. */
+fun PcGame.totalPlaytime(fromHere: Long): Long = maxOf(playnite?.playtime ?: 0, fromHere)
+
+/** When this game was last played anywhere, or null when never. */
+val PcGame.lastPlayedAnywhere: Long? get() = listOfNotNull(lastPlayed, playnite?.lastPlayed).maxOrNull()
 
 /** Apollo's built-in Desktop app: streams the whole Windows desktop. Shown on its own until the PC's list has been read once. */
 val DesktopApp = PcGame("desktop", "Desktop", null, null, desktop = true)
@@ -23,20 +36,28 @@ data class PcLibrary(val games: List<PcGame>, val revision: String? = null) {
 /** How PC games are ordered. A cycles through them on the Sort control. */
 enum class PcSort(val title: String) { RECENT("Recent"), NAME("A–Z"), PLAYTIME("Most played") }
 
+/** The genres Playnite gives these games, A to Z; empty without the Playnite add-on. */
+fun pcGenres(games: List<PcGame>): List<String> =
+    games.flatMap { it.playnite?.genres.orEmpty() }.distinctBy { it.lowercase() }.sortedBy { it.lowercase() }
+
 /**
- * The games a search for [query] finds, in [sort] order. Desktop stays first while nothing is searched.
- * [playtime] is how long a game has been played from here, 0 for never.
+ * The games a search for [query] finds, in [sort] order. Desktop stays first while nothing is searched or filtered.
+ * [playtime] is how long a game has been played, 0 for never. [installedOnly] and [genre] use what Playnite knows; a
+ * game Playnite doesn't know counts as installed, since it was added to Apollo by hand.
  */
-fun browsePcGames(games: List<PcGame>, query: String, sort: PcSort, playtime: (PcGame) -> Long): List<PcGame> {
+fun browsePcGames(games: List<PcGame>, query: String, sort: PcSort, installedOnly: Boolean = false, genre: String? = null,
+    playtime: (PcGame) -> Long): List<PcGame> {
     val words = com.pockethub.launcher.platform.searchWords(query)
-    val found = if (words.isEmpty()) games else games.filter { game ->
-        com.pockethub.launcher.platform.gameSearchText(game.name).let { text -> words.all { it in text } }
+    val found = games.filter { game ->
+        (words.isEmpty() || com.pockethub.launcher.platform.gameSearchText(game.name).let { text -> words.all { it in text } }) &&
+            (!installedOnly || game.playnite?.installed != false) &&
+            (genre == null || game.playnite?.genres.orEmpty().any { it.equals(genre, ignoreCase = true) })
     }
     val desktopFirst = compareByDescending<PcGame> { words.isEmpty() && it.desktop }
     return when (sort) {
         PcSort.RECENT -> found
         PcSort.NAME -> found.sortedWith(desktopFirst.thenBy { it.name.lowercase() })
-        PcSort.PLAYTIME -> found.sortedWith(desktopFirst.thenByDescending(playtime).thenByDescending { it.lastPlayed ?: Long.MIN_VALUE }
+        PcSort.PLAYTIME -> found.sortedWith(desktopFirst.thenByDescending(playtime).thenByDescending { it.lastPlayedAnywhere ?: Long.MIN_VALUE }
             .thenBy { it.name.lowercase() })
     }
 }
@@ -48,20 +69,32 @@ object PcLibraryContract {
     const val MAX_IMAGE = 3 * 1024 * 1024
     private val sha = Regex("[a-f0-9]{64}")
 
-    /** Desktop first, then most recently played from this handheld, then by name. */
+    /** Desktop first, then most recently played (here, or on the PC when Playnite tells), then by name. */
     fun sort(games: List<PcGame>): List<PcGame> = games.sortedWith(compareByDescending<PcGame> { it.desktop }
-        .thenByDescending { it.lastPlayed ?: Long.MIN_VALUE }.thenBy { it.name.lowercase() })
+        .thenByDescending { it.lastPlayedAnywhere ?: Long.MIN_VALUE }.thenBy { it.name.lowercase() })
 
     fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     /** A stable id for an Apollo app: its UUID, or its name for apps without one. */
     fun id(uuid: String?, name: String): String = uuid?.uppercase() ?: "name:${name.lowercase()}"
 
-    fun encode(library: PcLibrary): String = JSONObject().put("schema", 2).put("revision", library.revision ?: JSONObject.NULL)
+    fun encode(library: PcLibrary): String = JSONObject().put("schema", 2).put("facts", true).put("revision", library.revision ?: JSONObject.NULL)
         .put("games", JSONArray(library.games.map { g ->
         JSONObject().put("id", g.id).put("name", g.name).put("uuid", g.apolloUuid ?: JSONObject.NULL).put("cover", g.cover ?: JSONObject.NULL)
             .put("lastPlayed", g.lastPlayed ?: JSONObject.NULL).put("desktop", g.desktop)
+            .put("playnite", g.playnite?.let(::encode) ?: JSONObject.NULL)
     })).toString()
+
+    private fun encode(facts: PlayniteFacts): JSONObject = JSONObject().put("installed", facts.installed).put("installing", facts.installing)
+        .put("playtime", facts.playtime).put("lastPlayed", facts.lastPlayed ?: JSONObject.NULL).put("genres", JSONArray(facts.genres))
+        .put("source", facts.source ?: JSONObject.NULL)
+
+    private fun facts(json: JSONObject): PlayniteFacts {
+        val genres = json.optJSONArray("genres")
+        return PlayniteFacts(json.optBoolean("installed", true), json.optBoolean("installing"), json.optLong("playtime").coerceAtLeast(0),
+            json.optLong("lastPlayed").takeIf { it > 0 }, (0 until (genres?.length() ?: 0)).map { genres!!.optString(it) }.filter { it.isNotBlank() },
+            json.optString("source").takeIf { !json.isNull("source") && it.isNotBlank() })
+    }
 
     fun decode(text: String): PcLibrary {
         val json = JSONObject(text)
@@ -72,9 +105,11 @@ object PcLibraryContract {
             val name = g.optString("name").takeIf { it.isNotBlank() && it.length <= 200 } ?: return@mapNotNull null
             PcGame(g.optString("id").ifBlank { return@mapNotNull null }, name, g.optString("uuid").takeIf { !g.isNull("uuid") && it.isNotBlank() },
                 g.optString("cover").takeIf { !g.isNull("cover") && sha.matches(it) }, if (g.isNull("lastPlayed")) null else g.optLong("lastPlayed"),
-                g.optBoolean("desktop"))
+                g.optBoolean("desktop"), g.optJSONObject("playnite")?.let(::facts))
         }
-        return PcLibrary(sort(games), json.optString("revision").takeIf { !json.isNull("revision") && it.isNotBlank() })
+        // A list saved before Playnite's facts were kept is read again in full, even when the PC says nothing changed.
+        val complete = json.optBoolean("facts")
+        return PcLibrary(sort(games), json.optString("revision").takeIf { complete && !json.isNull("revision") && it.isNotBlank() })
     }
 }
 
@@ -109,7 +144,7 @@ class PcLibraryStore(private val folder: File) {
                     if (!file.isFile) { val part = File(images, "$hash.part"); part.writeBytes(bytes); if (!part.renameTo(file)) part.delete() }
                 }
             } ?: old?.cover
-            PcGame(id, app.name, app.uuid?.uppercase(), cover, old?.lastPlayed, app.name.equals("Desktop", ignoreCase = true))
+            PcGame(id, app.name, app.uuid?.uppercase(), cover, old?.lastPlayed, app.name.equals("Desktop", ignoreCase = true), old?.playnite)
         }
         return write(PcLibrary(PcLibraryContract.sort(games)))
     }
@@ -134,7 +169,7 @@ class PcLibraryStore(private val folder: File) {
         val games = library.games.map { game ->
             // Desktop streams the whole Windows desktop and is drawn without box art, as with Apollo's list.
             val cover = game.cover?.takeIf { !game.desktop && image(it) != null }
-            PcGame(game.id, game.name, game.uuid?.uppercase(), cover, previous[game.id]?.lastPlayed, game.desktop)
+            PcGame(game.id, game.name, game.uuid?.uppercase(), cover, previous[game.id]?.lastPlayed, game.desktop, game.playnite)
         }
         return write(PcLibrary(PcLibraryContract.sort(games), library.revision.takeIf { complete }))
     }

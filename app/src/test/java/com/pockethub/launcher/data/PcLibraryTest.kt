@@ -54,4 +54,33 @@ class PcLibraryTest {
         assertEquals(listOf(celeste), browsePcGames(list, "CELESTE", PcSort.RECENT) { 0 })
         assertEquals(listOf(DesktopApp), browsePcGames(list, "desk", PcSort.NAME) { 0 })
     }
+
+    @Test fun playniteFactsAreKeptAndFilterTheList() {
+        val rpg = PlayniteFacts(installed = true, playtime = 7_200_000, lastPlayed = 5_000, genres = listOf("RPG", "Action"), source = "Steam")
+        val store = PcLibraryStore(folder())
+        val saved = store.savePcApp(PcAppLibrary("r1", listOf(
+            PcAppGame("H", "Hades", "H", null, null, false, rpg),
+            PcAppGame("C", "Celeste", "C", null, null, false, PlayniteFacts(installed = false, genres = listOf("action"))),
+            PcAppGame("M", "Added by hand", "M", null, null, false))), complete = true)
+        assertEquals(saved, store.cached())
+        assertEquals("Hades", saved.games.first().name)
+        // Played at the desk isn't started from here: Home's last game stays this handheld's.
+        assertNull(saved.lastPlayed)
+        assertEquals(listOf("Action", "RPG"), pcGenres(saved.games))
+        fun names(installed: Boolean = false, genre: String? = null) = browsePcGames(saved.games, "", PcSort.NAME, installed, genre) { 0 }.map { it.name }
+        assertEquals(listOf("Added by hand", "Hades"), names(installed = true))
+        assertEquals(listOf("Celeste", "Hades"), names(genre = "Action"))
+        assertEquals(listOf("Hades"), names(installed = true, genre = "Action"))
+        val hades = saved.games.first()
+        assertEquals(7_200_000, hades.totalPlaytime(60_000))
+        assertEquals(9_000_000, hades.totalPlaytime(9_000_000))
+    }
+
+    @Test fun aListSavedBeforePlayniteFactsIsFetchedAgain() {
+        val dir = folder()
+        File(dir, "apollo-library.json").writeText("""{"schema":2,"revision":"r1","games":[{"id":"H","name":"Hades"}]}""")
+        val cached = PcLibraryStore(dir).cached()!!
+        assertEquals("Hades", cached.games.single().name)
+        assertNull(cached.revision)
+    }
 }

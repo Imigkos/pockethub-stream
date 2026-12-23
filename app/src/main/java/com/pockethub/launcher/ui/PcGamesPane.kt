@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -50,6 +51,9 @@ import com.pockethub.launcher.data.PcSort
 import com.pockethub.launcher.data.PlayLog
 import com.pockethub.launcher.data.PlayRecord
 import com.pockethub.launcher.data.browsePcGames
+import com.pockethub.launcher.data.lastPlayedAnywhere
+import com.pockethub.launcher.data.pcGenres
+import com.pockethub.launcher.data.totalPlaytime
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.text.DateFormat
@@ -85,7 +89,18 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
     val sort = PcSort.entries.firstOrNull { it.name == sortName } ?: PcSort.RECENT
     var searching by remember { mutableStateOf(false) }
     fun record(game: PcGame) = plays[PlayLog.pcKey(game.id)]
-    val games = remember(all, query, sort, plays) { browsePcGames(all, query, sort) { record(it)?.playtime ?: 0 } }
+    // Both filters use what Playnite knows; without its add-on on the PC they aren't shown.
+    val genres = remember(all) { pcGenres(all) }
+    val someNotInstalled = remember(all) { all.any { it.playnite?.installed == false } }
+    var installedOnly by rememberSaveable { mutableStateOf(false) }
+    var genreName by rememberSaveable { mutableStateOf<String?>(null) }
+    val genre = genres.firstOrNull { it.equals(genreName, ignoreCase = true) }
+    var choosingGenre by remember { mutableStateOf(false) }
+    val narrowed = query.isNotBlank() || genre != null || (installedOnly && someNotInstalled)
+    fun showAll() { query = ""; genreName = null; installedOnly = false }
+    val games = remember(all, query, sort, plays, installedOnly, genre) {
+        browsePcGames(all, query, sort, installedOnly, genre) { it.totalPlaytime(record(it)?.playtime ?: 0) }
+    }
     val current = games.firstOrNull { it.id == selected } ?: games.firstOrNull()
     LaunchedEffect(games, selected) { if (games.isNotEmpty() && games.none { it.id == selected }) select(games.first().id) }
     LaunchedEffect(Unit) { refresh() }
@@ -127,8 +142,12 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
             if (query.isNotBlank()) ConsoleControl("", { query = "" }, Modifier.semantics { contentDescription = "Clear search" }, icon = ConsoleIcons.Close)
             ConsoleControl("Sort: ${sort.title}", { sortName = PcSort.entries[(sort.ordinal + 1) % PcSort.entries.size].name },
                 Modifier.testTag("pc-games-sort"), icon = ConsoleIcons.Filter)
+            if (genres.isNotEmpty()) ConsoleControl(genre?.let { "Genre: ${it.take(16)}" } ?: "Genre", { choosingGenre = true },
+                Modifier.testTag("pc-games-genre").widthIn(max = 220.dp), selected = if (genre == null) null else true)
+            if (someNotInstalled) ConsoleControl("Installed", { installedOnly = !installedOnly }, Modifier.testTag("pc-games-installed"),
+                selected = if (installedOnly) true else null)
             Spacer(Modifier.weight(1f))
-            if (query.isNotBlank()) Text("${games.size} matching", style = Console.type.caption, color = p.muted)
+            if (narrowed) Text("${games.size} matching", style = Console.type.caption, color = p.muted)
         }
         Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (current != null) Spotlight(current, record(current), image, artwork, Modifier.weight(0.38f).fillMaxHeight())
@@ -141,8 +160,8 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
                     CoverTile(game, image(game.cover), artwork, selected == game.id, { select(game.id) }, { select(game.id); opened = game.id })
                 }
                 if (games.isEmpty()) item(key = "pc-games-no-match", span = { GridItemSpan(maxLineSpan) }) {
-                    EmptyState(ConsoleIcons.Search, "No matching games", "Try another name, or clear the search.") {
-                        HubButton("Clear search", { query = "" }, icon = ConsoleIcons.Close)
+                    EmptyState(ConsoleIcons.Search, "No matching games", "Try another name, or show all games again.") {
+                        HubButton("Show all games", { showAll() }, icon = ConsoleIcons.Close)
                     }
                 }
                 if (library == null) item(key = "pc-games-empty", span = { GridItemSpan(maxLineSpan) }) {
@@ -153,6 +172,20 @@ internal fun PcGamesPane(state: PcLibraryState, status: PcStatus, action: HeroAc
         }
     }
     }
+    }
+    if (choosingGenre) {
+        val chosen = remember { FocusRequester() }
+        val choices = listOf<String?>(null) + genres
+        ConsoleAlertDialog(onDismissRequest = { choosingGenre = false }, focusConfirm = false, initialFocus = chosen, title = { Text("Genre") }, text = {
+            LazyColumn(Modifier.fillMaxWidth().testTag("pc-games-genres"), verticalArrangement = Arrangement.spacedBy(4.dp),
+                state = androidx.compose.foundation.lazy.rememberLazyListState(choices.indexOf(genre).coerceAtLeast(0))) {
+                items(choices.size) { index ->
+                    val choice = choices[index]
+                    DialogButton(onClick = { genreName = choice; choosingGenre = false },
+                        modifier = if (choice == genre) Modifier.focusRequester(chosen) else Modifier) { Text(choice ?: "All genres") }
+                }
+            }
+        }, confirmButton = { DialogButton(onClick = { choosingGenre = false }) { Text("Close") } })
     }
     if (searching) {
         var draft by remember { mutableStateOf(query) }
@@ -220,10 +253,15 @@ private fun Spotlight(game: PcGame, record: PlayRecord?, image: (String?) -> Fil
             1f to p.background.copy(alpha = 0.95f))))
         Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
             Text(game.name, style = type.title, color = p.foreground, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            val played = game.lastPlayed?.let { "Last played ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }
-            val time = record?.playtime?.let(PlayLog::formatPlaytime)?.let { " · $it" }.orEmpty()
-            Text(if (game.desktop) "Stream your whole Windows desktop" else played?.plus(time) ?: "Not played from here yet",
+            val played = game.lastPlayedAnywhere?.let { "Last played ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it))}" }
+            val time = PlayLog.formatPlaytime(game.totalPlaytime(record?.playtime ?: 0))?.let { " · $it" }.orEmpty()
+            Text(if (game.desktop) "Stream your whole Windows desktop"
+                else played?.plus(time) ?: if (game.playnite != null) "Not played yet" else "Not played from here yet",
                 style = type.caption, color = p.muted, maxLines = 2)
+            game.playnite?.let { facts ->
+                val line = listOfNotNull(installState(game)) + facts.genres.take(3)
+                if (line.isNotEmpty()) Text(line.joinToString(" · "), style = type.caption, color = p.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ButtonGlyph("A", strong = true)
@@ -233,7 +271,14 @@ private fun Spotlight(game: PcGame, record: PlayRecord?, image: (String?) -> Fil
     }
 }
 
-/** One game's page: artwork, when it was last played from here, and Play. Opened with A from the grid. */
+/** "Installing on your PC" or "Not installed on your PC"; null when it is installed or Playnite doesn't say. */
+private fun installState(game: PcGame): String? = when {
+    game.playnite?.installing == true -> "Installing on your PC"
+    game.playnite?.installed == false -> "Not installed on your PC"
+    else -> null
+}
+
+/** One game's page: artwork, when and how long it was played, its genres, and Play. Opened with A from the grid. */
 @Composable
 private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action: HeroAction, image: (String?) -> File?, artwork: ArtLoader,
     play: () -> Unit, connectTailscale: () -> Unit, back: () -> Unit, modifier: Modifier, quick: @Composable () -> Unit = {}) {
@@ -269,13 +314,20 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
                 if (game.desktop) Text("Streams your whole Windows desktop through Apollo's Desktop app, for anything that isn't one of your games.",
                     style = type.body, color = p.muted, maxLines = 3)
                 else {
-                    Fact("Last played", (record?.lastPlayed?.takeIf { it > 0 } ?: game.lastPlayed)?.let { date.format(Date(it)) } ?: "Not from here yet")
-                    Fact("Playtime", record?.playtime?.let(PlayLog::formatPlaytime) ?: "None from here yet")
+                    val facts = game.playnite
+                    val here = record?.playtime ?: 0
+                    Fact("Last played", listOfNotNull(record?.lastPlayed?.takeIf { it > 0 }, game.lastPlayedAnywhere).maxOrNull()?.let { date.format(Date(it)) }
+                        ?: if (facts != null) "Never" else "Not from here yet")
+                    // Playnite counts every session on the PC, at the desk and streamed; the handheld only its own.
+                    val fromHere = PlayLog.formatPlaytime(here)?.takeIf { facts != null && facts.playtime > here }?.let { " · $it from here" }.orEmpty()
+                    Fact("Playtime", PlayLog.formatPlaytime(game.totalPlaytime(here))?.plus(fromHere) ?: if (facts != null) "None yet" else "None from here yet")
+                    facts?.genres?.takeIf { it.isNotEmpty() }?.let { Fact("Genres", it.take(4).joinToString(", ")) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PowerChip(status)
                     Text(when {
                         action == HeroAction.CONNECT_TAILSCALE -> "You're away from home and no VPN is on."
+                        installState(game) != null -> installState(game)!!
                         status.streamReady -> "Ready to stream"
                         else -> "Play wakes the PC first"
                     }, style = type.caption, color = p.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -317,7 +369,7 @@ private fun Fact(label: String, value: String) {
     val p = Console.palette
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = Console.type.caption, color = p.muted)
-        Text(value, style = Console.type.label, color = p.foreground)
+        Text(value, style = Console.type.label, color = p.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

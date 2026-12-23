@@ -293,4 +293,16 @@ class PocketHubPcTest {
         assertNull(reader.line("data: not json"))
         assertNull(reader.line(""))
     }
+
+    @Test fun readsWhatPlayniteKnowsAboutAGame() {
+        val library = PocketHubPc.library("""{"revision":"r","games":[
+            {"id":"H","name":"Hades","playnite":{"installed":true,"installing":false,"playtimeSec":7200,"playCount":3,
+                "lastPlayed":"2026-12-20T20:00:00+00:00","genres":["Action"," ","Roguelike"],"source":"Steam"}},
+            {"id":"C","name":"Celeste","playnite":{"installed":false,"installing":true,"playtimeSec":-5,"lastPlayed":null,"genres":null}},
+            {"id":"M","name":"Manual","playnite":null}]}""")
+        val at = java.time.Instant.parse("2026-12-20T20:00:00Z").toEpochMilli()
+        assertEquals(PlayniteFacts(true, false, 7_200_000, at, listOf("Action", "Roguelike"), "Steam"), library.games[0].playnite)
+        assertEquals(PlayniteFacts(installed = false, installing = true), library.games[1].playnite)
+        assertNull(library.games[2].playnite)
+    }
 }
