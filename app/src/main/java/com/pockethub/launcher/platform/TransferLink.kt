@@ -238,6 +238,7 @@ class DeviceTransferLink(private val context: Context, private val transfer: Dev
 
     fun folderGrants() = transfer.folderGrants()
 
+    fun takeFailure(): String? = transfer.takeFailure()
     fun dismissDone() { transfer.dismissFinished(); mutable.update { it.copy(done = null) } }
 
     fun close() { stopSending(); stopDiscovery() }

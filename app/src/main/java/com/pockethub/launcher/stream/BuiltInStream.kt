@@ -10,8 +10,11 @@ import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvApp
 import com.limelight.nvstream.http.NvHTTP
 import com.limelight.nvstream.http.PairingManager
+import com.pockethub.launcher.controller.LaunchQuestions
+import com.pockethub.launcher.controller.OtherGameRunning
 import com.pockethub.launcher.controller.PcHost
 import com.pockethub.launcher.controller.RunningApp
+import com.pockethub.launcher.controller.blocks
 import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcLibraryContract
@@ -22,6 +25,9 @@ import android.hardware.display.DisplayManager
 import android.view.Display
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.security.cert.X509Certificate
 
@@ -45,9 +51,12 @@ class BuiltInStream(private val context: Context) : PcHost {
 
     /**
      * Pairs if needed, finds [target] on the PC and returns the intent that opens the stream screen.
-     * [progress] updates the launch screen's line, including the one-time PIN.
+     * [progress] updates the launch screen's line, including the one-time PIN, and [pairing] says when a PIN is
+     * waiting to be entered (null once it isn't). Fails with [OtherGameRunning] instead of closing another game,
+     * unless [replace] says that is fine.
      */
-    suspend fun prepare(profile: HubSettings, target: Target, progress: (String) -> Unit): Intent = runInterruptible(Dispatchers.IO) {
+    suspend fun prepare(profile: HubSettings, target: Target, replace: Boolean = false, pairing: (LaunchQuestions.Pairing?) -> Unit = {},
+        progress: (String) -> Unit): Intent = runInterruptible(Dispatchers.IO) {
         val address = hostAddress(profile.readinessUrl)
         val uniqueId = IdentityManager(context).uniqueId
         // Instant start: Home checked Apollo in the last few seconds, so go straight to the stream.
@@ -64,21 +73,24 @@ class BuiltInStream(private val context: Context) : PcHost {
             // The certificate saved at pairing time; Apollo's identity comes from its own answer, not from the address.
             val unpinned = NvHTTP(address, 0, uniqueId, null, crypto)
             val info = unpinned.getServerInfo(true)
-            val hostUuid = unpinned.getComputerDetails(info).uuid
-            var saved = hostUuid?.let { database.getComputerByUUID(it) }
-            var http = NvHTTP(address, saved?.httpsPort ?: 0, uniqueId, saved?.serverCert, crypto)
-            var details = runCatching { http.getComputerDetails(true) }.getOrNull()
+            val answered = unpinned.getComputerDetails(info)
+            var saved = answered.uuid?.let { database.getComputerByUUID(it) }
+            var http = NvHTTP(address, answered.httpsPort, uniqueId, saved?.serverCert, crypto)
+            // Only Apollo's own answer can say the pairing is gone; a failed connection is retried, then reported.
+            var details = if (saved?.serverCert == null) null else secureDetails(http)
             if (saved?.serverCert == null || details?.pairState != PairingManager.PairState.PAIRED) {
                 val pin = PairingManager.generatePinString()
                 progress("First time only: enter PIN $pin in Apollo's web page on your PC (Pairing tab)")
-                val pairing = NvHTTP(address, 0, uniqueId, null, crypto)
-                when (val state = pairing.pairingManager.pair(pairing.getServerInfo(true), pin, null)) {
+                val pairingHttp = NvHTTP(address, 0, uniqueId, null, crypto)
+                pairing(LaunchQuestions.Pairing(pin, pinPage(address)))
+                val result = try { pairingHttp.pairingManager.pair(pairingHttp.getServerInfo(true), pin, null) } finally { pairing(null) }
+                when (val state = result) {
                     PairingManager.PairState.PAIRED -> Unit
                     PairingManager.PairState.PIN_WRONG -> error("The PIN didn't match. Press Play again for a new one.")
                     PairingManager.PairState.ALREADY_IN_PROGRESS -> error("Your PC is already pairing with another device. Try again in a minute.")
                     else -> error("Pairing with your PC failed ($state). Press Play to try again.")
                 }
-                val cert: X509Certificate = pairing.pairingManager.pairedCert ?: error("Your PC didn't send its certificate")
+                val cert: X509Certificate = pairingHttp.pairingManager.pairedCert ?: error("Your PC didn't send its certificate")
                 http = NvHTTP(address, 0, uniqueId, cert, crypto)
                 details = http.getComputerDetails(true)
                 details.serverCert = cert
@@ -91,6 +103,9 @@ class BuiltInStream(private val context: Context) : PcHost {
             val app = findApp(http.appList, target)
             // One game at a time: Apollo refuses a new game while another runs, so close the old one first.
             if (pc.runningGameId != 0 && pc.runningGameId != app.appId) {
+                val other = http.appList.firstOrNull { it.appId == pc.runningGameId }
+                val running = RunningApp(pc.runningGameId, other?.appUUID, other?.appName ?: "A game")
+                if (!replace && running.blocks(target.appUuid, app.appName)) throw OtherGameRunning(running.name)
                 progress("Closing the game already running on your PC…")
                 http.quitApp()
             }
@@ -98,6 +113,20 @@ class BuiltInStream(private val context: Context) : PcHost {
         } finally {
             database.close()
         }
+    }
+
+    /** Apollo's details over the paired connection, tried [SECURE_TRIES] times. */
+    private fun secureDetails(http: NvHTTP): ComputerDetails {
+        var failure: IOException? = null
+        repeat(SECURE_TRIES) { attempt ->
+            if (attempt > 0) Thread.sleep(SECURE_RETRY_MS)
+            try { return http.getComputerDetails(true) }
+            catch (slow: SocketTimeoutException) { failure = slow }
+            // Any other interrupt means the launch was cancelled.
+            catch (stopped: InterruptedIOException) { throw stopped }
+            catch (error: IOException) { failure = error }
+        }
+        throw IOException("Your PC is on, but its secure connection didn't answer. You're still paired; press Play to try again.", failure)
     }
 
     private fun streamIntent(address: ComputerDetails.AddressTuple, pc: ComputerDetails, app: NvApp, uniqueId: String, cert: X509Certificate?): Intent =
@@ -176,6 +205,13 @@ class BuiltInStream(private val context: Context) : PcHost {
     companion object {
         /** How long a background check counts as fresh enough to start without a new handshake. */
         private const val WARM_MS = 20_000L
+        private const val SECURE_TRIES = 3
+        private const val SECURE_RETRY_MS = 700L
+        /** Apollo serves its web page one port above its stream port. */
+        internal fun pinPage(address: ComputerDetails.AddressTuple): String {
+            val host = if (':' in address.address && !address.address.startsWith('[')) "[${address.address}]" else address.address
+            return "https://$host:${address.port + 1}/pin"
+        }
         @Volatile private var decodersWarmed = false
 
         /** Lists the device's video decoders once in the background, so the stream screen doesn't wait on it. */

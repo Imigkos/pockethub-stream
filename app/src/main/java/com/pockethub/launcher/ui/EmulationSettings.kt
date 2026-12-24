@@ -26,11 +26,11 @@ internal fun EmulationSettings(first: Modifier, model: GbaViewModel = viewModel(
     var editing by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) model.chooseFolder(uri) }
     LaunchedEffect(model) { model.refresh() }
-    SettingsAction("Choose main folder", state.folder?.let { "Internal storage/$it" } ?: "Select ROMs in internal storage", {
+    SettingsAction("Choose main folder", state.folder?.let { "${if (state.onCard) "SD card" else "Internal storage"}/$it" } ?: "Select ROMs in internal storage or on the SD card", {
         if (!state.busy) runCatching { picker.launch(android.provider.DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:ROMs")) }
             .onFailure { linkError = "Android could not open the folder picker." }
     }, first, icon = ConsoleIcons.Folder)
-    SettingsNote("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted single-file ROMs. SD cards and multi-file games are not supported yet.")
+    SettingsNote("One main folder. Console folders use RomM identifiers: GBA, SNES, NES and so on. Downloads create the required folder automatically. GBA also accepts a ZIP containing one .gba game. Other consoles need extracted ROMs. A disc game with several files goes in a folder of its own inside the console folder.")
     (state.error ?: linkError)?.let { SettingsNote(it, warning = true) }
     if (state.legacyFolder) SettingsNote("Your previous GBA folder is still readable. Select its parent folder to enable other consoles and downloads.")
     RommSetup(model)

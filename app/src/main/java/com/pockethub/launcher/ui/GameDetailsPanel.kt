@@ -67,7 +67,7 @@ internal fun FullGameDetails(entry: GameEntry, model: GbaViewModel, dismiss: () 
             entry.remote?.summary?.takeIf { it.isNotBlank() }?.let { Text(it, style = Console.type.body, color = p.foreground) }
             if (entry.remote != null && !entry.remote.canDownload && entry.local == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConsoleIcon(ConsoleIcons.Info, p.muted, 16.dp)
-                Text("Browsing only: download needs a supported single-file ROM or GBA ZIP, checksum and size up to 512 MB.", style = Console.type.caption, color = p.muted)
+                Text("Browsing only: downloads need a supported ROM or disc format and a checksum for every file. Scan with hashes in RomM to add missing ones.", style = Console.type.caption, color = p.muted)
             }
         }
     }, confirmButton = { DialogButton(onClick = dismiss) { Text("Close") } })

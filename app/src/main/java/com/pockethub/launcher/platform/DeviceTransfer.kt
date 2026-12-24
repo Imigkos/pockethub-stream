@@ -32,7 +32,7 @@ data class TransferDone(val from: String, val at: Long)
  * new one encrypts them again with its own keystore key (keystore keys never leave a device).
  *
  * Receiving only stages the files. They replace this install's data at the next process start, in
- * [applyPending], before anything has opened a preference file or database.
+ * [applyPending], before anything has opened a preference file or database; [TransferSwap] undoes that when it fails.
  */
 class DeviceTransfer(private val context: Context, private val vault: SecretVault) {
     companion object {
@@ -43,7 +43,7 @@ class DeviceTransfer(private val context: Context, private val vault: SecretVaul
         private val SKIP_PREFS = setOf("encrypted_secrets.xml", "DecoderTombstone.xml", "GlPreferences.xml", "$DONE_PREFS.xml")
         private const val STAGING = "transfer_staging"
         private const val READY = "READY"
-        private const val CLEARED = "CLEARED"
+        private const val FAILURE = "failure"
         private const val SECRETS = "secrets.json"
         private const val MANIFEST = "manifest.json"
 
@@ -60,34 +60,35 @@ class DeviceTransfer(private val context: Context, private val vault: SecretVaul
         private fun stagingDir(context: Context) = context.getDir(STAGING, Context.MODE_PRIVATE)
 
         /**
-         * Puts a received transfer in place. Called first thing in [android.app.Application.onCreate]. Safe to repeat
-         * after a crash part way: clearing happens once (marked by CLEARED), then every staged file is moved in.
+         * Puts a received transfer in place. Called first thing in [android.app.Application.onCreate]. When that fails,
+         * this handheld keeps the data it had and [takeFailure] says why.
          */
         fun applyPending(context: Context) {
             val staging = stagingDir(context)
             val ready = File(staging, READY)
             if (!ready.exists()) { staging.listFiles()?.forEach { it.deleteRecursively() }; return }
-            val data = context.dataDir
-            runCatching {
+            val swap = TransferSwap(context.dataDir, staging, ROOTS, ::skipped)
+            val outcome = runCatching {
+                if (swap.interruptedUndo) { swap.undo(); throw IOException("It was interrupted") }
                 val manifest = JSONObject(ready.readText())
-                if (!File(staging, CLEARED).exists()) {
-                    ROOTS.forEach { root -> File(data, root).listFiles()?.forEach { if (!skipped(root, it.name)) it.deleteRecursively() } }
-                    File(staging, CLEARED).createNewFile()
+                swap.apply {
+                    val secrets = File(staging, SECRETS).takeIf { it.exists() }?.readText()?.let(::JSONObject)
+                    if (secrets != null) SecretVault(context).replaceAll(secrets.keys().asSequence().associateWith { secrets.optString(it) })
+                    check(context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).edit()
+                        .putString("from", manifest.optString("from")).putLong("at", System.currentTimeMillis()).commit()) { "Couldn't save the result" }
                 }
-                ROOTS.forEach { root ->
-                    File(staging, "data/$root").listFiles()?.forEach { child ->
-                        val target = File(data, "$root/${child.name}")
-                        target.parentFile?.mkdirs()
-                        if (target.exists()) target.deleteRecursively()
-                        if (!child.renameTo(target)) { child.copyRecursively(target, overwrite = true); child.deleteRecursively() }
-                    }
-                }
-                val secrets = File(staging, SECRETS).takeIf { it.exists() }?.readText()?.let(::JSONObject)
-                if (secrets != null) SecretVault(context).replaceAll(secrets.keys().asSequence().associateWith { secrets.optString(it) })
-                context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).edit()
-                    .putString("from", manifest.optString("from")).putLong("at", System.currentTimeMillis()).commit()
             }
-            staging.deleteRecursively()
+            outcome.onFailure { failure ->
+                context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(FAILURE, "The copy from your other handheld couldn't be put in place: ${failure.message ?: "storage error"}. " +
+                        "This handheld kept its own data and the other one still has everything. Try the transfer again.").commit()
+            }
+            // Old data that couldn't be put back yet stays aside for the next start.
+            if (outcome.isSuccess || swap.restored) {
+                // READY goes first: without it a half-deleted staging folder is only leftovers.
+                ready.delete()
+                staging.deleteRecursively()
+            }
         }
     }
 
@@ -204,6 +205,11 @@ class DeviceTransfer(private val context: Context, private val vault: SecretVaul
 
     fun finished(): TransferDone? = context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).let { prefs ->
         prefs.getString("from", null)?.let { TransferDone(it, prefs.getLong("at", 0)) }
+    }
+
+    /** Why the last received copy couldn't be put in place, once; null when nothing went wrong. */
+    fun takeFailure(): String? = context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).let { prefs ->
+        prefs.getString(FAILURE, null)?.also { prefs.edit().remove(FAILURE).apply() }
     }
 
     fun dismissFinished() { context.getSharedPreferences(DONE_PREFS, Context.MODE_PRIVATE).edit().clear().apply() }

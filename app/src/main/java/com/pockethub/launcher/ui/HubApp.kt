@@ -346,6 +346,7 @@ fun HubApp(model: HubViewModel) {
             is Overlay.Arrange -> ArrangePinnedAppsDialog(orderedPins, model::moveFavorite, model::resetFavoriteOrder, open.component) { overlay = null }
             null -> Unit
         }
+        LaunchQuestionDialogs(model)
         if (message != null) ConsoleAlertDialog(onDismissRequest = model::dismissMessage, title = { Text("PocketHub") },
             text = { Text(message.orEmpty()) }, confirmButton = { DialogButton(onClick = model::dismissMessage) { Text("OK") } })
         // Once, on Home, after an update from Settings > Updates installed.

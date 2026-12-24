@@ -25,18 +25,24 @@ class PcGameActions(
     /** The stream's size, which the game starts at on Apollo's virtual display. */
     data class StreamSize(val width: Int, val height: Int, val fps: Int)
 
+    /** Whether [startFirst] would ask the PC app to start the game [uuid]. */
+    fun startsFirst(config: HubSettings, uuid: String?): Boolean =
+        config.pcStartFirst && access.paired() && !uuid.isNullOrBlank() && !config.demo
+
     /**
      * Starts the game [uuid] on the PC and waits until its window is up (PocketHub PC says so, at most [WAIT_MS]),
      * updating [progress]. Never fails: when anything goes wrong it says so on [progress] and returns [Started.FELL_BACK],
-     * and the stream starts the game as before.
+     * and the stream starts the game as before. [replace] lets the PC close another running game first; without it
+     * the PC refuses while one runs.
      */
-    suspend fun startFirst(profile: HubSettings, config: HubSettings, uuid: String?, title: String, size: StreamSize, progress: (String) -> Unit): Started {
-        if (!config.pcStartFirst || !access.paired() || uuid.isNullOrBlank() || config.demo) return Started.SKIPPED
+    @Suppress("LongParameterList")
+    suspend fun startFirst(profile: HubSettings, config: HubSettings, uuid: String?, title: String, size: StreamSize, replace: Boolean = false, progress: (String) -> Unit): Started {
+        if (!startsFirst(config, uuid)) return Started.SKIPPED
         val token = access.token()
         val link = links.pcApp(profile)
         try {
             progress("Starting $title on your PC…")
-            if (link.launch(token, PcLaunchRequest(uuid, size.width, size.height, size.fps))) return Started.ALREADY_RUNNING
+            if (link.launch(token, PcLaunchRequest(checkNotNull(uuid), size.width, size.height, size.fps, replace = replace))) return Started.ALREADY_RUNNING
             val until = clock() + WAIT_MS
             var misses = 0
             while (clock() < until) {
