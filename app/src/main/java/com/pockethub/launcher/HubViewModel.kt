@@ -92,6 +92,7 @@ import com.pockethub.launcher.platform.mergeRecentApps
 import com.pockethub.launcher.platform.packageOf
 import com.pockethub.launcher.stream.BuiltInStream
 import com.pockethub.launcher.stream.StreamSkin
+import com.pockethub.launcher.ui.LAUNCH_ART_EDGE
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -216,6 +217,8 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun onHidden() { if (questions.pairing.value == null) wake.cancel() }
     /** What the full-screen launch screen shows while a game starts. */
     val launching = launcher.launching
+    /** The launch screen is up: only B (cancel) does anything. */
+    val launchScreenUp: Boolean get() = launcher.covering
     private val checks = DiagnosticsController(viewModelScope)
     val diagnostics = checks.state
     private val apkUpdates = ApkUpdates(application)
@@ -815,7 +818,9 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         if (!foreground.value) { progress("Ready. Come back to PocketHub to start."); foreground.first { it } }
         intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
-        StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork, config.uiSoundVolume)
+        StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork, config.uiSoundVolume,
+            art = shown.art?.let { catching { pcArtwork.load(it, LAUNCH_ART_EDGE) }.getOrNull() },
+            onScreen = if (shown.desktop) null else ({ gameActions.awaitOnScreen(profile, target.appUuid) }))
         app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), handoffAnimation(config.reducedMotion))
         return "Streaming ${if (shown.desktop) "your Desktop" else shown.title} · end the stream to come back here"
     }

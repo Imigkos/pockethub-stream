@@ -4,6 +4,15 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.35
+
+### Added
+- **Seamless launch.** Play grows the game's cover into a loading screen in your theme, which stays up while the PC wakes, connects and loads the game, then fades into it. With PocketHub PC paired and updated, it waits until the game fills the PC's screen, so the Windows desktop, launchers and splash windows stay hidden. After 8 seconds of loading, A shows the PC straight away; B goes back. Without PocketHub PC, or with an older version, it lifts at the first picture.
+
+### Fixed
+- **No black flash before the game.** The loading screen waits for a picture, not just for the connection.
+- **A PC at the Windows sign-in screen says so,** instead of opening a stream that can't start the game.
+
 ## PocketHub Stream 0.34
 
 ### Added

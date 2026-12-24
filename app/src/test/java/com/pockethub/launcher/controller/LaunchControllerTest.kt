@@ -6,6 +6,7 @@ import com.pockethub.core.ArtEntry
 import com.pockethub.core.DemoScenario
 import com.pockethub.core.WakeCoordinator
 import com.pockethub.core.WakePhase
+import com.pockethub.core.WakeState
 import com.pockethub.launcher.LaunchCard
 import com.pockethub.launcher.data.HubSettings
 import com.pockethub.launcher.data.PcGame
@@ -41,6 +42,14 @@ class LaunchControllerTest {
             opened += profile to entry
             "Streaming ${card?.title}"
         }
+    }
+
+    @Test fun theLaunchScreenStaysUpFromPlayUntilTheStreamIsOpen() {
+        val card = LaunchCard("Hades")
+        val up = WakePhase.entries.filter { LaunchController.covers(WakeState(it), card, demo = false) }
+        assertEquals(listOf(WakePhase.CHECKING, WakePhase.WAKING, WakePhase.WAITING, WakePhase.READY, WakePhase.LAUNCHING, WakePhase.HANDED_OFF), up)
+        assertFalse(LaunchController.covers(WakeState(WakePhase.HANDED_OFF), card, demo = true), "a demo has no stream to hand over to")
+        assertFalse(LaunchController.covers(WakeState(WakePhase.WAKING), null, demo = false), "a plain wake keeps to Home's strip")
     }
 
     @Test fun aGameFromApollosListStreamsByItsUuidAndDesktopByName() {

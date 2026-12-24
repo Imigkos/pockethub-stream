@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.pockethub.core.WakePhase
+import com.pockethub.launcher.controller.LaunchController
 import com.pockethub.core.WakeState
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -222,7 +223,8 @@ fun HubApp(model: HubViewModel) {
         BackHandler(enabled = page != Page.SETTINGS && overlay == null && (wake.busy || page != Page.HOME)) {
             if (wake.busy) model.wake.cancel() else page = Page.HOME
         }
-        CompositionLocalProvider(LocalAppBadges provides badges) {
+        val launchOrigin = remember { LaunchOrigin() }
+        CompositionLocalProvider(LocalAppBadges provides badges, LocalLaunchOrigin provides launchOrigin) {
         Surface(Modifier.fillMaxSize(), color = Ink, contentColor = Cream) {
             Box(Modifier.fillMaxSize()) {
                 // A game theme shows only its own picture (or its drawn backdrop), never the custom background.
@@ -317,7 +319,9 @@ fun HubApp(model: HubViewModel) {
                     if (shortcutsEnabled && toast == null && page != Page.SETTINGS) IdleHint(page, model.inputs)
                 }
                 // Over everything: the stream opens over the game's launch screen, never over Home.
-                LaunchCurtain(wake, launching, config.demo, model.pcArtwork::load)
+                LaunchCurtain(wake, launching, config.demo, model.pcArtwork::load, launchOrigin, model.wake::cancel)
+                // Composed last, so B cancels the launch before any page underneath sees it.
+                if (LaunchController.covers(wake, launching, config.demo)) BackHandler { model.wake.cancel() }
             }
         }
         }
