@@ -19,7 +19,7 @@ class LiveEnvironmentTest {
             apollo.enqueue(MockResponse().setBody(serverInfo()))
             val probe = LiveEnvironment(HubSettings(demo = false, readinessUrl = apollo.url("/serverinfo").toString()), "", host.lowercase()).probe()
             assertTrue(probe.ready, probe.detail)
-            assertEquals("Streaming service responded · Gaming PC", probe.detail)
+            assertEquals("Apollo answered · Gaming PC", probe.detail)
             val request = apollo.takeRequest()
             assertEquals("GET", request.method)
             assertEquals("no-store", request.getHeader("Cache-Control"))

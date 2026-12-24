@@ -111,7 +111,7 @@ class LivePcStatus(private val settings: HubSettings, private val token: String,
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { return PcStatus(PcPower.UNKNOWN, detail = "Cannot reach Apollo or read UpSnap status. Check Tailscale / sign-in.") }
         return when (power) {
-            "online" -> PcStatus(PcPower.ON, detail = "PC is on. Streaming service is not reachable on this route.")
+            "online" -> PcStatus(PcPower.ON, detail = PocketHubPc.APOLLO_UNREACHABLE)
             "offline" -> PcStatus(PcPower.OFF, detail = "Off or asleep · reported by UpSnap")
             "waking", "pending" -> PcStatus(PcPower.WAKING, detail = "UpSnap reports the PC is starting")
             else -> PcStatus(PcPower.UNKNOWN, detail = "UpSnap has no confirmed power status")

@@ -32,6 +32,9 @@ class PcLibraryControllerTest {
         val asked = mutableListOf<String?>()
         val covers = mutableListOf<String>()
         var failure: Exception? = null
+        var coverFailure: Exception? = null
+        /** When set, holds the next list request until it completes. */
+        var gate: CompletableDeferred<Unit>? = null
         override suspend fun health() = true
         override suspend fun pair(code: String, deviceName: String) = PcAppPairing("t", "PC")
         override suspend fun status(token: String): PocketHubPcStatus = throw UnsupportedOperationException()
@@ -40,11 +43,12 @@ class PcLibraryControllerTest {
         override suspend fun unpair(token: String) = Unit
         override suspend fun library(token: String, revision: String?): PcAppLibrary? {
             asked += revision
+            gate?.await()
             failure?.let { throw it }
             val now = library!!
             return if (revision == now.revision) null else now
         }
-        override suspend fun cover(token: String, sha256: String): ByteArray { covers += sha256; return art[sha256] ?: throw java.io.IOException("404") }
+        override suspend fun cover(token: String, sha256: String): ByteArray { covers += sha256; coverFailure?.let { throw it }; return art[sha256] ?: throw java.io.IOException("404") }
     }
 
     private class Fixture(scope: TestScope, val store: PcLibraryStore = PcLibraryStore(Files.createTempDirectory("pc-library").toFile()),
@@ -108,6 +112,73 @@ class PcLibraryControllerTest {
         assertEquals(listOf<String?>(null, null), app.asked)
         assertEquals("r1", fixture.controller.state.value.library?.revision)
         assertNotNull(fixture.controller.state.value.library!!.games.first { it.name == "Hades" }.cover)
+    }
+
+    @Test fun aPcThatStopsAnsweringIsNotAskedForEveryRemainingCover() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        app.library = pcAppLibrary("r1", *(1..20).map { "Game $it" to art(it) }.toTypedArray())
+        app.coverFailure = java.net.SocketTimeoutException("timeout")
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        assertEquals(2, app.covers.size)
+        assertEquals(20, fixture.controller.state.value.library?.count)
+        assertNull(fixture.controller.state.value.library?.revision)
+
+        // Art the PC answers for but doesn't have holds up nothing else.
+        app.covers.clear()
+        app.coverFailure = java.io.IOException("PocketHub PC answered HTTP 404")
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        assertEquals(20, app.covers.size)
+    }
+
+    @Test fun newArtThatCouldNotBeFetchedKeepsTheOldArt() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        app.art[PcLibraryContract.sha256(art(1))] = art(1)
+        app.library = pcAppLibrary("r1", "Hades" to art(1))
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        app.library = pcAppLibrary("r2", "Hades" to art(2))
+        fixture.controller.changed("r2", fixture.profile, online = true); runCurrent()
+        val library = fixture.controller.state.value.library!!
+        assertEquals(PcLibraryContract.sha256(art(1)), library.games.first { it.name == "Hades" }.cover)
+        assertNotNull(fixture.controller.image(library.games.first { it.name == "Hades" }.cover))
+        assertNull(library.revision)
+        // Art that was taken away goes.
+        app.library = pcAppLibrary("r3", "Hades" to null)
+        fixture.controller.changed("r3", fixture.profile, online = true); runCurrent()
+        assertNull(fixture.controller.state.value.library!!.games.first { it.name == "Hades" }.cover)
+    }
+
+    @Test fun aChangeAnnouncedDuringASyncIsReadAfterIt() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        runCurrent()
+        app.library = pcAppLibrary("r1", "Hades" to null)
+        val gate = CompletableDeferred<Unit>()
+        app.gate = gate
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        fixture.controller.changed("r1", fixture.profile, online = true)
+        fixture.controller.changed("r2", fixture.profile, online = true); runCurrent()
+        assertEquals(1, app.asked.size)
+        app.gate = null
+        gate.complete(Unit)
+        // The first answer was read before the change.
+        app.library = pcAppLibrary("r2", "Hades" to null, "Celeste" to null)
+        runCurrent()
+        assertEquals("r2", fixture.controller.state.value.library?.revision)
+        assertFalse(fixture.controller.state.value.syncing)
+        assertTrue(app.asked.size <= 2)
+    }
+
+    @Test fun aListThePcCannotReadKeepsTheSavedGames() = runTest {
+        val app = LibraryPcApp()
+        val fixture = Fixture(this, app = app)
+        app.library = pcAppLibrary("r1", "Hades" to null)
+        fixture.controller.refresh(fixture.profile, ready = false, online = true, quiet = true, pcAppUp = true); runCurrent()
+        app.failure = java.io.IOException("PocketHub PC can't find Apollo on your PC")
+        fixture.controller.changed("r9", fixture.profile, online = true); runCurrent()
+        assertEquals(1, fixture.controller.state.value.library?.count)
+        assertEquals("r1", fixture.store.cached()?.revision)
     }
 
     @Test fun anOlderPcAppFallsBackToApolloAndAForgottenHandheldUnpairs() = runTest {

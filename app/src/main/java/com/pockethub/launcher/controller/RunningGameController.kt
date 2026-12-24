@@ -132,6 +132,7 @@ class RunningGameController(
         if (!confirmed(Closing.FORCE, running, "Press Y again to force close ${running.name}. Unsaved progress is lost.")) return
         val config = settings.value
         val profile = route.profile(config)
+        notices.inform("Force closing ${running.name}…")
         scope.launch {
             catching { actions.forceClose(config, profile, running.name) }
                 .onSuccess { mutable.value = null; closed = running.copy(appId = 0, paused = false); notices.inform(it) }

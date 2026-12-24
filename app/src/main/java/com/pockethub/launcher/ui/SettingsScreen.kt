@@ -260,7 +260,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                                 Modifier.focusRequester(contentFocus), value = config.connectionMode.label, onAdjust = model::cycleConnectionMode, icon = ConsoleIcons.Route)
                             SettingsStatus(if (config.demo) "Demo · no live connection" else "${if (config.connectionMode == ConnectionMode.AUTO) "Auto · " else ""}${route?.label ?: "Detecting…"} · ${status.detail}")
                             SettingsAction("Wake PC", "Start Apollo without opening a stream", { model.play(false) }, enabled = !wake.busy, icon = ConsoleIcons.Wake)
-                            SettingsAction("Run connection check", "Read Apollo, UpSnap and updater status without waking the PC", {
+                            SettingsAction("Run connection check", "Ask Apollo, PocketHub PC, UpSnap and the home server without waking the PC", {
                                 dialog = SettingsDialog.CONNECTION_CHECK; model.runConnectionCheck()
                             }, enabled = !wake.busy, icon = ConsoleIcons.Signal)
                             SettingsAction("Tailscale", "Connect, disconnect or open Tailscale. ${device.network} · ${device.vpn}", { dialog = SettingsDialog.TAILSCALE }, value = device.vpn, icon = ConsoleIcons.Route)
@@ -287,7 +287,7 @@ internal fun SettingsScreen(model: HubViewModel, config: HubSettings, game: ArtE
                             SettingsAction("PocketHub PC", "Pair with the PC app for status, the running game and Sleep", { advanced = "PcApp" },
                                 value = if (pcAppPaired != null) "Paired" else "Not paired", icon = ConsoleIcons.Handheld)
                             SettingsAction("Playnite launcher", game?.title ?: "Import your .art launcher", { advanced = "Playnite" }, value = if (game == null) "Not imported" else null, icon = ConsoleIcons.Play)
-                            SettingsAction("Home server", "hserver address and read token for PC games and stream stats", { advanced = "Updates" }, icon = ConsoleIcons.Server)
+                            SettingsAction("Home server", "hserver address and read token for themes, speed tests and stream stats", { advanced = "Updates" }, icon = ConsoleIcons.Server)
                             SettingsAction("Demo & troubleshooting", "Simulated wake scenarios and timing", { advanced = "Demo" }, value = if (config.demo) "Demo on" else null, icon = ConsoleIcons.Wrench)
                             SettingsAction("Default home app", "Choose PocketHub in Android", { model.action { model.external.homeSettings() } }, icon = ConsoleIcons.Home)
                             SettingsHeading("Backup")

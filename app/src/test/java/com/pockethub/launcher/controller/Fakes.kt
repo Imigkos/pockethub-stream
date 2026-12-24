@@ -7,11 +7,14 @@ import com.pockethub.core.WakeEnvironment
 import com.pockethub.launcher.data.ApolloApp
 import com.pockethub.launcher.data.Credentials
 import com.pockethub.launcher.data.HubSettings
+import com.pockethub.launcher.data.PcAppEvent
 import com.pockethub.launcher.data.PcAppPairing
+import com.pockethub.launcher.data.PcKillResult
 import com.pockethub.launcher.data.PocketHubPcLink
 import com.pockethub.launcher.data.PocketHubPcStatus
 import com.pockethub.launcher.data.PlayLocation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 
 /** A live (not demo) setup with both play locations saved. */
 val liveSettings = HubSettings(demo = false, readinessUrl = "http://100.83.184.83:47989/serverinfo", upsnapUrl = "http://100.96.25.125:8091",
@@ -38,7 +41,7 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     /** Answers a status request when [statuses] is empty; null throws. */
     var status: (() -> PocketHubPcStatus)? = null
     var alreadyRunning = false
-    var killed: String? = "Hades"
+    var killed = PcKillResult("Hades")
     var launchFailure: Exception? = null
     var killFailure: Exception? = null
     val launches = mutableListOf<com.pockethub.launcher.data.PcLaunchRequest>()
@@ -52,7 +55,16 @@ class FakePcApp(val url: String) : PocketHubPcLink {
     override suspend fun launch(token: String, request: com.pockethub.launcher.data.PcLaunchRequest): Boolean {
         calls += "launch ${request.uuid}"; launches += request; (failure ?: launchFailure)?.let { throw it }; return alreadyRunning
     }
-    override suspend fun kill(token: String): String? { calls += "kill $token"; (failure ?: killFailure)?.let { throw it }; return killed }
+    /** What each events connection sends before it stays open; [eventsEnd] drops the line instead. */
+    val events = mutableListOf<PcAppEvent>()
+    var eventsEnd: Exception? = null
+    var listening = 0
+    override suspend fun events(token: String, onEvent: suspend (PcAppEvent) -> Unit) {
+        calls += "events"; failure?.let { throw it }
+        listening++
+        try { events.forEach { onEvent(it) }; eventsEnd?.let { throw it }; awaitCancellation() } finally { listening-- }
+    }
+    override suspend fun kill(token: String): PcKillResult { calls += "kill $token"; (failure ?: killFailure)?.let { throw it }; return killed }
     var sleepWasComing = true
     override suspend fun cancelSleep(token: String): Boolean { calls += "cancel-sleep $token"; failure?.let { throw it }; return sleepWasComing }
     override suspend fun unpair(token: String) { calls += "unpair $token"; failure?.let { throw it } }
@@ -62,7 +74,7 @@ class FakePcApp(val url: String) : PocketHubPcLink {
 class FakeEnvironment(var ready: Boolean = false, private val wakes: Boolean = true) : WakeEnvironment {
     var probes = 0
     var wakeRequests = 0
-    override suspend fun probe(): Probe { probes++; return Probe(ready, if (ready) "Streaming service responded" else "No answer") }
+    override suspend fun probe(): Probe { probes++; return Probe(ready, if (ready) "Apollo answered" else "No answer") }
     override suspend fun wake() { wakeRequests++; if (wakes) ready = true }
 }
 

@@ -12,7 +12,9 @@ import kotlinx.coroutines.launch
 
 enum class PcPower { CHECKING, ON, OFF, WAKING, UNKNOWN, DEMO, NOT_CONFIGURED }
 data class PcStatus(val power: PcPower = PcPower.CHECKING, val streamReady: Boolean = false,
-    val detail: String = "Checking Apollo", val pcApp: PcAppReport? = null)
+    val detail: String = "Checking Apollo", val pcApp: PcAppReport? = null,
+    /** True when the PC itself said it can't stream (it is going to sleep), which isn't a missed check to wait out. */
+    val certain: Boolean = false)
 
 /**
  * What the paired PocketHub PC app reported at the last check: the game Apollo is streaming (kept while paused, when
@@ -36,7 +38,8 @@ class PcStatusMonitor(private val scope: CoroutineScope) {
      * and returns to the fast rate as soon as a reading changes. [keepLast] shows the previous reading
      * until the first new one arrives; use it when the target is unchanged.
      * Once Apollo answers, one missed check does not take Play away: the PC must miss [confirmDrop]
-     * checks in a row (re-checked at the fast rate) before the status says it is no longer ready.
+     * checks in a row (re-checked at the fast rate) before the status says it is no longer ready, unless the PC said
+     * so itself ([PcStatus.certain]).
      */
     fun start(intervalMs: Long = 5_000, keepLast: Boolean = false, stableIntervalMs: Long = 30_000, settleAfter: Int = 3,
         confirmDrop: Int = 3, observe: suspend () -> PcStatus) {
@@ -54,7 +57,7 @@ class PcStatusMonitor(private val scope: CoroutineScope) {
                 currentCoroutineContext().ensureActive()
                 if (id != generation) return@launch
                 val current = mutable.value
-                if (current.streamReady && !next.streamReady && next.power != PcPower.NOT_CONFIGURED && ++misses < confirmDrop) {
+                if (current.streamReady && !next.streamReady && !next.certain && next.power != PcPower.NOT_CONFIGURED && ++misses < confirmDrop) {
                     delay(intervalMs)
                     continue
                 }
