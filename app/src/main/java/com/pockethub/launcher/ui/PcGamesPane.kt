@@ -298,7 +298,7 @@ private fun GamePage(game: PcGame, record: PlayRecord?, status: PcStatus, action
             p.background.copy(alpha = 0.45f)))))
         Row(Modifier.fillMaxSize().padding(28.dp), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
             val coverShape = Console.shapes.medium
-            Box(Modifier.fillMaxHeight(0.94f).aspectRatio(0.75f).cursor(true, coverShape, lift = false).clip(coverShape).background(p.surface)) {
+            Box(Modifier.fillMaxHeight(0.94f).aspectRatio(0.75f).launchOrigin().cursor(true, coverShape, lift = false).clip(coverShape).background(p.surface)) {
                 val cover = rememberArtwork(image(game.cover), artwork, 720)
                 when {
                     game.desktop -> DesktopArt(Modifier.fillMaxSize())

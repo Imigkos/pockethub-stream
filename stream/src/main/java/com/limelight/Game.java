@@ -458,6 +458,31 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private volatile com.limelight.binding.video.StreamUpscaler upscaler;
     private int menuKeyCode;
     public volatile String connectionStage;
+    /**
+     * PocketHub Stream: set while the launch curtain covers the stream. Nothing pressed then reaches the PC, since the
+     * player can't see what it would do; A runs this, which lifts the curtain, and B leaves the stream.
+     */
+    public volatile Runnable curtainSkip;
+
+    /** PocketHub Stream: true once connected with a picture to show. */
+    public boolean hasPicture() { return connected && decoderRenderer != null && decoderRenderer.hasShownFrames(); }
+
+    /** PocketHub Stream: handles a button while the curtain is up. */
+    private void curtainKey(Runnable skip, KeyEvent event) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) return;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_BUTTON_A:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+                skip.run();
+                break;
+            case KeyEvent.KEYCODE_BUTTON_B:
+                finish();
+                break;
+            default:
+                break;
+        }
+    }
 
     public static final String CLIPBOARD_IDENTIFIER = "ArtemisStreaming";
 
@@ -2291,6 +2316,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return false;
         }
 
+        Runnable skip = curtainSkip;
+        if (skip != null && !event.isSystem()) {
+            curtainKey(skip, event);
+            return true;
+        }
+
         int deviceId = event.getDeviceId();
         if (prefConfig.ignoreSynthEvents && deviceId <= 0) {
             return false;
@@ -3016,6 +3047,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     // Returns true if the event was consumed
     // NB: View is only present if called from a view callback
     public boolean handleMotionEvent(View view, MotionEvent event) {
+        if (curtainSkip != null) return true;
+
         // Pass through mouse/touch/joystick input if we're not grabbing
         if (!grabbedInput) {
             return false;

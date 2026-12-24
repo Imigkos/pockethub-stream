@@ -144,7 +144,7 @@ private fun PcBayCard(bay: PcBay, art: ImageBitmap?, open: Float, selected: Bool
     val shape = Console.shapes.large
     val status = bay.status
     val tone = when (status.power) { PcPower.ON, PcPower.DEMO -> p.accent; PcPower.OFF -> p.warning; else -> p.muted }
-    TileFocus(selected, onFocus, modifier) { base, focused ->
+    TileFocus(selected, onFocus, modifier.launchOrigin()) { base, focused ->
         Box(base.cursor(focused, shape).clip(shape).background(p.surface.copy(alpha = 0.62f))
             // Select opens the stream settings while a game runs, to change them before resuming.
             .tileShortcuts(onX = onX, onY = onForceClose.takeIf { bay.running }, onSelect = onStreamSettings.takeIf { bay.running })

@@ -58,9 +58,12 @@ data class PocketHubPcStatus(
     /** True while a download on the PC holds its idle sleep off. */
     val waitingForDownload: Boolean = false,
     val version: String? = null,
+    /** Whether the running game is on screen yet; null from a PC app too old to say. */
+    val gameScreen: GameScreen? = null,
 ) {
     enum class ApolloService { MISSING, STOPPED, STARTING, RUNNING, STOPPING, OTHER }
     enum class Watchdog { OK, WAITING, RECOVERING, GAVE_UP, MISSING, DISABLED, OTHER }
+    enum class GameScreen { NONE, STARTING, READY, OTHER }
     enum class LaunchState { STARTING, READY, FAILED, OTHER }
     data class Launch(val state: LaunchState, val uuid: String, val name: String?, val message: String?)
     data class GameProcess(val name: String, val responding: Boolean)
@@ -113,6 +116,7 @@ data class PocketHubPcStatus(
                 signedIn = power?.optBoolean("signedIn", true) ?: true,
                 waitingForDownload = autoSleep?.text("waitingFor") == "download",
                 version = json.text("version"),
+                gameScreen = stream?.text("screen")?.let { enumOf(it, GameScreen.OTHER) },
             )
         }
 
