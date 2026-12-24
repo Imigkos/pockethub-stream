@@ -112,12 +112,13 @@ class RommCatalogTest {
                 RommClient().download(server.url("/"), token, game, stage) {}
                 assertContentEquals(bytes, stage.readBytes())
                 assertEquals("Bearer $token", server.takeRequest().getHeader("Authorization"))
+                stage.delete()
                 server.enqueue(MockResponse().setBody(Buffer().write(ByteArray(32) { 1 })))
                 assertFails { RommClient().download(server.url("/"), token, game, stage) {} }
                 assertFalse(stage.exists())
-                server.enqueue(MockResponse().setBody(Buffer().write(bytes.copyOf(8))).setHeader("Content-Length", 32).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END))
-                assertFails { RommClient().download(server.url("/"), token, game, stage) {} }
-                assertFalse(stage.exists())
+                repeat(8) { server.enqueue(MockResponse().setBody(Buffer().write(bytes.copyOf(8))).setHeader("Content-Length", 32).setSocketPolicy(SocketPolicy.DISCONNECT_AT_END)) }
+                assertFailsWith<java.io.IOException> { RommClient().download(server.url("/"), token, game, stage) {} }
+                assertEquals(8, stage.length(), "what arrived is kept for the next try")
             } finally { stage.delete() }
         }
     }
@@ -160,5 +161,70 @@ class RommCatalogTest {
                 assertFalse(cover.exists()); assertFalse(File(cover.parentFile, "${cover.name}.part").exists())
             } finally { cover.delete() }
         }
+    }
+    /** Serves [content] like nginx, but drops the connection after [chunk] bytes of every answer. */
+    private fun flaky(content: ByteArray, chunk: Int) = object : okhttp3.mockwebserver.Dispatcher() {
+        override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+            val start = request.getHeader("Range")?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+            val rest = content.copyOfRange(start, content.size)
+            val response = MockResponse().setBody(Buffer().write(rest.copyOf(minOf(chunk, rest.size)))).setHeader("Content-Length", rest.size)
+            if (start > 0) response.setResponseCode(206).setHeader("Content-Range", "bytes $start-${content.size - 1}/${content.size}")
+            return if (rest.size > chunk) response.setSocketPolicy(SocketPolicy.DISCONNECT_AT_END) else response
+        }
+    }
+    @Test fun aDroppedDownloadContinuesWhereItStopped() = runTest {
+        MockWebServer().use { server ->
+            val content = ByteArray(100) { it.toByte() }
+            val source = fixture(); source.getJSONArray("files").getJSONObject(0).put("file_size_bytes", 100).put("sha1_hash", RommContract.digest("SHA-1", content))
+            val stage = File.createTempFile("pockethub-romm", ".part")
+            try {
+                server.dispatcher = flaky(content, 10)
+                val seen = mutableListOf<Long>()
+                // Like a server name with an address nothing answers on: a dropped answer must not get stuck on that one.
+                val addresses = object : okhttp3.Dns {
+                    override fun lookup(hostname: String) = listOf("127.0.0.1", "::1").map(java.net.InetAddress::getByName)
+                }
+                val romm = RommClient(PrivateHttp.client(20).newBuilder().dns(addresses).build())
+                romm.download(server.url("/").newBuilder().host("localhost").build(), token, RommContract.parse(source)!!, stage) { seen += it }
+                assertContentEquals(content, stage.readBytes())
+                assertEquals(seen.sorted(), seen, "progress never goes back")
+                assertEquals(10, server.requestCount)
+                // The next call finds the finished file and asks for nothing.
+                RommClient().download(server.url("/"), token, RommContract.parse(source)!!, stage) {}
+                assertEquals(10, server.requestCount)
+            } finally { stage.delete() }
+        }
+    }
+    private fun discFile(id: Int, name: String, folder: String = "roms/psx/Game") = JSONObject().put("id", id).put("file_name", name).put("file_path", folder)
+        .put("file_size_bytes", 32).put("sha1_hash", RommContract.digest("SHA-1", name.toByteArray())).put("category", "game")
+    private fun discGame(vararg files: JSONObject) = fixture().put("platform_slug", "psx").put("fs_name", "Game").put("has_multiple_files", true)
+        .put("sha1_hash", "a".repeat(40)).put("files", JSONArray(files.toList()))
+    @Test fun aDiscGameOfSeveralFilesDownloadsEachWithItsOwnHash() {
+        val game = RommContract.parse(discGame(discFile(1, "Game.cue"), discFile(2, "Game.bin")))!!
+        assertTrue(game.canDownload); assertEquals(64L, game.size); assertEquals(listOf("Game.cue", "Game.bin"), game.downloads.map { it.name })
+        assertEquals(game, ServerGame.cached(JSONObject(game.json().toString())))
+        val url = RommContract.download(RommContract.base("http://100.96.25.125:8093"), game, game.files[1])
+        assertEquals("2", url.queryParameter("file_ids")); assertEquals("Game.bin", url.pathSegments.last())
+        // A file without a hash, one in a subfolder, or two versions side by side can't be installed as one game.
+        assertFalse(RommContract.parse(discGame(discFile(1, "Game.cue"), discFile(2, "Game.bin").put("sha1_hash", "")))!!.canDownload)
+        assertFalse(RommContract.parse(discGame(discFile(1, "Game.cue"), discFile(2, "Game.bin", "roms/psx/Game/sub")))!!.canDownload)
+        assertFalse(RommContract.parse(discGame(discFile(1, "Game (USA).chd"), discFile(2, "Game (Europe).chd")))!!.canDownload)
+        assertFalse(RommContract.parse(discGame(discFile(1, "Game.cue"), discFile(2, "../Game.bin")))!!.canDownload)
+    }
+    @Test fun aCartridgeGameWithExtrasDownloadsItsOneRom() {
+        val extras = fixture().put("has_multiple_files", true)
+        extras.getJSONArray("files").put(discFile(12, "manual.txt"))
+        val game = RommContract.parse(extras)!!
+        assertTrue(game.canDownload); assertEquals(9L, game.fileId); assertTrue(game.files.isEmpty())
+    }
+    @Test fun aChdIsAcceptedByTheDiscHashInItsHeader() {
+        val chd = ByteArray(200) { it.toByte() }
+        "MComprHD".toByteArray().copyInto(chd); byteArrayOf(0, 0, 0, 124, 0, 0, 0, 5).copyInto(chd, 8)
+        val header = chd.copyOfRange(84, 104).joinToString("") { "%02x".format(it) }
+        assertTrue(RomHash.matches(chd.inputStream(), "a.chd", "SHA-1", header))
+        assertTrue(RomHash.matches(chd.inputStream(), "a.chd", "SHA-1", RommContract.digest("SHA-1", chd)))
+        assertFalse(RomHash.matches(chd.inputStream(), "a.chd", "SHA-1", "a".repeat(40)))
+        chd[15] = 4
+        assertFalse(RomHash.matches(chd.inputStream(), "a.chd", "SHA-1", header))
     }
 }

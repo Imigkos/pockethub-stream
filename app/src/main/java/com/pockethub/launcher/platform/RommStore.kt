@@ -6,6 +6,7 @@ import android.util.AtomicFile
 import com.pockethub.launcher.data.RommClient
 import com.pockethub.launcher.data.RommContract
 import com.pockethub.launcher.data.SecretVault
+import com.pockethub.launcher.data.ServerFile
 import com.pockethub.launcher.data.ServerGame
 import com.pockethub.launcher.data.ServerPlatform
 import com.pockethub.launcher.data.ServerCatalog
@@ -35,7 +36,9 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     // Recreated on use: the store can outlive its folder (cleared storage, or created before a reset).
     private val root get() = File(context.filesDir, "emulation-server").apply { mkdirs() }
     private val covers get() = File(root, "covers").apply { mkdirs() }
-    init { File(root, "download.part").delete() }
+    private val coverCache = CoverCache()
+    // An interrupted download continues for a few days; after that it only takes space.
+    init { root.listFiles()?.filter { it.name.endsWith(PART) && System.currentTimeMillis() - it.lastModified() > KEEP_PART_MS }?.forEach { it.delete() } }
     private val coverMutex = Mutex()
     private var catalogSnapshot: RommState? = null
     private val cache get() = AtomicFile(File(root, "catalog.json"))
@@ -119,16 +122,17 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             val key = "$prefix${remote.key}"
             val record = ownedRecords.optJSONObject(key)
             var installed = record?.optString("documentId")?.let(remaining::get)?.takeIf { candidate ->
-                candidate.platformSlug == remote.platformSlug &&
-                    (candidate.size == remote.size || try { remote.hash.isNotBlank() && library.hash(candidate, remote.algorithm) == remote.hash }
+                // A game of several files is recognised by the folder PocketHub made for it.
+                candidate.platformSlug == remote.platformSlug && (remote.files.isNotEmpty() ||
+                    candidate.size == remote.size || try { remote.hash.isNotBlank() && library.matches(candidate, remote.algorithm, remote.hash) }
                     catch (e: Exception) { if (e is CancellationException) throw e; false })
             }
-            if (installed == null && remote.canDownload) {
+            if (installed == null && remote.canDownload && remote.files.isEmpty()) {
                 installed = candidates[Triple(remote.platformSlug, remote.fileName, remote.size)].orEmpty().firstOrNull { candidate ->
                     // A file already found to differ isn't hashed again on every sync (large ROMs take seconds each).
                     val checked = "${candidate.documentId}:${candidate.size}:${remote.hash}"
                     candidate.documentId in remaining && checked !in differs && try {
-                        (library.hash(candidate, remote.algorithm) == remote.hash).also { same -> if (!same) differs += checked }
+                        library.matches(candidate, remote.algorithm, remote.hash).also { same -> if (!same) differs += checked }
                     } catch (e: Exception) { if (e is CancellationException) throw e; false }
                 }
                 if (installed != null) putRecord(key, installed, remote, false)
@@ -160,17 +164,52 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     }
     suspend fun download(game: ServerGame, progress: (Long, String) -> Unit): GbaGame {
         val base = RommContract.base(address)
-        check(StatFs(context.filesDir.path).availableBytes >= game.size * 3 + 16 * 1024 * 1024) { "Not enough free storage for download and verification." }
-        val stage = File(root, "download.part")
+        val name = "PH-${source()}-${game.id}-${game.hash.take(12)}"
+        val installed = if (game.files.isEmpty()) downloadFile(base, game, name, progress) else downloadSet(base, game, name, progress)
+        putRecord(key(game), installed, game, true)
+        if (key(game) in favorites()) preferences.edit().putStringSet("favorites", favorites() + installed.documentId).apply()
+        return installed
+    }
+    private suspend fun downloadFile(base: HttpUrl, game: ServerGame, name: String, progress: (Long, String) -> Unit): GbaGame {
+        val file = game.downloads.single()
+        val stage = stage(name, file)
+        checkSpace(largest = file.size - stage.length(), total = game.size)
+        client.download(base, token(base), game, stage, file) { progress(it, "Downloading") }
         try {
-            client.download(base, token(base), game, stage) { progress(it, "Downloading") }
             progress(game.size, "Installing verified ROM")
-            val localName = "PH-${source()}-${game.id}-${game.hash.take(12)}.${ConsoleLibrary.extension(game.fileName)}"
-            val installed = library.install(stage, localName, game.hash, game.algorithm, game.platformSlug)
-            putRecord(key(game), installed, game, true)
-            if (key(game) in favorites()) preferences.edit().putStringSet("favorites", favorites() + installed.documentId).apply()
-            return installed
+            return library.install(stage, "$name.${ConsoleLibrary.extension(file.name)}", file.hash, file.algorithm, game.platformSlug)
         } finally { stage.delete() }
+    }
+    /** Files are downloaded, checked and placed one by one; an interrupted game keeps the ones it has for the next try. */
+    private suspend fun downloadSet(base: HttpUrl, game: ServerGame, name: String, progress: (Long, String) -> Unit): GbaGame {
+        val disc = checkNotNull(DiscSet.of(game.files.map { it.name }, game.fileName)) { "This game's files can't be started together." }
+        val set = library.beginSet(name, game.platformSlug)
+        try {
+            val missing = game.files.filterNot { set.has(it.name, it.size) }
+            checkSpace(largest = missing.maxOfOrNull { it.size } ?: 0, total = missing.sumOf { it.size })
+            var done = game.size - missing.sumOf { it.size }
+            missing.forEach { file ->
+                val stage = stage(name, file)
+                client.download(base, token(base), game, stage, file) { progress(done + it, "Downloading") }
+                try { library.addToSet(set, stage, file.name, file.hash, file.algorithm) } finally { stage.delete() }
+                done += file.size
+            }
+            progress(game.size, "Installing verified ROM")
+            return library.finishSet(set, disc, game.size)
+        } catch (cancelled: CancellationException) { library.discardSet(set); throw cancelled }
+    }
+    /** Where [file] is downloaded to. Parts of any other download are cleared: one unfinished file is kept at a time. */
+    private fun stage(name: String, file: ServerFile): File {
+        val stage = File(root, "$name-${file.id}-${file.hash.take(12)}$PART")
+        root.listFiles()?.filter { it.name.endsWith(PART) && it != stage }?.forEach { it.delete() }
+        return stage
+    }
+    /** A file is first downloaded to internal storage and then copied to the ROM folder, so both need room. */
+    private fun checkSpace(largest: Long, total: Long) {
+        val internal = StatFs(context.filesDir.path).availableBytes
+        val (roms, shared) = library.romSpace()
+        val enough = internal >= largest + SPARE + (if (shared) total else 0) && (shared || roms >= total + SPARE)
+        check(enough) { "Not enough free storage: this game needs ${(total + if (shared) largest else 0) / (1024 * 1024)} MB${if (shared) "" else " on the SD card and ${largest / (1024 * 1024)} MB on internal storage"} while it downloads." }
     }
     suspend fun remove(entry: GameEntry) {
         check(entry.owned && entry.local != null) { "Only ROMs downloaded by PocketHub can be removed here." }
@@ -181,7 +220,8 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
     }
     suspend fun verify(entry: GameEntry) {
         val local = entry.local ?: error("Download the game first.")
-        entry.remote?.takeIf { it.canDownload }?.let { check(library.hash(local, it.algorithm) == it.hash) { "This ROM changed locally. Refresh or download a new copy." } }
+        // Reading a large disc image again before every start takes too long; its size is compared with each sync.
+        entry.remote?.takeIf { it.canDownload && it.files.isEmpty() && it.size <= VERIFY_LIMIT }?.let { check(library.matches(local, it.algorithm, it.hash)) { "This ROM changed locally. Refresh or download a new copy." } }
     }
     suspend fun cover(game: ServerGame, allowNetwork: Boolean, screenshot: Boolean = false): File? = coverMutex.withLock {
         withContext(Dispatchers.IO) {
@@ -190,10 +230,16 @@ class RommStore(private val context: Context, private val library: GbaLibrary, p
             val base = RommContract.base(address)
             val name = RommContract.digest("SHA-256", (RommContract.source(base) + path).toByteArray())
             val file = File(covers, name)
-            if (file.isFile) return@withContext file
-            if (!allowNetwork || (covers.listFiles()?.sumOf { it.length() } ?: 0) > 64L * 1024 * 1024) return@withContext null
-            client.cover(base, token(base), game.copy(cover = path), file)
+            coverCache.use(file)?.let { return@withContext it }
+            if (!allowNetwork) return@withContext null
+            client.cover(base, token(base), game.copy(cover = path), file)?.also { coverCache.trim(covers) }
         }
     }
     fun cancelDownload() = client.cancelDownload()
+    private companion object {
+        const val PART = ".part"
+        const val KEEP_PART_MS = 3 * 24 * 60 * 60 * 1000L
+        const val VERIFY_LIMIT = 64L * 1024 * 1024
+        const val SPARE = 16L * 1024 * 1024
+    }
 }

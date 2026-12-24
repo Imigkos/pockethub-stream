@@ -38,7 +38,7 @@ class PcGameActionsTest {
         assertEquals(PcGameActions.Started.READY, fixture.start())
         val request = fixture.app().launches.single()
         assertEquals(listOf("UUID-1", "1920", "1080", "120"), listOf(request.uuid, "${request.width}", "${request.height}", "${request.fps}"))
-        assertTrue(request.replace)
+        assertFalse(request.replace, "another game is closed only when the person agreed")
         assertEquals(3, fixture.app().calls.count { it == "status" })
         assertEquals("Starting Hades on your PC…", fixture.lines.first())
         assertTrue(fixture.lines.last().contains("up on your PC"))

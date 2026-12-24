@@ -99,7 +99,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     TextSetting("UpSnap email / username", identity, { identity = it }, icon = ConsoleIcons.User)
                     TextSetting("Password", password, { password = it }, secret = true, icon = ConsoleIcons.Key)
                     SettingsAction(if (signingIn) "Signing in…" else "Sign in & load PCs", "Use your ordinary UpSnap account", {
-                        model.signIn(if (signInHome) draft.homeUpsnapUrl.ifBlank { draft.upsnapUrl } else draft.upsnapUrl, identity, password); password = ""
+                        model.signIn(if (signInHome) draft.homeUpsnapUrl.ifBlank { draft.upsnapUrl } else draft.upsnapUrl, draft.upsnapUrl, identity, password); password = ""
                     }, enabled = !signingIn, icon = ConsoleIcons.Check)
                     devices.forEach { pc -> SettingsAction(pc.name, "Select this PC for wake and status", { draft = draft.copy(deviceId = pc.id) },
                         value = if (draft.deviceId == pc.id) "Selected" else "Select", selected = draft.deviceId == pc.id, icon = ConsoleIcons.Pc) }

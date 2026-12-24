@@ -22,4 +22,12 @@ object PrivateEndpoints {
             bytes.size == 16 && (bytes[0].toInt() and 254) == 252 // IPv6 ULA (includes Tailscale)
         }
     }
+    /** An address inside Tailscale's own ranges, which only its encrypted network carries. */
+    fun isTailscale(address: InetAddress): Boolean {
+        val bytes = address.address
+        return if (bytes.size == 4) (bytes[0].toInt() and 255) == 100 && (bytes[1].toInt() and 255) in 64..127
+            else bytes.size == 16 && TAILSCALE_V6.indices.all { bytes[it] == TAILSCALE_V6[it] }
+    }
+    // fd7a:115c:a1e0::/48
+    private val TAILSCALE_V6 = byteArrayOf(0xfd.toByte(), 0x7a, 0x11, 0x5c, 0xa1.toByte(), 0xe0.toByte())
 }

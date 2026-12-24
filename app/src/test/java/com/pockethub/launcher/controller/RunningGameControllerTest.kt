@@ -8,6 +8,7 @@ import com.pockethub.core.PcStatus
 import com.pockethub.launcher.data.HubSettings
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -83,7 +84,7 @@ class RunningGameControllerTest {
         val fixture = Fixture(this, status = ready)
         fixture.host.runningApp = hades
         fixture.controller.refresh(); runCurrent()
-        fixture.controller.quit(); runCurrent()
+        fixture.controller.quit(); fixture.controller.quit(); runCurrent()
         assertEquals(1, fixture.host.quits)
         assertNull(fixture.controller.state.value)
         assertEquals("Closed Hades on your PC", fixture.notices.toast.value?.text)
@@ -94,7 +95,7 @@ class RunningGameControllerTest {
         fixture.host.runningApp = hades
         fixture.controller.refresh(); runCurrent()
         fixture.host.failure = IllegalStateException("Your PC isn't paired yet")
-        fixture.controller.quit(); runCurrent()
+        fixture.controller.quit(); fixture.controller.quit(); runCurrent()
         assertEquals(hades, fixture.controller.state.value)
         assertEquals("Your PC isn't paired yet", fixture.notices.message.value)
     }
@@ -147,7 +148,7 @@ class RunningGameControllerTest {
         fixture.status.value = ready.copy(pcApp = report); runCurrent()
         assertEquals(RunningApp(0, hades.appUuid, "Hades"), fixture.controller.state.value)
 
-        fixture.controller.quit(); runCurrent()
+        fixture.controller.quit(); fixture.controller.quit(); runCurrent()
         assertNull(fixture.controller.state.value)
         // The PC app still reports it for a moment.
         fixture.status.value = ready.copy(pcApp = report.copy(sleepAt = "2026-12-15T21:40:00+00:00")); runCurrent()
@@ -155,5 +156,41 @@ class RunningGameControllerTest {
         // Another game starts.
         fixture.status.value = ready.copy(pcApp = report.copy(gameUuid = "C5E1", gameName = "Celeste")); runCurrent()
         assertEquals("Celeste", fixture.controller.state.value?.name)
+    }
+
+    @Test fun quitAsksForASecondPressOfTheSameButton() = runTest {
+        val fixture = Fixture(this, status = ready)
+        fixture.host.runningApp = hades
+        fixture.controller.refresh(); runCurrent()
+        fixture.controller.quit(); runCurrent()
+        assertEquals(0, fixture.host.quits)
+        assertTrue(fixture.notices.toast.value!!.text.startsWith("Press X again"))
+        fixture.controller.forceClose(); runCurrent()
+        assertTrue(fixture.notices.toast.value!!.text.startsWith("Press Y again"), "a different button starts over")
+        fixture.now += 5_000
+        fixture.controller.quit(); runCurrent()
+        assertEquals(0, fixture.host.quits)
+        fixture.controller.quit(); runCurrent()
+        assertEquals(1, fixture.host.quits)
+    }
+
+    @Test fun onlyADifferentGameBlocksAStart() {
+        assertTrue(hades.blocks("11111111-2222-3333-4444-555555555555", "Celeste"))
+        assertTrue(hades.blocks(null, "Desktop"))
+        assertFalse(hades.blocks(hades.appUuid!!.lowercase(), "Hades"))
+        assertFalse(RunningApp(1, "desktop-uuid", "Desktop").blocks("other", "Hades"))
+    }
+
+    @Test fun replacingAGameWaitsForAYesAndACancelledLaunchClearsTheQuestion() = runTest {
+        val questions = LaunchQuestions()
+        var closed = false
+        val yes = backgroundScope.launch { questions.confirmReplace("Hades", "Celeste"); closed = true }
+        runCurrent()
+        assertEquals(LaunchQuestions.Replace("Hades", "Celeste"), questions.replace.value); assertFalse(closed)
+        questions.agreeToReplace(); runCurrent()
+        assertTrue(closed && yes.isCompleted); assertNull(questions.replace.value)
+        val no = backgroundScope.launch { questions.confirmReplace("Hades", "Celeste"); fail("not agreed") }
+        runCurrent(); no.cancel(); runCurrent()
+        assertNull(questions.replace.value)
     }
 }

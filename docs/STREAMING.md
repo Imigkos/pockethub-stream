@@ -5,7 +5,7 @@ PC games stream inside the app. Picking a game wakes the PC if needed, shows the
 ## Playing
 
 1. Pick a PC game or the Desktop on Home. The app wakes the PC if needed and shows the game's launch screen.
-2. **First time only:** the launch screen shows a 4-digit PIN. Enter it in Apollo's web page on your PC (`https://<PC>:47990`, **Pairing** tab). The pairing is kept.
+2. **First time only:** the launch screen shows a 4-digit PIN. Enter it in Apollo's web page on your PC (`https://<PC>:47990`, **Pairing** tab). **Open Apollo's page** opens it in the handheld's browser instead; come back to PocketHub afterwards. The pairing is kept.
 3. The launch screen stays up while the stream connects and the game loads, then fades into the game with the ready sound. With PocketHub PC paired it waits until the game fills the PC's screen, so the desktop and splash windows stay hidden; without it (or with an older version) it lifts at the first picture. After 8 seconds of loading, A shows the PC straight away. B goes back to PocketHub at any point.
 4. The in-stream menu (Select + Start, or Back) and any error message use your theme. Ending the stream fades back to Home.
 

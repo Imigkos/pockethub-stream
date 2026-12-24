@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
     override fun onStop() {
-        if (!isChangingConfigurations) { com.pockethub.launcher.platform.PlayStats.get(this).left(); model.wake.cancel(); model.releaseArtwork() }
+        if (!isChangingConfigurations) { com.pockethub.launcher.platform.PlayStats.get(this).left(); model.onHidden(); model.releaseArtwork() }
         super.onStop()
     }
     // AndroidX core's compatibility superclass is library-restricted, including its

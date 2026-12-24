@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
  */
 data class RunningApp(val appId: Int, val appUuid: String?, val name: String, val paused: Boolean = false, val responding: Boolean = true)
 
+/** True when streaming the app [uuid] or [name] would close this game. A plain Desktop session holds no game to lose. */
+fun RunningApp.blocks(uuid: String?, name: String): Boolean {
+    if (this.name.equals("Desktop", ignoreCase = true)) return false
+    return if (!appUuid.isNullOrBlank() && !uuid.isNullOrBlank()) !appUuid.equals(uuid, ignoreCase = true) else !this.name.equals(name, ignoreCase = true)
+}
+
 private fun RunningApp.sameGame(other: RunningApp) =
     if (appUuid != null && other.appUuid != null) appUuid.equals(other.appUuid, ignoreCase = true) else name == other.name
 
@@ -92,9 +98,10 @@ class RunningGameController(
         fromPcApp(PcAppReport(now.pcApp?.pcName ?: "Your PC", event.gameUuid, event.gameName, event.active, now.pcApp?.sleepAt))
     }
 
-    /** Closes the game running on the PC. */
+    /** Closes the game running on the PC. The first press only asks for a second one, since unsaved progress is lost. */
     fun quit() {
         val running = mutable.value ?: return
+        if (!confirmed(Closing.QUIT, running, "Press X again to close ${running.name} on your PC. Unsaved progress is lost.")) return
         val profile = route.profile(settings.value)
         scope.launch {
             catching { host.quitRunning(profile) }
@@ -103,8 +110,17 @@ class RunningGameController(
         }
     }
 
-    /** When force close was first pressed for the game shown; a second press within [CONFIRM_MS] closes it. */
-    private var armed: Pair<RunningApp, Long>? = null
+    private enum class Closing { QUIT, FORCE }
+    /** What was first pressed, for which game and when; the same press again within [CONFIRM_MS] goes ahead. */
+    private var armed: Triple<Closing, RunningApp, Long>? = null
+
+    private fun confirmed(what: Closing, running: RunningApp, ask: String): Boolean {
+        val now = clock()
+        val second = armed?.let { (kind, game, at) -> kind == what && game.sameGame(running) && now - at <= CONFIRM_MS } == true
+        armed = if (second) null else Triple(what, running, now)
+        if (!second) notices.inform(ask)
+        return second
+    }
 
     /**
      * Force closes a frozen game through PocketHub PC: it ends the game's process and closes it in Apollo. The first
@@ -113,14 +129,7 @@ class RunningGameController(
     fun forceClose() {
         val running = mutable.value ?: return
         val actions = actions ?: return
-        val now = clock()
-        val confirmed = armed?.let { (game, at) -> game.sameGame(running) && now - at <= CONFIRM_MS } == true
-        if (!confirmed) {
-            armed = running to now
-            notices.inform("Press Y again to force close ${running.name}. Unsaved progress is lost.")
-            return
-        }
-        armed = null
+        if (!confirmed(Closing.FORCE, running, "Press Y again to force close ${running.name}. Unsaved progress is lost.")) return
         val config = settings.value
         val profile = route.profile(config)
         scope.launch {
