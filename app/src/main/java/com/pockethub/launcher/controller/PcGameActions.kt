@@ -60,8 +60,10 @@ class PcGameActions(
         } catch (expected: PocketHubPc.Unpaired) {
             access.revoked()
             return fellBack(progress, null)
+        } catch (refused: PocketHubPc.Refused) {
+            if (refused.code == "sign_in_needed") throw refused
+            return fellBack(progress, refused.message)
         } catch (error: Exception) {
-            if (error is PocketHubPc.Refused && error.code == "sign_in_needed") throw error
             return fellBack(progress, error.message)
         }
     }
@@ -81,7 +83,7 @@ class PcGameActions(
             val status = try { link.status(token).also { misses = 0 } }
                 catch (cancelled: CancellationException) { throw cancelled }
                 // The next status check on Home says so; a launch isn't the moment.
-                catch (unpaired: PocketHubPc.Unpaired) { return }
+                catch (expected: PocketHubPc.Unpaired) { return }
                 catch (ignored: Exception) { if (++misses >= 3) return else null }
             if (status != null) {
                 val screen = status.gameScreen ?: return
