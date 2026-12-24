@@ -217,7 +217,8 @@ class RommClient(private val client: OkHttpClient = PrivateHttp.client(20)) {
      */
     suspend fun download(base: HttpUrl, token: String, game: ServerGame, destination: File, file: ServerFile = game.downloads.first(), progress: (Long) -> Unit): File = withContext(Dispatchers.IO) {
         require(game.canDownload) { "Run a RomM scan with hash calculation before downloading this game." }
-        val patient = client.newBuilder().callTimeout(0, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+        // After a drop OkHttp tries the server's other addresses first, and only with retries on does it come back to the good one.
+        val patient = client.newBuilder().retryOnConnectionFailure(true).callTimeout(0, java.util.concurrent.TimeUnit.SECONDS).readTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
         var keep = false
         try {
             var best = destination.length()

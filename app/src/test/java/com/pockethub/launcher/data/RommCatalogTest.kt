@@ -180,7 +180,12 @@ class RommCatalogTest {
             try {
                 server.dispatcher = flaky(content, 10)
                 val seen = mutableListOf<Long>()
-                RommClient().download(server.url("/"), token, RommContract.parse(source)!!, stage) { seen += it }
+                // Like a server name with an address nothing answers on: a dropped answer must not get stuck on that one.
+                val addresses = object : okhttp3.Dns {
+                    override fun lookup(hostname: String) = listOf("127.0.0.1", "::1").map(java.net.InetAddress::getByName)
+                }
+                val romm = RommClient(PrivateHttp.client(20).newBuilder().dns(addresses).build())
+                romm.download(server.url("/").newBuilder().host("localhost").build(), token, RommContract.parse(source)!!, stage) { seen += it }
                 assertContentEquals(content, stage.readBytes())
                 assertEquals(seen.sorted(), seen, "progress never goes back")
                 assertEquals(10, server.requestCount)
