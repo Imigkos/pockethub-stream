@@ -1,6 +1,7 @@
 package com.pockethub.launcher.controller
 
 import com.pockethub.launcher.data.PcAppPairing
+import com.pockethub.launcher.data.PcKillResult
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.PocketHubPc
 import com.pockethub.launcher.data.PocketHubPcStatus
@@ -108,6 +109,14 @@ class PcGameActionsTest {
         fixture.app().killFailure = PocketHubPc.Refused("kill_failed", "Windows didn't let PocketHub end Hades.")
         assertFailsWith<PocketHubPc.Refused> { fixture.actions.forceClose(liveSettings, liveSettings.activeProfile(), "Hades") }
         assertFalse(fixture.app(PlayLocation.HOME).calls.any { it.startsWith("kill") })
+    }
+
+    @Test fun forceCloseSaysWhenOnlyApolloClosedTheGame() = runTest {
+        val fixture = Fixture(pairing)
+        fixture.app().killed = PcKillResult(null, "Windows didn't let PocketHub end Hades.")
+        assertEquals("Apollo closed Hades. Windows didn't let PocketHub end Hades.", fixture.actions.forceClose(liveSettings, liveSettings.activeProfile(), "Hades"))
+        fixture.app().killed = PcKillResult(null)
+        assertEquals("Apollo closed Hades on your PC", fixture.actions.forceClose(liveSettings, liveSettings.activeProfile(), "Hades"))
     }
 
     @Test fun forceCloseNeedsPairing() = runTest {

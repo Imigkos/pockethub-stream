@@ -10,13 +10,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
  * Listens to the paired PocketHub PC app's events while [watch]'s flow is true (PocketHub in front and the PC app
  * answering), so a game starting or stopping on the PC and a changed game list show at once instead of at the next
- * check. Reconnects with a growing pause after a dropped line; the polling checks keep working either way.
+ * check. Reconnects with a growing pause after a dropped line, and at once when the PC is reached another way (home or
+ * remote); the polling checks keep working either way.
  */
 class PcEventsController(
     private val scope: CoroutineScope,
@@ -35,13 +37,15 @@ class PcEventsController(
         private set
 
     fun watch(listening: Flow<Boolean>): Job = scope.launch {
-        listening.distinctUntilChanged().collectLatest { on ->
+        // The address to listen on; null while there is nothing to listen for.
+        combine(listening, route.location, settings) { on, _, config ->
+            route.profile(config).takeIf { on && !config.demo && it.pcAppUrl().isNotBlank() }?.pcAppUrl()
+        }.distinctUntilChanged().collectLatest { address ->
             var failures = 0
-            while (on) {
-                val config = settings.value
+            while (address != null) {
                 val token = access.token()
-                if (config.demo || token.isBlank()) return@collectLatest
-                val link = links.pcApp(route.profile(config))
+                if (token.isBlank()) return@collectLatest
+                val link = links.pcApp(route.profile(settings.value))
                 try {
                     link.events(token) { event ->
                         failures = 0

@@ -86,8 +86,12 @@ class PcGameActions(
         for (route in PocketHubPcController.routes(profile, config)) {
             val link: PocketHubPcLink = links.pcApp(route)
             try {
-                link.kill(token)
-                return "Force closed $name on your PC"
+                val result = link.kill(token)
+                return when {
+                    result.process != null -> "Force closed $name on your PC"
+                    result.warning != null -> "Apollo closed $name. ${result.warning}"
+                    else -> "Apollo closed $name on your PC"
+                }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (unpaired: PocketHubPc.Unpaired) { access.revoked(); throw unpaired }
             catch (expected: PocketHubPc.NothingRunning) { return "$name already closed on your PC" }

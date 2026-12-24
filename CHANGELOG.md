@@ -18,6 +18,11 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **RomM covers keep loading.** Covers not looked at for longest make room for new ones.
 - **A failed move to a new handheld keeps that handheld's data** and says what went wrong.
 - **The UpSnap password goes through Tailscale when it's connected,** also at home. Without Tailscale PocketHub says the password wasn't encrypted.
+- **Force close and starting games on the PC no longer give up after 5 seconds** while the PC is still working on it. Force close shows that it's busy, and says so when only Apollo could close the game.
+- **PC games stay listed when PocketHub PC can't read Apollo's list,** such as during an Apollo update. A list change that arrives during a refresh is no longer missed, a cover keeps its old art until the new art is here, and a PC that goes to sleep halfway no longer holds up the refresh.
+- **Live updates follow you out of the door.** When the PC is reached another way (home Wi-Fi or Tailscale), games starting and stopping show at once again instead of after up to a minute.
+- **Home's PC line says more.** It shows right away when the PC goes to sleep, that a download holds its sleep off, and that Windows still waits for a sign-in after a boot.
+- **Run connection check** also checks PocketHub PC once paired, and explains each result in plain words.
 
 ## PocketHub Stream 0.33
 

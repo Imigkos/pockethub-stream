@@ -57,11 +57,11 @@ As an alternative to UpSnap sign-in on the handheld, the [home service](../bridg
 
 ## 4. Check the connection
 
-**Settings > Connection > Run connection check** gives a read-only report. It checks the streaming service, the UpSnap record and the home server on the current route, and tells sign-in problems apart from unreachable services. It never wakes or launches anything.
+**Settings > Connection > Run connection check** gives a read-only report. It checks Apollo, PocketHub PC (once paired), the UpSnap record and the home server on the current route, and tells sign-in problems apart from unreachable services. It never wakes or launches anything.
 
 PC status on Home reads:
 
-- **PC on**: Apollo answered with a valid `/serverinfo`, or UpSnap sees the PC online.
+- **PC on**: Apollo answered with a valid `/serverinfo`, or PocketHub PC or UpSnap sees the PC on. With PocketHub PC paired, the line also says why Apollo can't stream, when the PC will sleep (or that a download holds sleep off), and when Windows still waits for a sign-in: start Desktop and sign in first.
 - **Off or asleep**: UpSnap reports the PC offline.
 - **Status unknown**: neither could be read. PocketHub never guesses Off.
 - **Setup needed**: no address is configured for the current route.

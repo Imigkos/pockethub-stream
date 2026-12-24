@@ -41,6 +41,26 @@ class ConnectionDiagnosticsTest {
             assertEquals(DiagnosticLevel.INFO, report.rows[2].level)
         } }
     }
+    @Test fun pocketHubPcIsCheckedOnlyOncePaired() = runTest {
+        MockWebServer().use { app ->
+            app.enqueue(MockResponse().setBody("""{"pcName":"GAMING-PC","version":"0.1.54","apollo":{"ready":true,"service":"running","watchdog":{"health":"ok"}}}"""))
+            app.enqueue(MockResponse().setBody("""{"pcName":"GAMING-PC","apollo":{"ready":false,"service":"stopped","watchdog":{"health":"waiting"}}}"""))
+            app.enqueue(MockResponse().setResponseCode(401))
+            val settings = HubSettings(demo = false, connectionMode = ConnectionMode.REMOTE)
+            val link = LivePocketHubPc(app.url("/").toString().trimEnd('/'), 2)
+            suspend fun check(token: String) = ConnectionDiagnostics(settings, null, { "" }, "", { link }, token).run().rows.singleOrNull { it.title == "PocketHub PC" }
+
+            assertNull(check(""))
+            assertEquals(0, app.requestCount)
+            val fine = check("pc-token")!!
+            assertEquals(DiagnosticLevel.READY to "GAMING-PC answered (version 0.1.54)", fine.level to fine.detail)
+            assertEquals("GET", app.takeRequest().method)
+            assertEquals(DiagnosticLevel.READY, check("pc-token")!!.level)
+            val removed = check("pc-token")!!
+            assertEquals(DiagnosticLevel.ATTENTION, removed.level)
+            assertContains(removed.detail, "Pair again")
+        }
+    }
     @Test fun demoDoesNotLookUpCredentialsOrMakeLiveRequests() = runTest {
         val report = ConnectionDiagnostics(HubSettings(demo = true), null, { error("Demo read a real credential") }, "").run()
         assertEquals("Demo", report.location)

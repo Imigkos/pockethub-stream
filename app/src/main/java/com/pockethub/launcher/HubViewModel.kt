@@ -373,7 +373,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** Sends one wake request and stops there: no waiting for Apollo and no stream. */
     fun wakePc() = power.wake()
     /** Puts the PC to sleep through the PocketHub PC app, else UpSnap's Sleep-On-LAN. */
-    fun pcSleep() = power.sleep { running.clear() }
+    fun pcSleep() = power.sleep { running.clear(); authRevision.value++ }
     /** Stops the PC's idle sleep (Home's "PC sleeps at"), then checks the status again so the countdown goes. */
     fun pcStayAwake() = power.stayAwake { authRevision.value++ }
     fun pcImage(hash: String?): File? = pcGames.image(hash)
@@ -389,7 +389,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val config = settings.value
         val hostUuid = game.value?.hostUuid
         checks.run(online = config.demo || network.value.online) {
-            ConnectionDiagnostics(config, hostUuid, vault::upSnapToken, vault.updateToken()).run()
+            ConnectionDiagnostics(config, hostUuid, vault::upSnapToken, vault.updateToken(), links::pcApp, pcAppAccess.token()).run()
         }
     }
     fun cancelConnectionCheck() = checks.cancel()

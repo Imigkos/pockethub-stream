@@ -56,7 +56,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
         "Account" -> "UpSnap account" to "Sign in once, then pick the PC that runs Apollo."
         "PcApp" -> "PocketHub PC" to "The companion app on your gaming PC. Once paired, it reports why Apollo isn't ready and what's running, and puts the PC to sleep."
         "Playnite" -> "Playnite launcher" to "The Apollo .art export that opens your Playnite library."
-        "Updates" -> "Home server" to "hserver's home service, which keeps your stream stats."
+        "Updates" -> "Home server" to "hserver's home service: downloadable themes, a speed test and your stream stats."
         else -> "Demo & troubleshooting" to "Simulated wake scenarios and timing."
     }
     val icon = when (section) {
@@ -113,7 +113,7 @@ internal fun AdvancedSettingsScreen(model: HubViewModel, config: HubSettings, ga
                     if (paired != null) {
                         SettingsAction(paired, "Paired. Status, the running game and Sleep go through PocketHub PC.", { model.testPcApp(draft) }, value = "Paired", selected = true, icon = ConsoleIcons.Pc)
                         SettingsAction("Forget this PC", "Unpair here and on the PC", { model.forgetPcApp(draft) }, enabled = !pairing, icon = ConsoleIcons.Trash)
-                        ToggleSetting("Start games on the PC first", "PocketHub PC starts the game at the stream's size, then the stream opens on it. Needs Apollo's web login saved in PocketHub PC.",
+                        ToggleSetting("Start games on the PC first", "PocketHub PC starts the game at the stream's size, then the stream opens on it. Needs Apollo's web login: click Add login in PocketHub PC.",
                             draft.pcStartFirst, icon = ConsoleIcons.Play) { on -> draft = draft.copy(pcStartFirst = on) }
                     } else {
                         TextSetting("Pairing code", pairCode, { pairCode = it.trim() }, hint = "On the PC, click Pair a handheld in PocketHub PC and type the 6 digits it shows", icon = ConsoleIcons.Key)

@@ -22,9 +22,9 @@ object ServerInfo {
             fun value(tag: String) = root.getElementsByTagName(tag).item(0)?.textContent?.trim().orEmpty()
             when {
                 root.tagName != "root" || root.getAttribute("status_code") != "200" -> Probe(false, "Not a successful GameStream serverinfo response")
-                value("appversion").isBlank() || value("uniqueid").isBlank() -> Probe(false, "Response lacks streaming-service identity")
+                value("appversion").isBlank() || value("uniqueid").isBlank() -> Probe(false, "That address answered, but it isn't Apollo")
                 expectedUuid != null && !value("uniqueid").equals(expectedUuid, ignoreCase = true) -> Probe(false, "Apollo host UUID does not match the imported game")
-                else -> Probe(true, "Streaming service responded · ${value("hostname").ifBlank { "Apollo" }}")
+                else -> Probe(true, "Apollo answered · ${value("hostname").ifBlank { "your PC" }}")
             }
         } catch (_: Exception) { Probe(false, "Invalid GameStream XML response") }
     }

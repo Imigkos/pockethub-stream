@@ -79,4 +79,13 @@ class PcStatusMonitorTest {
         advanceTimeBy(1_000); runCurrent(); assertTrue(monitor.state.value.streamReady)
         advanceTimeBy(1_000); runCurrent(); assertFalse(monitor.state.value.streamReady) // 3rd miss in a row
     }
+
+    @Test fun aPcThatSaysItGoesToSleepIsBelievedAtOnce() = runTest {
+        val monitor = PcStatusMonitor(backgroundScope)
+        var sleeping = false
+        monitor.start(1_000, confirmDrop = 3) { PcStatus(PcPower.ON, !sleeping, certain = sleeping) }
+        runCurrent(); assertTrue(monitor.state.value.streamReady)
+        sleeping = true
+        advanceTimeBy(1_000); runCurrent(); assertFalse(monitor.state.value.streamReady)
+    }
 }

@@ -161,14 +161,15 @@ class PcLibraryStore(private val folder: File) {
     }
 
     /**
-     * Saves the PocketHub PC app's list. A cover shows once its image is saved here; [complete] is false when some
-     * box art couldn't be fetched, so the revision isn't kept and the next refresh tries again. Play times carry over.
+     * Saves the PocketHub PC app's list. A cover shows once its image is saved here, and the one before it stays until
+     * then; [complete] is false when some box art couldn't be fetched, so the revision isn't kept and the next refresh
+     * tries again. Play times carry over.
      */
     fun savePcApp(library: PcAppLibrary, complete: Boolean): PcLibrary {
         val previous = cached()?.games.orEmpty().associateBy { it.id }
         val games = library.games.map { game ->
             // Desktop streams the whole Windows desktop and is drawn without box art, as with Apollo's list.
-            val cover = game.cover?.takeIf { !game.desktop && image(it) != null }
+            val cover = game.cover?.takeIf { !game.desktop }?.let { new -> new.takeIf { image(it) != null } ?: previous[game.id]?.cover }
             PcGame(game.id, game.name, game.uuid?.uppercase(), cover, previous[game.id]?.lastPlayed, game.desktop, game.playnite)
         }
         return write(PcLibrary(PcLibraryContract.sort(games), library.revision.takeIf { complete }))

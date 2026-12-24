@@ -44,7 +44,7 @@ class WakeCoordinator(private val scope: CoroutineScope) {
         fun emit(phase: WakePhase, detail: String) {
             if (id == generation) mutable.value = WakeState(phase, detail, id)
         }
-        emit(WakePhase.CHECKING, "Checking Apollo's streaming service…")
+        emit(WakePhase.CHECKING, "Checking whether Apollo answers…")
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 var lastDetail = "No service response"
@@ -71,7 +71,7 @@ class WakeCoordinator(private val scope: CoroutineScope) {
                     emit(WakePhase.TIMED_OUT, "Timed out · $lastDetail. Check Tailscale, PC power and Apollo.")
                     return@launch
                 }
-                emit(WakePhase.READY, "Ready · Apollo's streaming service responded")
+                emit(WakePhase.READY, "Ready · Apollo answered")
                 if (launch != null) {
                     currentCoroutineContext().ensureActive()
                     if (id != generation) return@launch

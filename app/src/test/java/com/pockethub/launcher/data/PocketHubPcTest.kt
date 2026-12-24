@@ -94,14 +94,67 @@ class PocketHubPcTest {
         }
     }
 
-    @Test fun killSaysWhichProcessItEnded() = runTest {
+    @Test fun killSaysWhichProcessItEndedAndWhatDidNotWork() = runTest {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody("""{"killed":true,"apolloClosed":true,"process":{"name":"Hades","pid":42}}"""))
+            server.enqueue(MockResponse().setBody("""{"killed":true,"apolloClosed":true,"process":{"name":"Hades","pid":42},"message":null}"""))
             server.enqueue(MockResponse().setBody("""{"killed":false,"apolloClosed":true,"process":null}"""))
-            assertEquals("Hades", link(server).kill(token))
-            assertNull(link(server).kill(token))
+            server.enqueue(MockResponse().setBody("""{"killed":false,"apolloClosed":true,"process":{"name":"Hades","pid":42},"message":"Windows didn't let PocketHub end Hades."}"""))
+            assertEquals(PcKillResult("Hades"), link(server).kill(token))
+            assertEquals(PcKillResult(null), link(server).kill(token))
+            assertEquals(PcKillResult(null, "Windows didn't let PocketHub end Hades."), link(server).kill(token))
             assertEquals("/v1/games/kill", server.takeRequest().path)
         }
+    }
+
+    @Test fun startingAndClosingAGameWaitForApolloLongerThanAnOrdinaryRequest() = runTest {
+        MockWebServer().use { server ->
+            // PocketHub PC answers once Apollo has started or closed the app, which takes longer than a status check may.
+            server.enqueue(MockResponse().setResponseCode(202).setBody("{}").setHeadersDelay(1_600, java.util.concurrent.TimeUnit.MILLISECONDS))
+            server.enqueue(MockResponse().setBody("""{"killed":true}""").setHeadersDelay(1_600, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val impatient = LivePocketHubPc(server.url("/").toString().trimEnd('/'), 1)
+            assertFalse(impatient.launch(token, PcLaunchRequest("UUID-1", 1920, 1080, 120)))
+            assertEquals("the game", impatient.kill(token).process)
+        }
+    }
+
+    @Test fun aListThePcCouldNotReadIsAFailureNotAnEmptyLibrary() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("""{"schema":1,"revision":"r9","problem":"apollo_not_found","games":[]}"""))
+            server.enqueue(MockResponse().setBody("""{"schema":1,"revision":"r9","problem":"apps_unreadable","games":[]}"""))
+            server.enqueue(MockResponse().setBody("""{"schema":1,"revision":"r9","problem":"something_new","games":[]}"""))
+            server.enqueue(MockResponse().setBody("""{"schema":1,"revision":"r9","problem":null,"games":[]}"""))
+            assertContains(assertFailsWith<IOException> { link(server).library(token, null) }.message!!, "can't find Apollo")
+            assertContains(assertFailsWith<IOException> { link(server).library(token, null) }.message!!, "can't read Apollo's game list")
+            assertFailsWith<IOException> { link(server).library(token, null) }
+            assertEquals(0, link(server).library(token, null)!!.games.size)
+        }
+    }
+
+    @Test fun aLineThatIsDownIsToldFromAnAnswer() {
+        listOf(java.net.ConnectException("refused"), java.net.SocketTimeoutException("timeout"), java.net.NoRouteToHostException(), java.net.UnknownHostException("pc"),
+            java.net.SocketException("reset"), IOException("unexpected end of stream on http://pc")).forEach { assertTrue(PocketHubPc.lineDown(it), "$it") }
+        listOf(IOException("PocketHub PC answered HTTP 404"), PocketHubPc.Unpaired(), IllegalArgumentException("x")).forEach { assertFalse(PocketHubPc.lineDown(it), "$it") }
+    }
+
+    @Test fun homeSaysWhenWindowsNeedsASignInAndWhenADownloadHoldsSleepOff() {
+        val status = PocketHubPcStatus.parse(example)
+        assertTrue(status.signedIn); assertFalse(status.waitingForDownload)
+        val locked = PocketHubPcStatus.parse(example.replace("\"userIdleSec\":41", "\"userIdleSec\":0,\"signedIn\":false"))
+        assertFalse(locked.signedIn)
+        val line = PocketHubPc.pcStatus(true, locked)!!
+        // Desktop still streams, which is how you sign in.
+        assertTrue(line.streamReady)
+        assertEquals("Windows waits for a sign-in · start Desktop first", line.detail)
+
+        val downloading = PocketHubPcStatus.parse(example.replace("\"sleepAt\":null", "\"sleepAt\":null,\"waitingFor\":\"download\""))
+        assertEquals("Apollo is ready to stream · PC sleeps after its download", PocketHubPc.pcStatus(true, downloading)!!.detail)
+    }
+
+    @Test fun aPcGoingToSleepIsNotReadyEvenWhileApolloStillAnswers() {
+        val line = PocketHubPc.pcStatus(true, PocketHubPcStatus.parse(example).copy(sleeping = true))!!
+        assertFalse(line.streamReady)
+        assertEquals("Your PC is going to sleep", line.detail)
+        assertTrue(line.certain)
     }
 
     @Test fun statusReadsTheLaunchAndTheGameProcess() {
