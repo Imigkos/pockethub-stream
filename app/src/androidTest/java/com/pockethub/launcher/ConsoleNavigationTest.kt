@@ -410,7 +410,7 @@ class ConsoleNavigationTest {
             val downloaded = model.server.value.entries.first { it.remote?.id == 7L }.local!!
             downloads += downloaded
             check(downloaded.fileName.endsWith(".zip"))
-            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(downloaded, "SHA-1") } == digest)
+            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).matches(downloaded, "SHA-1", digest) })
             // Recompressing a server ZIP changes transfer size, not the inner ROM identity.
             val retained = runBlocking {
                 val localLibrary = com.pockethub.launcher.platform.GbaLibrary(rule.activity)
@@ -433,7 +433,7 @@ class ConsoleNavigationTest {
             downloads += snes
             check(snes.documentId.startsWith("primary:ROMs/SNES/"))
             check(snes.size == 32L) { "SNES document size differs from the verified download." }
-            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).hash(snes, "SHA-1") } == digest) { "SNES document checksum differs from the server fixture." }
+            check(runBlocking { com.pockethub.launcher.platform.GbaLibrary(rule.activity).matches(snes, "SHA-1", digest) }) { "SNES document checksum differs from the server fixture." }
             rule.waitUntil(5_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
             val snesLocalTag = "snes:${snes.documentId}"
             key(KeyEvent.KEYCODE_BUTTON_L2)
@@ -528,7 +528,7 @@ class ConsoleNavigationTest {
             val failure = runCatching { runBlocking { store.download(game) { _, _ -> } } }.exceptionOrNull()
             check(failure?.message?.contains("checksum") == true)
             check(runBlocking { library.read().games.map { it.documentId } } == before)
-            check(!File(rule.activity.filesDir, "emulation-server/download.part").exists())
+            check(File(rule.activity.filesDir, "emulation-server").list().orEmpty().none { it.endsWith(".part") })
         }
     }
     private fun chooseMainFolderUi() {
