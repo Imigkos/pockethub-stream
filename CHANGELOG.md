@@ -4,6 +4,21 @@ Versions are `MAJOR.MINOR.BUILD`. The release series (`0.21`) is `RELEASE_SERIES
 
 Bump the minor version (`RELEASE_SERIES`) for each release that adds something you can see or use, such as a theme, a screen or a feature. Fixes ship as new builds in the current series.
 
+## PocketHub Stream 0.34
+
+### Added
+- **ROMs on the microSD card.** Settings > Emulation > Choose main folder accepts a folder on the SD card.
+- **Large and multi-file RomM downloads.** The 512 MB limit is gone, and disc games made of several files (a .cue with its tracks, or one image per disc) download into a folder of their own. Discs without a playlist get one.
+- **Downloads continue.** There's no 5 minute limit any more. A dropped connection picks up where it stopped, also when you press Download again later.
+- **Pair with only the handheld.** The launch screen shows the PIN with an Open Apollo's page button, and pairing goes on while you're in the browser.
+
+### Fixed
+- **Starting a PC game asks before closing another one.** Quit on PC (X on Home) needs a second press, like Force close.
+- **A network hiccup no longer asks for a first-time PIN.** PocketHub retries and says the PC didn't answer; it only pairs again when Apollo says the pairing is gone.
+- **RomM covers keep loading.** Covers not looked at for longest make room for new ones.
+- **A failed move to a new handheld keeps that handheld's data** and says what went wrong.
+- **The UpSnap password goes through Tailscale when it's connected,** also at home. Without Tailscale PocketHub says the password wasn't encrypted.
+
 ## PocketHub Stream 0.33
 
 ### Added

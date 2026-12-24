@@ -23,12 +23,16 @@ object ConsoleLibrary {
     fun validCore(value: String): Boolean = value.isEmpty() || Regex("[a-z0-9_]{1,60}").matches(value)
     fun extension(file: String): String = file.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)
     fun accepts(slug: String, file: String): Boolean = (slug == "gba" && extension(file) == "zip") || extension(file) in (adapters[slug]?.extensions ?: rawExtensions)
+    /** Consoles without an adapter may keep a game's files in a folder of its own; see [DiscSet]. */
+    fun takesFolders(slug: String): Boolean = slug !in adapters
     fun relative(rootId: String, documentId: String, slug: String): String {
+        GbaPaths.sameVolume(rootId, documentId)
         val root = GbaPaths.mainFolder(rootId)
         val path = GbaPaths.relative(documentId)
         val relative = path.removePrefix("$root/")
-        require(path.startsWith("$root/") && relative.split('/').size == 2 && relative.substringBefore('/').equals(folder(slug), true)) { "The game must be inside its console folder." }
-        require(accepts(slug, relative.substringAfter('/'))) { "Unsupported ROM file type." }
+        require(path.startsWith("$root/") && relative.split('/').size in 2..(if (takesFolders(slug)) 3 else 2) && relative.substringBefore('/').equals(folder(slug), true)) { "The game must be inside its console folder." }
+        val file = relative.substringAfterLast('/')
+        require(if (relative.count { it == '/' } == 2) DiscSet.opens(file) else accepts(slug, file)) { "Unsupported ROM file type." }
         return path
     }
 }

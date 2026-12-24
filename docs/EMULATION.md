@@ -11,11 +11,11 @@ PocketHub's Emulation section lists your games by console, with covers, screensh
 
 ## 2. Your ROM folder
 
-1. Create a main folder in internal storage, such as `ROMs`.
+1. Create a main folder in internal storage or on the SD card, such as `ROMs`.
 2. In PocketHub open **Settings > Emulation > Choose main folder** and select that folder (not a console subfolder). PocketHub creates console folders such as `ROMs/GBA` and `ROMs/SNES` as needed.
 3. Put your own ROMs in the matching console folder and press **Refresh**. Existing files are found in place, never copied or overwritten.
 
-GBA accepts `.gba` files or ZIPs that hold exactly one `.gba` game. Other consoles take extracted single-file ROMs. Collection archives, nested folders, 7z/RAR and SD cards aren't supported.
+GBA accepts `.gba` files or ZIPs that hold exactly one `.gba` game. Other consoles take extracted ROMs. A disc game with several files goes in a folder of its own inside the console folder, such as `ROMs/PSX/Game/Game.cue`. Collection archives, deeper folders and 7z/RAR aren't supported.
 
 ## 3. RomM server (optional)
 
@@ -29,7 +29,7 @@ Use the server's own LAN or Tailscale IPv4 address. The installer creates `~/poc
 
 Then, in RomM:
 
-1. Add platforms and upload games into the right platform. Server folders use RomM platform IDs under `library/roms`, such as `gba` and `snes`. Multi-file and multi-disc games show up but can't be downloaded yet.
+1. Add platforms and upload games into the right platform. Server folders use RomM platform IDs under `library/roms`, such as `gba` and `snes`. Multi-file and multi-disc games download when all their files are side by side in the game's folder and have hashes.
 2. Scan with hash calculation enabled. Configure a metadata provider (for example ScreenScraper or IGDB) and match any game that is missing artwork. PocketHub shows the metadata RomM already has.
 3. In your RomM user settings, create a client API token for PocketHub with `platforms.read` and `roms.read`, or generate a one-time pairing code (valid for five minutes). Use a separate token for each device.
 
@@ -42,10 +42,10 @@ In PocketHub open **Settings > Emulation > RomM connection**, enter `http://SERV
 - **A / Play** starts a local game. **Download & play** verifies and installs a server game first. **Select/Menu, long press, or More** opens actions including **Download only** and **Remove download**. **X** toggles a favorite. Recently played appears when games have been launched successfully through PocketHub.
 - Inside a console, **All / Favorites / Downloaded** filter, **Search** matches titles and file names, and **Sort** cycles A–Z, Last played and Newest. The details show when a game was last played and the playtime from this handheld (time spent away from PocketHub after starting it, at most 8 hours a session).
 - **Refresh** rescans local files and refreshes the server catalogue. PocketHub does not silently download the full server collection. Other server consoles are discoverable even if their emulator is not configured; discovery does not install an emulator or guarantee that a RetroArch core exists.
-- Downloads verify size and SHA-1 (or MD5), stage the copy and check it again before giving it a playable extension. For GBA ZIPs the checksum belongs to the inner game, matching RomM's archive hashing; PocketHub streams and validates the archive without extracting it to disk, then passes the ZIP to RetroArch. Limits: one GBA per ZIP, at most 64 entries and 64 MiB total expanded data; normal single-file downloads up to 512 MiB; catalogue up to 5,000 games.
+- Downloads verify size and SHA-1 (or MD5), stage the copy and check it again before giving it a playable extension. For GBA ZIPs the checksum belongs to the inner game, matching RomM's archive hashing; PocketHub streams and validates the archive without extracting it to disk, then passes the ZIP to RetroArch. Limits: one GBA per ZIP, at most 64 entries and 64 MiB total expanded data; catalogue up to 5,000 games.
 - Managed files use `PH-...` names with their original playable extension. Existing ROMs are never overwritten. Matching local originals are adopted only after a filename/size/checksum match and remain protected from removal. Do not rename managed downloads if you want ownership tracking to continue.
 - **Remove download** confirms deletion of only the verified managed ROM copy. RetroArch saves, server files and existing local ROMs are kept. Changed or unreadable files are kept. Disconnecting RomM retains downloaded ROMs, titles and removal ownership; the active server metadata cache is cleared.
-- Cancel discards an incomplete transfer. Retry starts again. No SD-card launch, resumable transfer, 7z/RAR, multi-disc installation or cloud saves yet.
+- A dropped connection continues where it stopped; what arrived is kept for 3 days for the next try. Cancel discards it. No 7z/RAR or cloud saves yet.
 
 If the game works when opened directly in RetroArch but loses video, controls or directory settings when launched through PocketHub:
 

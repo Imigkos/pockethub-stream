@@ -17,7 +17,9 @@ import com.pockethub.core.catching
 import com.pockethub.launcher.controller.ActiveRoute
 import com.pockethub.launcher.controller.DiagnosticsController
 import com.pockethub.launcher.controller.LaunchController
+import com.pockethub.launcher.controller.LaunchQuestions
 import com.pockethub.launcher.controller.LivePcLinks
+import com.pockethub.launcher.controller.OtherGameRunning
 import com.pockethub.launcher.controller.PcLibraryController
 import com.pockethub.launcher.controller.PcAppAccess
 import com.pockethub.launcher.controller.PcGameActions
@@ -26,6 +28,7 @@ import com.pockethub.launcher.controller.PocketHubPcController
 import com.pockethub.launcher.controller.PcStatusController
 import com.pockethub.launcher.controller.RunningGameController
 import com.pockethub.launcher.controller.StreamOpener
+import com.pockethub.launcher.controller.blocks
 import com.pockethub.launcher.controller.UpdateController
 import com.pockethub.launcher.controller.UserNotices
 import com.pockethub.launcher.data.ConnectionDiagnostics
@@ -36,6 +39,7 @@ import com.pockethub.launcher.data.PcLibraryStore
 import com.pockethub.launcher.data.PlayLocation
 import com.pockethub.launcher.data.StreamQuality
 import com.pockethub.launcher.data.SecretVault
+import com.pockethub.launcher.data.SecureSignIn
 import com.pockethub.launcher.data.SettingsRepository
 import com.pockethub.launcher.data.StreamField
 import com.pockethub.launcher.data.StreamPreset
@@ -184,6 +188,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     val transfer = com.pockethub.launcher.platform.DeviceTransferLink(application,
         com.pockethub.launcher.platform.DeviceTransfer(application, vault), viewModelScope)
     init {
+        transfer.takeFailure()?.let(::notify)
         transfer.state.value.done?.let { inform("Copied from ${it.from}. Settings > Advanced > Transfer lists what Android needs you to allow again.") }
     }
     override fun onCleared() { transfer.close(); super.onCleared() }
@@ -194,6 +199,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val power = PcPowerController(viewModelScope, notices, vault, links, route, settings, game, network, wakeBusy = { wake.state.value.busy }, pcApp = pcAppAccess)
     private val launcher = LaunchController(wake, notices, links, route, settings, game, network,
         StreamOpener { profile, config, entry, card, progress -> openStream(profile, config, entry, card, progress) })
+    private val questions = LaunchQuestions()
+    /** Another game is running on the PC; the launch waits for [agreeToReplace] or a cancel. */
+    val replaceQuestion = questions.replace
+    fun agreeToReplace() = questions.agreeToReplace()
+    /** The one-time PIN to enter in Apollo's page, while pairing. */
+    val pairingQuestion = questions.pairing
+    /** Copies the PIN and opens Apollo's page in the browser; pairing goes on meanwhile. */
+    fun openPairingPage() = action {
+        val ask = questions.pairing.value ?: return@action
+        getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("PIN", ask.pin))
+        external.openUrl(ask.page)
+    }
+    /** PocketHub went out of sight: a launch stops, except while its PIN is being entered in the browser. */
+    fun onHidden() { if (questions.pairing.value == null) wake.cancel() }
     /** What the full-screen launch screen shows while a game starts. */
     val launching = launcher.launching
     private val checks = DiagnosticsController(viewModelScope)
@@ -446,20 +466,22 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { notices.fail(it, "Could not save settings") }
         }
     }
-    fun signIn(baseUrl: String, identity: String, password: String) {
+    fun signIn(baseUrl: String, tailscaleUrl: String, identity: String, password: String) {
         if (mutableSigningIn.value) return
         mutableSigningIn.value = true
         viewModelScope.launch {
             try {
                 catching {
                     require(identity.isNotBlank() && password.isNotBlank()) { "Enter an UpSnap user email and password" }
-                    val token = UpSnapApi(baseUrl, "").login(identity, password)
+                    // The password goes through Tailscale's encryption when it can, also at home, where plain HTTP would show it.
+                    val signedIn = SecureSignIn.login(baseUrl, tailscaleUrl) { url -> UpSnapApi(url, "").login(identity, password) }
+                    val token = signedIn.token
                     val found = UpSnapApi(baseUrl, token).devices()
                     // Keep separate tokens per origin; preserve the old installation's legacy token.
                     vault.putUpSnapToken(baseUrl, token)
                     authRevision.value++
                     mutableDevices.value = found
-                    inform("Signed in, ${found.size} devices found. Select Apollo, then save settings.")
+                    inform("Signed in, ${found.size} devices found. Select Apollo, then save settings." + if (signedIn.encrypted) "" else " Without Tailscale the password wasn't encrypted.")
                 }.onFailure { notices.fail(it, "UpSnap sign-in failed") }
             } finally { mutableSigningIn.value = false }
         }
@@ -776,10 +798,21 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         BuiltInStream.applyQuality(app, config, preset, config.streamFlipButtons)
         // One-tap launch: PocketHub PC starts the game at the stream's size first; the stream then resumes it.
         val shownTitle = card?.title ?: entry.title
-        if (!target.appName.equals("Desktop", ignoreCase = true)) BuiltInStream.streamSize(app, preset)?.let { size ->
-            if (gameActions.startFirst(profile, config, target.appUuid, shownTitle, size, progress) != PcGameActions.Started.SKIPPED) builtInStream.dropWarm()
+        var replace = false
+        if (!target.appName.equals("Desktop", ignoreCase = true) && gameActions.startsFirst(config, target.appUuid)) BuiltInStream.streamSize(app, preset)?.let { size ->
+            // Another game's unsaved progress is never dropped without asking; when Apollo can't say, the PC won't replace it.
+            val running = catching { builtInStream.running(profile) }.getOrNull()
+            if (running?.blocks(target.appUuid, target.appName) == true) questions.confirmReplace(running.name, shownTitle)
+            replace = running != null
+            if (gameActions.startFirst(profile, config, target.appUuid, shownTitle, size, replace, progress) != PcGameActions.Started.SKIPPED) builtInStream.dropWarm()
         }
-        val intent = builtInStream.prepare(profile, target, progress)
+        val intent = try { builtInStream.prepare(profile, target, replace, questions::showPairing, progress) }
+            catch (busy: OtherGameRunning) {
+                questions.confirmReplace(busy.name, shownTitle)
+                builtInStream.prepare(profile, target, replace = true, questions::showPairing, progress)
+            }
+        // The PIN may have been entered in this handheld's browser: Android opens the stream only from PocketHub itself.
+        if (!foreground.value) { progress("Ready. Come back to PocketHub to start."); foreground.first { it } }
         intent.putExtra(Game.EXTRA_ROUTE, (route.location.value ?: profile.location).name)
         val shown = card ?: LaunchCard(entry.title)
         StreamSkin.session = StreamSkin.Session(shown, config.theme, config.reducedMotion, config.navigationSounds, pcArtwork, config.uiSoundVolume)

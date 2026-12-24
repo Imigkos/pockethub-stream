@@ -31,9 +31,12 @@ class SecretVault(context: Context) : Credentials {
     }
     fun put(name: String, value: String) {
         if (value.isBlank()) { preferences.edit().remove(name).apply(); return }
+        preferences.edit().putString(name, encrypt(value)).apply()
+    }
+    private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val bytes = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        preferences.edit().putString(name, Base64.encodeToString(bytes, Base64.NO_WRAP)).apply()
+        return Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
     fun get(name: String): String = runCatching {
         val saved = preferences.getString(name, null) ?: return ""
@@ -60,7 +63,10 @@ class SecretVault(context: Context) : Credentials {
 
     /** Replaces every secret with [secrets], encrypted with this handheld's keystore key. */
     fun replaceAll(secrets: Map<String, String>) {
-        check(preferences.edit().clear().commit()) { "Couldn't clear the old sign-ins" }
-        secrets.forEach { (name, value) -> put(name, value) }
+        // Encrypted before anything is cleared, and saved in one step: a failure keeps the old sign-ins.
+        val encrypted = secrets.filterValues { it.isNotBlank() }.mapValues { encrypt(it.value) }
+        val edit = preferences.edit().clear()
+        encrypted.forEach { (name, value) -> edit.putString(name, value) }
+        check(edit.commit()) { "Couldn't save the sign-ins" }
     }
 }

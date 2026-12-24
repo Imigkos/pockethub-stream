@@ -37,4 +37,31 @@ class ConsoleLibraryTest {
         assertEquals("gba", ServerGame.cached(old).platformSlug)
         assertEquals("", ServerGame.cached(old).screenshot)
     }
+    @Test fun discGamesMayUseAFolderOfTheirOwn() {
+        assertEquals("ROMs/PSX/Game/Game.cue", ConsoleLibrary.relative("primary:ROMs", "primary:ROMs/PSX/Game/Game.cue", "psx"))
+        listOf("primary:ROMs/PSX/Game/Game.bin", "primary:ROMs/PSX/Game/sub/Game.cue").forEach {
+            assertFails { ConsoleLibrary.relative("primary:ROMs", it, "psx") }
+        }
+    }
+    @Test fun aDiscSetOpensThePlaylistThenTheSheetAndNumbersLooseDiscs() {
+        assertEquals(DiscSet("Game.cue"), DiscSet.of(listOf("Game (Track 1).bin", "Game (Track 2).bin", "Game.cue"), "Game"))
+        assertEquals(DiscSet("All.m3u"), DiscSet.of(listOf("Game (Disc 1).chd", "Game (Disc 2).chd", "All.m3u"), "Game"))
+        assertEquals(DiscSet("Game.m3u", listOf("Game (Disc 1).cue", "Game (Disc 2).cue", "Game (Disc 10).cue")),
+            DiscSet.of(listOf("Game (Disc 10).cue", "Game (Disc 2).cue", "Game (Disc 1).cue", "Game (Disc 1).bin"), "Game"))
+        assertNull(DiscSet.of(listOf("Game (Europe).chd", "Game (USA).chd"), "Game"), "versions aren't discs")
+        assertNull(DiscSet.of(listOf("readme.txt", "track.bin"), "Game"))
+    }
+    @Test fun theOldestCoversMakeRoomForNewOnes() {
+        val folder = java.nio.file.Files.createTempDirectory("covers").toFile()
+        try {
+            (1..5).forEach { n -> java.io.File(folder, "$n").apply { writeBytes(ByteArray(30)); setLastModified(n * 10_000L) } }
+            val cache = CoverCache(limit = 120)
+            assertNotNull(cache.use(java.io.File(folder, "1")))
+            cache.trim(folder)
+            assertEquals(setOf("1", "4", "5"), folder.list()!!.toSet(), "the cover just looked at stays")
+            cache.trim(folder)
+            assertEquals(3, folder.list()!!.size)
+            assertNull(cache.use(java.io.File(folder, "2")))
+        } finally { folder.deleteRecursively() }
+    }
 }
