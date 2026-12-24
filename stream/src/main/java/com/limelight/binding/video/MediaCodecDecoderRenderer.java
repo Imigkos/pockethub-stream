@@ -193,6 +193,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private int numFramesIn;
     private int numFramesOut;
 
+    /** PocketHub: true once the decoder has given out a frame, so there is a picture under the launch curtain. */
+    public boolean hasShownFrames() { return numFramesOut > 0; }
+
     private int targetFps = 0;
 
     private MediaCodecInfo findAvcDecoder() {

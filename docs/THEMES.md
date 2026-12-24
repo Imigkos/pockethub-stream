@@ -89,7 +89,7 @@ Growth is capped at 12 dp on the longest edge, so large cards never push into th
 - Light themes set `light = true` for a light Material scheme; their accent must be dark enough to be used as text.
 - `mono = true` switches text to monospace (the Terminal and LCD voices do this).
 - AMOLED keeps the backdrop pure black (no glow canvas is drawn) so only content lights pixels.
-- Theme changes crossfade over 280 ms. With reduced motion they switch instantly, and focus sheens and the curtain's push-in are skipped.
+- Theme changes crossfade over 280 ms. With reduced motion they switch instantly, and focus sheens and the launch screen's growing cover are skipped.
 
 ## Fonts
 

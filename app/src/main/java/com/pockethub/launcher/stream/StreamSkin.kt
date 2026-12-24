@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.ComposeView
 import com.limelight.Game
@@ -25,8 +26,10 @@ import com.pockethub.launcher.platform.ArtworkMemory
 import com.pockethub.launcher.platform.UiSound
 import com.pockethub.launcher.ui.ConsoleTheme as ConsoleThemeScope
 import com.pockethub.launcher.ui.Curtain
+import com.pockethub.launcher.ui.CurtainHint
 import com.pockethub.launcher.ui.NavigationAudio
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Dresses the stream screen (the stream client's Game activity) as part of PocketHub:
@@ -35,7 +38,11 @@ import kotlinx.coroutines.delay
  */
 object StreamSkin : Application.ActivityLifecycleCallbacks {
     /** The game being started, set by PocketHub just before it opens the stream screen. */
-    data class Session(val card: LaunchCard, val theme: ConsoleTheme, val reducedMotion: Boolean, val sounds: Boolean, val artwork: ArtworkMemory, val soundVolume: Int = 100)
+    data class Session(val card: LaunchCard, val theme: ConsoleTheme, val reducedMotion: Boolean, val sounds: Boolean, val artwork: ArtworkMemory, val soundVolume: Int = 100,
+        /** The card's artwork, already decoded: the curtain here takes over from the one on Home without a blink. */
+        val art: ImageBitmap? = null,
+        /** Returns when the game is on the PC's screen or that can't be told; null when there is nothing to wait for. */
+        val onScreen: (suspend () -> Unit)? = null)
 
     @Volatile var session: Session? = null
     private var installed = false
@@ -104,30 +111,51 @@ object StreamSkin : Application.ActivityLifecycleCallbacks {
     }
 }
 
-/** PocketHub's launch curtain over the stream until the first frames arrive, then a fade to the game. */
+/** PocketHub's launch curtain over the stream until the game itself is in the picture, then a fade to it. */
 @androidx.compose.runtime.Composable
 private fun ConnectingCurtain(game: Game, session: StreamSkin.Session, remove: () -> Unit) {
     var visible by remember { mutableStateOf(true) }
     var line by remember { mutableStateOf("Connecting to your PC…") }
+    // A lifts the curtain early, offered once the wait has become noticeable.
+    var skipped by remember { mutableStateOf(false) }
+    var offerSkip by remember { mutableStateOf(false) }
     LaunchedEffect(game) {
         // Loaded now so the ready chime can play the moment the stream connects.
         val audio = if (session.sounds) NavigationAudio(game, com.pockethub.launcher.ui.look(session.theme).sounds).apply { active = true; volume = session.soundVolume / 100f } else null
         try {
-            while (!game.connected && !game.isFinishing) {
-                game.connectionStage?.let { line = "Connecting · $it" }
-                delay(150)
+            game.curtainSkip = Runnable { skipped = true }
+            var onScreen = session.onScreen == null
+            val watch = session.onScreen?.let { wait -> launch { wait(); onScreen = true } }
+            var connectedFor = 0L
+            while (!game.isFinishing) {
+                // No picture long after connecting: stop covering it, so what is wrong can be seen.
+                val picture = game.hasPicture() || connectedFor >= NO_PICTURE_MS
+                if (game.connected && ((picture && onScreen) || skipped || connectedFor >= MAX_COVER_MS)) break
+                line = if (game.connected) "Loading ${session.card.title}…" else "Connecting to your PC…"
+                offerSkip = connectedFor >= OFFER_SKIP_MS
+                if (game.connected) connectedFor += POLL_MS
+                delay(POLL_MS)
             }
+            watch?.cancel()
+            game.curtainSkip = null
             if (game.connected) audio?.cue(UiSound.READY)
             visible = false
             // Long enough for the fade and the chime, then the curtain leaves the view tree.
             delay(1_200)
-        } finally { audio?.release() }
+        } finally { game.curtainSkip = null; audio?.release() }
         remove()
     }
     ConsoleThemeScope(session.theme, session.reducedMotion, navigationSounds = false) {
         AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = EnterTransition.None,
-            exit = if (session.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(350))) {
-            Curtain(session.card, demo = false, artwork = session.artwork::load, line = line)
+            exit = if (session.reducedMotion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(600))) {
+            Curtain(session.card, demo = false, artwork = session.artwork::load, line = line, ready = session.art,
+                hint = if (offerSkip) CurtainHint("A", "Show the PC now") { skipped = true } else null)
         }
     }
 }
+
+private const val POLL_MS = 100L
+private const val NO_PICTURE_MS = 5_000L
+private const val OFFER_SKIP_MS = 8_000L
+/** Whatever PocketHub PC says, the stream is never covered for longer than this. */
+private const val MAX_COVER_MS = 75_000L

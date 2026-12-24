@@ -6,6 +6,8 @@ import com.pockethub.core.DemoScenario
 import com.pockethub.core.Probe
 import com.pockethub.core.WakeCoordinator
 import com.pockethub.core.WakeEnvironment
+import com.pockethub.core.WakePhase
+import com.pockethub.core.WakeState
 import com.pockethub.core.WakeTiming
 import com.pockethub.core.catching
 import com.pockethub.launcher.LaunchCard
@@ -65,6 +67,9 @@ class LaunchController(
         catching { startLive(config, play, target, handoff) }.onFailure { notices.fail(it, "Couldn't start") }
     }
 
+    /** True while the launch screen covers PocketHub. */
+    val covering: Boolean get() = covers(wake.state.value, mutableLaunching.value, settings.value.demo)
+
     /** Runs the last attempt again, with the settings as they are now. */
     fun retry() = play(last.play, last.target, last.card)
 
@@ -103,6 +108,13 @@ class LaunchController(
         /** How long LAUNCHING stays on screen before the stream opens, so the launch screen can fade in first. */
         const val HANDOFF_MS = 450L
         private const val NO_LAUNCHER = "Import your .art launcher in Settings > Advanced first"
+
+        /**
+         * Whether the launch screen is up: from pressing Play, through waking the PC, until the stream has opened over it.
+         * A plain wake has no [card] and keeps to the strip on Home, as does an attempt that failed or was cancelled.
+         */
+        fun covers(state: WakeState, card: LaunchCard?, demo: Boolean): Boolean =
+            card != null && (state.busy || state.phase == WakePhase.READY || (state.phase == WakePhase.HANDED_OFF && !demo))
 
         /** What to stream for one game from Apollo's list, and the launch screen for it. */
         fun target(game: PcGame, host: ArtEntry?, demo: Boolean, image: (String?) -> File?): Pair<ArtEntry, LaunchCard> {

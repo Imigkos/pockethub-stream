@@ -85,6 +85,38 @@ class PcGameActionsTest {
         assertTrue(fixture.now >= PcGameActions.WAIT_MS)
     }
 
+    @Test fun aPcAtTheSignInScreenSaysSoInsteadOfOpeningAStreamThatCannotStart() = runTest {
+        val fixture = Fixture(pairing)
+        fixture.app().launchFailure = PocketHubPc.Refused("sign_in_needed", "The PC is at the Windows sign-in screen.")
+        assertFailsWith<PocketHubPc.Refused> { fixture.start() }
+    }
+
+    private fun screen(state: String?, uuid: String? = "uuid-1"): Result<PocketHubPcStatus> = Result.success(PocketHubPcStatus.parse(
+        """{"pcName":"GAMING-PC","stream":{"active":true,"game":${uuid?.let { "{\"uuid\":\"$it\",\"name\":\"Hades\"}" }}${state?.let { ",\"screen\":\"$it\"" }.orEmpty()}}}"""))
+
+    private suspend fun Fixture.awaitScreen(answers: List<Result<PocketHubPcStatus>>): Long {
+        app().statuses += answers
+        actions.awaitOnScreen(liveSettings.activeProfile(), "UUID-1")
+        return now
+    }
+
+    @Test fun waitsUntilTheGameIsOnThePcsScreen() = runTest {
+        val poll = PcGameActions.SCREEN_POLL_MS
+        assertEquals(3 * poll, Fixture(pairing).awaitScreen(listOf(screen("none", null), screen("ready", "other"), screen("starting"), screen("ready"))))
+        assertEquals(PcGameActions.SCREEN_WAIT_MS, Fixture(pairing).awaitScreen(listOf(screen("starting"))), "never longer than the limit")
+    }
+
+    @Test fun doesNotWaitForTheScreenWhenNothingCanTell() = runTest {
+        assertEquals(0, Fixture(null).awaitScreen(emptyList()))
+        assertEquals(0, Fixture(pairing).awaitScreen(listOf(screen(null))), "a PC app too old to say")
+        assertEquals(PcGameActions.NO_GAME_MS, Fixture(pairing).awaitScreen(listOf(screen("none", null))), "the game never started")
+        val gone = Fixture(pairing)
+        gone.awaitScreen(listOf(Result.failure(ConnectException("Failed to connect"))))
+        assertEquals(3, gone.app().calls.count { it == "status" })
+        val unpaired = Fixture(pairing)
+        assertEquals(0, unpaired.awaitScreen(listOf(Result.failure(PocketHubPc.Unpaired()))))
+    }
+
     @Test fun anUnpairedHandheldForgetsThePcAndFallsBack() = runTest {
         val fixture = Fixture(pairing)
         fixture.app().launchFailure = PocketHubPc.Unpaired()

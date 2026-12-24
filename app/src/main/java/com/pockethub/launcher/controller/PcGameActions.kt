@@ -27,8 +27,9 @@ class PcGameActions(
 
     /**
      * Starts the game [uuid] on the PC and waits until its window is up (PocketHub PC says so, at most [WAIT_MS]),
-     * updating [progress]. Never fails: when anything goes wrong it says so on [progress] and returns [Started.FELL_BACK],
-     * and the stream starts the game as before.
+     * updating [progress]. When anything goes wrong it says so on [progress] and returns [Started.FELL_BACK], and the
+     * stream starts the game as before. Only a PC still at the Windows sign-in screen fails: Apollo can't start games
+     * there either.
      */
     suspend fun startFirst(profile: HubSettings, config: HubSettings, uuid: String?, title: String, size: StreamSize, progress: (String) -> Unit): Started {
         if (!config.pcStartFirst || !access.paired() || uuid.isNullOrBlank() || config.demo) return Started.SKIPPED
@@ -60,7 +61,40 @@ class PcGameActions(
             access.revoked()
             return fellBack(progress, null)
         } catch (error: Exception) {
+            if (error is PocketHubPc.Refused && error.code == "sign_in_needed") throw error
             return fellBack(progress, error.message)
+        }
+    }
+
+    /**
+     * Returns once the game [uuid] is on the PC's screen, so the launch screen can fade into it. Also returns when there
+     * is nothing to wait for or no way to tell: not paired, a PC app too old to say, one that stopped answering, or no
+     * game running [NO_GAME_MS] after this began. Never takes longer than [SCREEN_WAIT_MS].
+     */
+    suspend fun awaitOnScreen(profile: HubSettings, uuid: String?) {
+        if (!access.paired()) return
+        val token = access.token()
+        val link = links.pcApp(profile)
+        val began = clock()
+        var misses = 0
+        while (clock() - began < SCREEN_WAIT_MS) {
+            val status = try { link.status(token).also { misses = 0 } }
+                catch (cancelled: CancellationException) { throw cancelled }
+                // The next status check on Home says so; a launch isn't the moment.
+                catch (unpaired: PocketHubPc.Unpaired) { return }
+                catch (ignored: Exception) { if (++misses >= 3) return else null }
+            if (status != null) {
+                val screen = status.gameScreen ?: return
+                val sameGame = uuid.isNullOrBlank() || status.gameUuid == null || status.gameUuid.equals(uuid, ignoreCase = true)
+                when {
+                    screen == PocketHubPcStatus.GameScreen.STARTING && sameGame -> Unit
+                    screen == PocketHubPcStatus.GameScreen.READY && sameGame -> return
+                    screen == PocketHubPcStatus.GameScreen.OTHER -> return
+                    // No game, or still the previous one: Apollo may only just be starting it.
+                    clock() - began >= NO_GAME_MS -> return
+                }
+            }
+            pause(SCREEN_POLL_MS)
         }
     }
 
@@ -95,5 +129,8 @@ class PcGameActions(
     companion object {
         const val WAIT_MS = 75_000L
         const val POLL_MS = 1_000L
+        const val SCREEN_WAIT_MS = 75_000L
+        const val SCREEN_POLL_MS = 500L
+        const val NO_GAME_MS = 10_000L
     }
 }

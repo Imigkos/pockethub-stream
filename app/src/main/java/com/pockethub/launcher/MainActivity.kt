@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
         // A release Android cancelled (another window took focus while the button was held) is not a press.
         if (event.action == KeyEvent.ACTION_UP && event.isCanceled) { combo.up(event.keyCode); return true }
         if (quickCombo(event)) return true
+        // The launch screen hides the menus, so nothing may be pressed in them; B still cancels the launch.
+        if (event.keyCode in launchBlockedKeys && model.launchScreenUp) return true
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             if (event.repeatCount == 0) {
                 val direction = if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2) -1 else 1
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+        if (model.launchScreenUp) { stopAxis(); return true }
         val step = shelfTriggers.getOrPut(event.deviceId) { ShelfTriggers() }.update(
             maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)),
             maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)))
@@ -168,6 +171,9 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_PANEL = "com.pockethub.launcher.PANEL"
         private val shortcutKeys = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1)
+        private val launchBlockedKeys = shortcutKeys + setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_L2,
+            KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         private val focusKeys = shortcutKeys + setOf(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_MENU)
     }
     private fun sendDirection(key: Int) {
