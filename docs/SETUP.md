@@ -49,7 +49,7 @@ Changing the route never wakes the PC, launches a game or toggles Tailscale. Awa
 
 1. Run [UpSnap](https://github.com/seriousm4x/UpSnap) on the home server and add the gaming PC with its MAC address. Enable Wake-on-LAN in the PC's BIOS and network adapter.
 2. Create an ordinary (non-admin) UpSnap user for PocketHub.
-3. In PocketHub open **Settings > Advanced > UpSnap account**, choose the Home or Remote sign-in address, sign in, load devices and select the gaming PC. Sign in once for each address you use. PocketHub keeps a token, not your password.
+3. In PocketHub open **Settings > Advanced > UpSnap account**, choose the Home or Remote sign-in address, sign in, load devices and select the gaming PC. Sign in once for each address you use. PocketHub keeps a token, not your password, and renews it when you open the app. UpSnap ends sign-ins after 14 days, so sign in again if you leave PocketHub unopened for longer.
 
 With wake set up, pressing the PC card does this: check whether Apollo answers, send one wake request if not, wait until Apollo's `/serverinfo` is valid, then start the stream. Cancel stops waiting, though a wake already sent can't be undone. Timeouts are in **Advanced > Demo & troubleshooting**.
 
