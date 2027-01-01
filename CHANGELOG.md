@@ -10,6 +10,7 @@ Bump the minor version (`RELEASE_SERIES`) for each release that adds something y
 - **Seamless launch.** Play grows the game's cover into a loading screen in your theme, which stays up while the PC wakes, connects and loads the game, then fades into it. With PocketHub PC paired and updated, it waits until the game fills the PC's screen, so the Windows desktop, launchers and splash windows stay hidden. After 8 seconds of loading, A shows the PC straight away; B goes back. Without PocketHub PC, or with an older version, it lifts at the first picture.
 
 ### Fixed
+- **Wake no longer stops working after two weeks.** UpSnap sign-ins expire after 14 days and PocketHub never renewed them. It now does when you open it. After two weeks without opening PocketHub you still sign in once, and the message says where.
 - **No black flash before the game.** The loading screen waits for a picture, not just for the connection.
 - **A PC at the Windows sign-in screen says so,** instead of opening a stream that can't start the game.
 - **Force close and starting games on the PC no longer give up after 5 seconds** while the PC is still working on it. Force close shows that it's busy, and says so when only Apollo could close the game.

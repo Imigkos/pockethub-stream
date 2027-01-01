@@ -47,6 +47,7 @@ import com.pockethub.launcher.data.StreamProfiles
 import com.pockethub.launcher.data.StreamStatsUploader
 import com.pockethub.launcher.data.UpSnapApi
 import com.pockethub.launcher.data.UpSnapDevice
+import com.pockethub.launcher.data.UpSnapRenewal
 import com.pockethub.launcher.data.statusInput
 import com.pockethub.launcher.platform.ApkUpdates
 import com.pockethub.launcher.platform.AppArtStore
@@ -161,6 +162,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     /** The PC's name while paired with the PocketHub PC app, else null. */
     val pcAppPaired = pcAppAccess.pairedPc
     private val links = LivePcLinks(vault, pcAppAccess)
+    private val upSnapRenewal = UpSnapRenewal(vault::upSnapToken, vault::putUpSnapToken)
     private val status = PcStatusController(viewModelScope, links, route, wakeBusy = { wake.state.value.busy }, pcAppPaired = pcAppAccess::paired)
     private val pcApp = PocketHubPcController(viewModelScope, links, pcAppAccess, notices, route) { authRevision.value++ }
     val pcAppBusy = pcApp.busy
@@ -322,11 +324,20 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         refreshDevice()
         refreshPcLibrary(quiet = true)
         sendStreamStats()
+        renewUpSnapSignIn()
         // Artwork released in the background comes back here. One queued step reloads both: the theme's picture used to be
         // skipped when the wallpaper reload had just started (the busy count was no longer 0), leaving the drawn backdrop.
         if (mutableWallpaper.value == null || mutableThemeArt.value == null) artwork {
             if (mutableWallpaper.value == null) mutableWallpaper.value = wallpaperStore.load()
             if (mutableThemeArt.value == null) loadThemeArt(settings.value.theme)
+        }
+    }
+
+    /** Home and remote are two addresses of one UpSnap. Reads the saved settings: at a cold start [settings] still holds the defaults. */
+    private fun renewUpSnapSignIn() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val config = repository.settings.first()
+            if (!config.demo) upSnapRenewal.renew(listOf(config.upsnapUrl, config.homeUpsnapUrl))
         }
     }
 

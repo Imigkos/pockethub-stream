@@ -25,6 +25,12 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
             .post(body.toRequestBody("application/json".toMediaType())).build())
         JSONObject(raw).getString("token").also { require(it.isNotBlank()) { "UpSnap returned an empty token" } }
     }
+    /** Swaps a token that still works for a new one with a full lifetime, as UpSnap's own page does each time it opens. */
+    suspend fun renew(): String = withContext(Dispatchers.IO) {
+        val raw = PrivateHttp.text(client, Request.Builder().url(endpoint("/api/collections/users/auth-refresh"))
+            .header("Authorization", "Bearer $token").post(ByteArray(0).toRequestBody()).build())
+        JSONObject(raw).getString("token").also { require(it.isNotBlank()) { "UpSnap returned an empty token" } }
+    }
     suspend fun devices(): List<UpSnapDevice> = withContext(Dispatchers.IO) {
         val result = mutableListOf<UpSnapDevice>()
         var page = 1
@@ -42,9 +48,16 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
         require(Regex("[a-zA-Z0-9_-]{1,80}").matches(device)) { "Select the Apollo device in Settings" }
         require(token.isNotBlank()) { "Sign in to UpSnap in Settings first" }
         // Upstream uses GET for this mutation. Never retry automatically or use it for status checks.
-        PrivateHttp.text(client, Request.Builder().url(endpoint("/api/upsnap/wake/$device?async=true"))
-            .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
-        Unit
+        val request = Request.Builder().url(endpoint("/api/upsnap/wake/$device?async=true"))
+            .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build()
+        PrivateHttp.response(client, request).use { response ->
+            when {
+                response.isSuccessful -> Unit
+                response.code == 401 -> throw IOException(SIGN_IN_EXPIRED)
+                response.code == 403 -> throw IOException(NO_POWER_PERMISSION)
+                else -> throw IOException("UpSnap answered HTTP ${response.code}")
+            }
+        }
     }
     /** UpSnap reached the PC's Sleep-On-LAN service and it refused, with UpSnap's own message. */
     class Refused(message: String) : IOException(message)
@@ -64,8 +77,8 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
                 val detail = runCatching { JSONObject(response.body?.string().orEmpty()).optString("message") }.getOrNull().orEmpty()
                 when (response.code) {
                     400 -> throw Refused("Sleep-On-LAN on your PC didn't answer UpSnap${if (detail.isBlank()) "" else ": $detail"}. Check that it runs on the PC and that UpSnap's Sleep-On-LAN port matches.")
-                    401 -> throw IOException("UpSnap sign-in expired. Sign in again in Settings.")
-                    403 -> throw IOException("This UpSnap user may not change the PC's power. Give it the Power permission for the PC in UpSnap.")
+                    401 -> throw IOException(SIGN_IN_EXPIRED)
+                    403 -> throw IOException(NO_POWER_PERMISSION)
                     404 -> throw IOException("UpSnap doesn't know this device. Select the PC again in Settings.")
                     else -> throw IOException("UpSnap answered HTTP ${response.code}${if (detail.isBlank()) "" else ": $detail"}")
                 }
@@ -83,6 +96,10 @@ class UpSnapApi(private val base: String, private val token: String, timeout: In
         val raw = PrivateHttp.text(client, Request.Builder().url(endpoint("/api/collections/devices/records/$device"))
             .header("Authorization", "Bearer $token").header("Cache-Control", "no-store").build(), 262_144)
         JSONObject(raw).optString("status").lowercase(java.util.Locale.ROOT)
+    }
+    private companion object {
+        const val SIGN_IN_EXPIRED = "UpSnap sign-in expired. Sign in again under Settings > Advanced > UpSnap account."
+        const val NO_POWER_PERMISSION = "This UpSnap user may not change the PC's power. Give it the Power permission for the PC in UpSnap."
     }
 }
 

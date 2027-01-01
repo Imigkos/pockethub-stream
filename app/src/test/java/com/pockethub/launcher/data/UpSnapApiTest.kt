@@ -70,6 +70,15 @@ class UpSnapApiTest {
         }
     }
 
+    @Test fun aWakeWithAnExpiredSignInSaysWhereToSignInAgain() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(401))
+            val error = assertFailsWith<IOException> { UpSnapApi(server.base(), "old").wake("apollo1") }
+            assertEquals("UpSnap sign-in expired. Sign in again under Settings > Advanced > UpSnap account.", error.message)
+            assertEquals(1, server.requestCount)
+        }
+    }
+
     @Test fun wakeAndSleepCheckTheDeviceAndSignInBeforeSendingAnything() = runTest {
         MockWebServer().use { server ->
             assertFailsWith<IllegalArgumentException> { UpSnapApi(server.base(), "tok").wake("../admin") }
@@ -102,7 +111,7 @@ class UpSnapApiTest {
             val api = UpSnapApi(server.base(), "tok")
             val refused = assertFailsWith<UpSnapApi.Refused> { api.sleep("apollo1") }
             assertTrue(refused.message!!.startsWith("Sleep-On-LAN on your PC didn't answer UpSnap: dial tcp"), refused.message)
-            assertEquals("UpSnap sign-in expired. Sign in again in Settings.", assertFailsWith<IOException> { api.sleep("apollo1") }.message)
+            assertEquals("UpSnap sign-in expired. Sign in again under Settings > Advanced > UpSnap account.", assertFailsWith<IOException> { api.sleep("apollo1") }.message)
             assertTrue(assertFailsWith<IOException> { api.sleep("apollo1") }.message!!.contains("Power permission"))
             assertTrue(assertFailsWith<IOException> { api.sleep("apollo1") }.message!!.contains("Select the PC again"))
             assertEquals("UpSnap answered HTTP 500: boom", assertFailsWith<IOException> { api.sleep("apollo1") }.message)
